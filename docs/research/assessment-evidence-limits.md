@@ -24,7 +24,7 @@ Reword the existing portable Checks and gaps instruction so unexamined content s
 
 Claude initially proposed annotations on every network result and several additional instruction edits. After discussion, Claude accepted that this duplicates the same meaning without demonstrating a better result. The chosen correction adds no lookup, projection field, dependency, judge or second model pass. It permits supported inference rather than forbidding it.
 
-The offline lifecycle tests can verify that assessment still runs and disposes correctly. They cannot establish that a model obeys the revised evidence rule. A live retest evaluates the observed wording; one successful answer remains a case result, not a general guarantee. [Issue 19](../planning/issues/19-preserve-evidence-limits-in-ai-assessments.md) records the outcome.
+The offline lifecycle tests can verify that assessment still runs and disposes correctly. They cannot establish that a model obeys the revised evidence rule. A live retest evaluates the observed wording; one successful answer remains a case result, not a general guarantee. Issue 19 records the outcome.
 
 ## Separate lookup-classification bug
 
@@ -32,11 +32,11 @@ Claude identified a reproducible error in `requestJson`: malformed JSON in a suc
 
 A synthetic analyzer test reproduced the wrong classification before the fix. A catch scoped to JSON parsing now returns `invalid_response`. The test checks the returned gap, a single request, continued assessment routing and exclusion of response text. Stream and transport failures still follow their existing handling.
 
-This does not explain the historical RDAP failure. One direct request to that registry endpoint subsequently returned HTTP 200 and a valid domain record in about 0.3 seconds. The historical error lacks the diagnostics needed to distinguish transport, body-read and parse failures. [Issue 20](../planning/issues/20-classify-malformed-lookup-json.md) records the reproduced defect without attributing the earlier failure to it.
+This does not explain the historical RDAP failure. One direct request to that registry endpoint subsequently returned HTTP 200 and a valid domain record in about 0.3 seconds. The historical error lacks the diagnostics needed to distinguish transport, body-read and parse failures. Issue 20 records the reproduced defect without attributing the earlier failure to it.
 
 ## Reporting remains separate
 
-[Issue 18](../planning/issues/18-verify-evidence-during-report-preparation.md) still covers an executable reporting-time research workflow. Correcting assessment wording does not supply current source verification or authorize a report. Routine analysis does not gain browsing from this change.
+Issue 18 still covers an executable reporting-time research workflow. Correcting assessment wording does not supply current source verification or authorize a report. Routine analysis does not gain browsing from this change.
 
 ## Established designs and the implemented boundary
 
@@ -56,7 +56,7 @@ The scoped replay removed exactly the two attribution fields from the earlier di
 
 This verifies one output with the combined input/task change. It does not isolate the contribution of either change or establish a general hallucination rate. Offline tests verify the actual production projection and rendering, including preservation of failed IP checks. Provider information explicitly supplied in reviewed text or notes can still reach the model; the projection is not a semantic redaction system.
 
-Later isolated lookup calls failed at IANA discovery before a registry request. A direct request to `data.iana.org` produced Node's `ENOTFOUND` cause. That is a reproducible environment/dependency failure at that time, not proof that the earlier historical failure had the same cause. [Issue 21](../planning/issues/21-handle-rdap-discovery-unavailability.md) records the remaining availability work.
+Later isolated lookup calls failed at IANA discovery before a registry request. A direct request to `data.iana.org` produced Node's `ENOTFOUND` cause. That is a reproducible environment/dependency failure at that time, not proof that the earlier historical failure had the same cause. Issue 21 records the remaining availability work.
 
 ## Full-command retest and follow-up tickets
 
@@ -68,7 +68,7 @@ One domain RDAP check failed with `request_failed`, while three domain and five 
 
 The current lookup functions fetch discovery on every invocation. [RFC 9224 section 8](https://www.rfc-editor.org/rfc/rfc9224.html#section-8), checked on 2026-09-22, recommends caching with HTTP freshness signaling. This supports examining reuse; it does not diagnose the failed run. Issue 21 now covers showing the existing endpoint, bounded transport categories, and discovery reuse with explicit cancellation and freshness ownership. A short run does not override HTTP cache directives. Failed or expired loads can require more than one retrieval per bootstrap URL.
 
-The answer also called a different sender domain "unrelated" without relationship evidence. [Issue 22](../planning/issues/22-preserve-domain-relationship-uncertainty.md) tracks that smaller inference error separately from the implemented provider-role boundary. It does not invalidate the product-contradiction evidence or justify another lookup by itself.
+The answer also called a different sender domain "unrelated" without relationship evidence. Issue 22 tracks that smaller inference error separately from the implemented provider-role boundary. It does not invalidate the product-contradiction evidence or justify another lookup by itself.
 
 Claude independently recommended reusing the existing endpoint for failure diagnostics, bounded error categories and run-owned discovery reuse. Claude also recommended a separate low-priority relationship ticket rather than reopening issue 19. The exact error union and cache API remain proposals. We did not adopt the claims that a short run needs no freshness policy or that success-only caching guarantees at most three retrievals.
 

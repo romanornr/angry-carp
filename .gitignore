@@ -32,3 +32,4 @@ node_modules/
 skills-lock.json
 
 /cli/resources/
+/.scratch/

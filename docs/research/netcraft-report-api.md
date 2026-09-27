@@ -1,6 +1,6 @@
 # Netcraft Report API and reference designs
 
-Researched 2026-09-26 for [the Netcraft map](../planning/netcraft/map.md). No request was sent to Netcraft other than documentation GETs; nothing was submitted.
+Researched 2026-09-26 for the Netcraft map. No request was sent to Netcraft other than documentation GETs; nothing was submitted.
 
 ## Official specification
 

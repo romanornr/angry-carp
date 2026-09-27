@@ -112,7 +112,7 @@ The run signal owns each shared discovery fetch, with a 15-second request timeou
 
 Full results retain `discovery.sourceUrl` and its original `retrievedAt`, separately from the registry response's retrieval time. A failed lookup already carries the endpoint where it failed; terminal coverage prints it. Recognized `ENOTFOUND` and `EAI_AGAIN` codes become `name_resolution`; `ECONNRESET` becomes `connection_reset`. Other non-abort transport failures remain `request_failed`. No raw exception, response body or credential is displayed. The model receives the failure category, not these additional diagnostic URLs or discovery metadata. JSON export remains optional.
 
-Discovery reuse reduces requests. It cannot fix an unavailable registry, a failed first discovery request or every local resolver problem. [Issue 21](planning/issues/21-handle-rdap-discovery-unavailability.md) records the observed failures and the verification limits.
+Discovery reuse reduces requests. It cannot fix an unavailable registry, a failed first discovery request or every local resolver problem. Issue 21 records the observed failures and the verification limits.
 
 ## Supply reviewed source notes
 
@@ -173,7 +173,7 @@ Relevant standards are [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322), [MIME
 
 The MIME adapter uses Node streams and `email-addresses`. It is separate from Flue but is not verified on Workers and is not a credential sandbox. A Workers caller would need a verified MIME adapter/runtime and its own acquisition/storage boundary. Existing pure checks and network owners remain independently callable.
 
-Standalone commands live in `cli/`; reusable output and disclosure functions live in `lib/src/email-analysis/analysis-output.ts`. Bounded file acquisition is the separate `@angry-carp/checks/node/read-input` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) records this dependency boundary. The [follow-up issues](planning/map.md#analyzer-follow-up) record known role, recipient-selection and display gaps.
+Standalone commands live in `cli/`; reusable output and disclosure functions live in `lib/src/email-analysis/analysis-output.ts`. Bounded file acquisition is the separate `@angry-carp/checks/node/read-input` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) records this dependency boundary. The follow-up issues record known role, recipient-selection and display gaps.
 
 ## Unicode concealment and sign-in links
 

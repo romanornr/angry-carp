@@ -14,6 +14,6 @@ The alternative was leaving standalone commands in `agent/` because they did not
 
 The migration moves callers, tests and commands together and deletes the former paths. Root `analyze` and `extract:links` scripts build the library, compile the CLI and run the new commands with paths relative to the repository root. The former `agent` scripts are removed. Flue's `triage` command and its working-directory behavior remain unchanged.
 
-[ADR 0011](0011-analyze-email-before-assessment.md) still owns analysis behavior and disclosure. This decision changes packaging, not lookup selection or reporting policy. Known behavior gaps are tracked in [issues 14–17](../planning/map.md#analyzer-follow-up).
+[ADR 0011](0011-analyze-email-before-assessment.md) still owns analysis behavior and disclosure. This decision changes packaging, not lookup selection or reporting policy. Known behavior gaps are tracked in issues 14–17.
 
 The CLI ships JavaScript from `dist/`. An isolated packed-consumer test reproduced [Node 24's refusal to strip TypeScript under node_modules](https://nodejs.org/docs/latest-v24.x/api/typescript.html#type-stripping-in-dependencies). Reusing the existing compiler avoids a runtime loader; the Node-only command tests run the compiled entry points. Direct workspace commands consume the last build, so use root commands during development. The workspace scripts remain usable in the packed package, while root scripts supply build ordering and preserve root-relative paths.

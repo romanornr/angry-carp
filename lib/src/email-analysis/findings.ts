@@ -79,9 +79,11 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     const result = link.result;
 
     if (result.authorityUnicode.count) findings.push({ kind, code: 'invisible_url_authority', evidenceIds: [link.id],
-      text: `A link contains ${result.authorityUnicode.count} hidden ${result.authorityUnicode.count === 1 ? 'character' : 'characters'} in its address section (host, login details, or port). Processing the link can remove them, so the parsed host alone does not show the original spelling.` });
+      text: result.authorityUnicode.count === 1
+        ? 'A link hides 1 invisible character in its web address. Browsers drop it, so the link still works, but it can slip past filters and people checking the address.'
+        : `A link hides ${result.authorityUnicode.count} invisible characters in its web address. Browsers drop them, so the link still works, but they can slip past filters and people checking the address.` });
     if (result.signIn.kind === 'google_saml') findings.push({ kind: 'observation', code: 'google_saml_profile_redirect', evidenceIds: [link.id],
-      text: 'A Google link selects an organization\'s sign-in setup (a SAML SSO profile). We do not know where that setup sends users or who runs the destination. Legitimate organizations also use these links. The link was not visited.' });
+      text: 'This Google SAML sign-in link can pass the reader to someone else\'s login page. Companies can set up Google to send sign-ins to their own login page, and this link picks one of those. Legitimate companies use these links too. We did not check where it leads.' });
 
     if (result.signIn.kind === 'microsoft_oauth') {
       let details = '';
@@ -92,7 +94,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     }
     if (result.identityLookalikes.length) findings.push({ kind, code: 'login_hint_recipient_lookalike',
       evidenceIds: [link.id, ...new Set(result.identityLookalikes.map(({ referenceSourceId }) => referenceSourceId))],
-      text: 'The suggested sign-in address (login_hint) matches a recipient address before the @, ignoring capital letters, but uses a different domain that looks similar under Unicode comparison rules. This does not show who owns the destination or mean the two addresses reach the same mailbox. The recipient addresses in the email have not been verified.' });
+      text: 'The sign-in link fills in an address that imitates the one this email was sent to: the same name before the @, but on a domain made to look like the real one. That alone does not prove who is behind it, and the recipient shown in the email was not verified.' });
   }
 
   // Inspect every recorded occurrence independently of reference selection and comparison budgets.
@@ -227,7 +229,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     const { signIn, authorityUnicode, identityLookalikes } = link.result;
     if (link.context !== 'unmarked' || signIn.kind !== 'google_saml' || !authorityUnicode.count || !identityLookalikes.length) continue;
     findings.push({ kind: 'concern', code: 'concealed_google_saml_recipient_lookalike',
-      text: 'Likely credential phishing: the same Google SAML sign-in link conceals address characters and suggests an account on a domain imitating a recipient domain. The recipient header is unverified. The redirect destination and its operator were not checked.',
+      text: 'Likely phishing to steal a password. One Google SAML sign-in link hides a character in its address and fills in an imitation of the address this email was sent to. We did not check where the link leads.',
       evidenceIds: [link.id, ...new Set(identityLookalikes.map(item => item.referenceSourceId))] });
   }
 

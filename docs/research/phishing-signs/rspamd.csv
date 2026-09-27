@@ -1,0 +1,257 @@
+symbol,group,weight,description
+PDF_ENCRYPTED,content,0.3,There is an encrypted PDF in the message
+PDF_JAVASCRIPT,content,0.1,There is an PDF with JavaScript in the message
+PDF_SUSPICIOUS,content,4.5,There is an PDF with suspicious properties in the message
+PDF_LONG_TRAILER,content,0.2,There is an PDF with a long trailer in the message
+PDF_MANY_OBJECTS,content,0,There is a PDF with too many objects in the message
+PDF_TIMEOUT,content,0,There is a PDF in the message that caused timeout in processing
+DOCX_CONTENT,content,0,There is a DOCX document in the message
+DOCX_EXTERNAL_LINKS,content,0,There is a DOCX document with external links in the message
+DOCX_SUSPICIOUS,content,0,There is a DOCX document that could not be fully processed
+XLSX_CONTENT,content,0,There is an XLSX workbook in the message
+XLSX_EXTERNAL_LINKS,content,0,There is an XLSX workbook with external links in the message
+XLSX_SUSPICIOUS,content,0,There is an XLSX workbook that could not be fully processed
+PPTX_CONTENT,content,0,There is a PPTX presentation in the message
+PPTX_EXTERNAL_LINKS,content,0,There is a PPTX presentation with external links in the message
+PPTX_SUSPICIOUS,content,0,There is a PPTX presentation that could not be fully processed
+OOXML_MACROS,content,0,An Office document carries VBA or Excel 4.0 macros
+OOXML_OLE_OBJECT,content,0,An Office document embeds OLE objects or packaged files
+OOXML_REMOTE_TEMPLATE,content,0,An Office document loads its template from an external location
+OOXML_EXTERNAL_DATA,content,0,"An Office document references external data, images or objects"
+SVG_CONTENT,content,0,There is an SVG image in the message
+SVG_SUSPICIOUS,content,0,There is an SVG image that could not be fully processed
+SVG_SCRIPT,content,0.1,There is an SVG image with scripts or event handlers
+SVG_FOREIGN_OBJECT,content,0.1,There is an SVG image embedding HTML content
+SVG_DATA_URI,content,0.1,There is an SVG image carrying non-image data: URIs
+SVG_EXTERNAL_LINKS,content,0,There is an SVG image with hyperlinks
+SVG_EXTERNAL_RESOURCES,content,0,There is an SVG image loading remote resources
+SVG_FORM,content,0.1,There is an SVG image with an HTML form or password input
+SVG_REDIRECT,content,0.1,There is an SVG image that redirects or embeds another document
+FUZZY_UNKNOWN,fuzzy,5.0,"Generic fuzzy hash match, bl.rspamd.com"
+FUZZY_DENIED,fuzzy,12.0,"Denied fuzzy hash, bl.rspamd.com"
+FUZZY_PROB,fuzzy,5.0,"Probable fuzzy hash, bl.rspamd.com"
+FUZZY_WHITE,fuzzy,-2.1,"Whitelisted fuzzy hash, bl.rspamd.com"
+FORGED_SENDER,headers,0.3,Sender is forged (different From: header and smtp MAIL FROM: addresses)
+R_MIXED_CHARSET,headers,5.0,Mixed characters in a message
+R_MIXED_CHARSET_URL,headers,7.0,Mixed characters in a URL inside message
+FORGED_RECIPIENTS,headers,2.0,Recipients are not the same as RCPT TO: mail command
+FORGED_RECIPIENTS_MAILLIST,headers,0.0,"Recipients are not the same as RCPT TO: mail command, but a message from a maillist"
+FORGED_SENDER_MAILLIST,headers,0.0,"Sender is not the same as MAIL FROM: envelope, but a message is from a maillist"
+ONCE_RECEIVED,headers,0.1,One received header in a message
+ONCE_RECEIVED_STRICT,headers,4.0,One received header with 'bad' patterns inside
+DIRECT_TO_MX,headers,0.0,Message has been directly delivered from MUA to local MX
+MAILLIST,headers,-0.2,Message seems to be from maillist
+BOUNCE,headers,-0.1,(Non) Delivery Status Notification
+HFILTER_HELO_BAREIP,hfilter,3.0,Helo host is bare ip
+HFILTER_HELO_BADIP,hfilter,4.5,Helo host is very bad ip
+HFILTER_HELO_1,hfilter,0.5,Helo host checks (very low)
+HFILTER_HELO_2,hfilter,1.0,Helo host checks (low)
+HFILTER_HELO_3,hfilter,2.0,Helo host checks (medium)
+HFILTER_HELO_4,hfilter,2.5,Helo host checks (hard)
+HFILTER_HELO_5,hfilter,3.0,Helo host checks (very hard)
+HFILTER_HOSTNAME_1,hfilter,0.5,Hostname checks (very low)
+HFILTER_HOSTNAME_2,hfilter,1.0,Hostname checks (low)
+HFILTER_HOSTNAME_3,hfilter,2.0,Hostname checks (medium)
+HFILTER_HOSTNAME_4,hfilter,2.5,Hostname checks (hard)
+HFILTER_HOSTNAME_5,hfilter,3.0,Hostname checks (very hard)
+HFILTER_HELO_NORESOLVE_MX,hfilter,0.2,MX found in Helo and no resolve
+HFILTER_HELO_NORES_A_OR_MX,hfilter,0.3,Helo no resolve to A or MX
+HFILTER_HELO_IP_A,hfilter,1.0,Helo A IP != hostname IP
+HFILTER_HELO_NOT_FQDN,hfilter,2.0,Helo not FQDN
+HFILTER_FROMHOST_NORESOLVE_MX,hfilter,0.5,MX found in FROM host and no resolve
+HFILTER_FROMHOST_NORES_A_OR_MX,hfilter,1.5,FROM host no resolve to A or MX
+HFILTER_FROMHOST_NOT_FQDN,hfilter,3.0,FROM host not FQDN
+HFILTER_FROM_BOUNCE,hfilter,0.0,Bounce message
+HFILTER_MID_NORESOLVE_MX,hfilter,0.5,MX found in Message-id host and no resolve
+HFILTER_MID_NORES_A_OR_MX,hfilter,0.5,Message-id host no resolve to A or MX
+HFILTER_MID_NOT_FQDN,hfilter,0.5,Message-id host not FQDN
+HFILTER_HOSTNAME_UNKNOWN,hfilter,2.5,Unknown client hostname (PTR or FCrDNS verification failed)
+HFILTER_RCPT_BOUNCEMOREONE,hfilter,1.5,Message from bounce and over 1 recipient
+HFILTER_URL_ONLY,hfilter,2.2,URL only in body
+HFILTER_URL_ONELINE,hfilter,2.5,One line URL and text in body
+RDNS_NONE,hfilter,2.0,Cannot resolve reverse DNS for sender's IP
+RDNS_DNSFAIL,hfilter,0.0,PTR verification DNS error
+MIME_GOOD,mime_types,-0.1,Known content-type
+MIME_BAD,mime_types,1.0,Known bad content-type
+MIME_UNKNOWN,mime_types,0.1,Missing or unknown content-type
+MIME_BAD_ATTACHMENT,mime_types,4.0,Invalid attachment mime type
+MIME_ENCRYPTED_ARCHIVE,mime_types,2.0,Encrypted archive in a message
+MIME_OBFUSCATED_ARCHIVE,mime_types,2.0,Archive has files with clear obfuscation signs
+MIME_EXE_IN_GEN_SPLIT_RAR,mime_types,5.0,EXE file in RAR archive with generic split extension (e.g. .001)
+MIME_ARCHIVE_IN_ARCHIVE,mime_types,5.0,Archive within another archive
+MIME_DOUBLE_BAD_EXTENSION,mime_types,3.0,Bad extension cloaking
+MIME_BAD_EXTENSION,mime_types,2.0,Bad extension
+MIME_BAD_UNICODE,mime_types,2.0,Filename with known obscured unicode characters
+FORGED_MUA_MAILLIST,mua,0.0,Avoid false positives for FORGED_MUA_* in maillist
+PHISHING,phishing,4.0,Phished URL
+PHISHED_EXCLUDED,phishing,0.0,Phished URL found in exclusions list
+PHISHED_OPENPHISH,phishing,7.0,Phished URL found in openphish.com
+PHISHED_PHISHTANK,phishing,7.0,Phished URL found in phishtank.com
+PHISHED_GENERIC_SERVICE,phishing,0.0,Phished URL found in generic service
+HACKED_WP_PHISHING,phishing,4.5,Phish message sent by hacked Wordpress instance
+REDIRECTOR_FALSE,phishing,0.0,Phishing exclusion symbol for known redirectors
+URL_REDIRECTOR_NESTED,phishing,1.0,URL redirector nested limit has been reached
+PHISHED_WHITELISTED,phishing,0.0,Phishing exclusion symbol for known exceptions
+R_SPF_FAIL,policies,1.0,SPF verification failed
+R_SPF_SOFTFAIL,policies,0.0,SPF verification soft-failed
+R_SPF_NEUTRAL,policies,0.0,SPF policy is neutral
+R_SPF_ALLOW,policies,-0.2,SPF verification allows sending
+R_SPF_DNSFAIL,policies,0.0,SPF DNS failure
+R_SPF_NA,policies,0.0,Missing SPF record
+R_SPF_PERMFAIL,policies,0.0,SPF record is malformed or persistent DNS error
+R_SPF_PLUSALL,policies,4.0,SPF record allows to send from any IP
+R_DKIM_REJECT,policies,1.0,DKIM verification failed
+R_DKIM_TEMPFAIL,policies,0.0,DKIM verification soft-failed
+R_DKIM_PERMFAIL,policies,0.0,DKIM verification hard-failed (invalid)
+R_DKIM_ALLOW,policies,-0.1,DKIM verification succeed
+R_DKIM_ALIGNED,policies,-0.1,DKIM signing domain is aligned with the From domain
+R_DKIM_NA,policies,0.0,Missing DKIM signature
+DMARC_POLICY_ALLOW,policies,-0.5,DMARC permit policy
+DMARC_POLICY_ALLOW_WITH_FAILURES,policies,-0.5,DMARC permit policy with DKIM/SPF failure
+DMARC_POLICY_REJECT,policies,2.0,DMARC reject policy
+DMARC_POLICY_QUARANTINE,policies,1.5,DMARC quarantine policy
+DMARC_POLICY_SOFTFAIL,policies,0.1,DMARC failed
+DMARC_NA,policies,0.0,No DMARC record
+ARC_ALLOW,policies,-1.0,ARC checks success
+ARC_REJECT,policies,1.0,ARC checks failed
+ARC_INVALID,policies,0.5,ARC structure invalid
+ARC_DNSFAIL,policies,0.0,ARC DNS error
+ARC_NA,policies,0.0,ARC signature absent
+DNSWL_BLOCKED,rbl,0.0,https://www.dnswl.org: Resolver blocked due to excessive queries
+RCVD_IN_DNSWL,rbl,0.0,Unrecognised result from https://www.dnswl.org
+RCVD_IN_DNSWL_NONE,rbl,0.0,"Sender listed at https://www.dnswl.org, no trust"
+RCVD_IN_DNSWL_LOW,rbl,-0.1,"Sender listed at https://www.dnswl.org, low trust"
+RCVD_IN_DNSWL_MED,rbl,-0.2,"Sender listed at https://www.dnswl.org, medium trust"
+RCVD_IN_DNSWL_HI,rbl,-0.5,"Sender listed at https://www.dnswl.org, high trust"
+DWL_DNSWL_BLOCKED,rbl,0.0,https://www.dnswl.org: Resolver blocked due to excessive queries (DWL)
+DWL_DNSWL,rbl,0.0,Unrecognised result from https://www.dnswl.org (DWL)
+DWL_DNSWL_NONE,rbl,0.0,"Message has a valid dkim signature originated from domain listed at https://www.dnswl.org, no trust"
+DWL_DNSWL_LOW,rbl,-1.0,"Message has a valid dkim signature originated from domain listed at https://www.dnswl.org, low trust"
+DWL_DNSWL_MED,rbl,-2.0,"Message has a valid dkim signature originated from domain listed at https://www.dnswl.org, medium trust"
+DWL_DNSWL_HI,rbl,-3.5,"Message has a valid dkim signature originated from domain listed at https://www.dnswl.org, high trust"
+RBL_SPAMHAUS,rbl,0.0,Unrecognised result from Spamhaus ZEN
+RBL_SPAMHAUS_SBL,rbl,4.0,From address is listed in Spamhaus SBL
+RBL_SPAMHAUS_CSS,rbl,2.0,From address is listed in Spamhaus CSS
+RBL_SPAMHAUS_XBL,rbl,4.0,From address is listed in Spamhaus XBL
+RBL_SPAMHAUS_PBL,rbl,2.0,From address is listed in Spamhaus PBL
+RBL_SPAMHAUS_DROP,rbl,7.0,From address is listed in Spamhaus DROP
+RBL_SPAMHAUS_BLOCKED_OPENRESOLVER,rbl,0.0,"You are querying Spamhaus from an open resolver, please see https://www.spamhaus.org/returnc/pub/"
+RBL_SPAMHAUS_BLOCKED,rbl,0.0,"You are exceeding the query limit, please see https://www.spamhaus.org/returnc/vol/"
+RECEIVED_SPAMHAUS_SBL,rbl,3.0,Received address is listed in Spamhaus SBL
+RECEIVED_SPAMHAUS_CSS,rbl,1.0,Received address is listed in Spamhaus CSS
+RECEIVED_SPAMHAUS_XBL,rbl,1.0,Received address is listed in Spamhaus XBL
+RECEIVED_SPAMHAUS_PBL,rbl,0.0,Received address is listed in Spamhaus PBL
+RECEIVED_SPAMHAUS_DROP,rbl,6.0,Received address is listed in Spamhaus DROP
+RECEIVED_SPAMHAUS_BLOCKED_OPENRESOLVER,rbl,0.0,"You are querying Spamhaus from an open resolver, please see https://www.spamhaus.org/returnc/pub/"
+RECEIVED_SPAMHAUS_BLOCKED,rbl,0.0,"You are exceeding the query limit, please see https://www.spamhaus.org/returnc/vol/"
+RBL_SENDERSCORE_UNKNOWN,rbl,0.0,Unrecognised result from SenderScore RPBL
+RBL_SENDERSCORE_BOT,rbl,2.0,From address is listed in SenderScore RPBL - botnet
+RBL_SENDERSCORE_NA,rbl,0.0,From address is listed in SenderScore RPBL - noauth
+RBL_SENDERSCORE_NA_BOT,rbl,1.0,From address is listed in SenderScore RPBL - noauth+botnet
+RBL_SENDERSCORE_PRST,rbl,2.0,From address is listed in SenderScore RPBL - pristine
+RBL_SENDERSCORE_PRST_BOT,rbl,3.0,From address is listed in SenderScore RPBL - pristine+botnet
+RBL_SENDERSCORE_PRST_NA,rbl,2.0,From address is listed in SenderScore RPBL - pristine+noauth
+RBL_SENDERSCORE_PRST_NA_BOT,rbl,3.0,From address is listed in SenderScore RPBL - pristine+noauth+botnet
+RBL_SENDERSCORE_SUS_ATT,rbl,1.0,From address is listed in SenderScore RPBL - suspect_attachments
+RBL_SENDERSCORE_SUS_ATT_NA,rbl,1.0,From address is listed in SenderScore RPBL - suspect_attachments+noauth
+RBL_SENDERSCORE_SUS_ATT_NA_BOT,rbl,1.5,From address is listed in SenderScore RPBL - suspect_attachments+noauth+botnet
+RBL_SENDERSCORE_SUS_ATT_PRST_NA,rbl,3.0,From address is listed in SenderScore RPBL - suspect_attachments+pristine+noauth
+RBL_SENDERSCORE_SUS_ATT_PRST_NA_BOT,rbl,3.5,From address is listed in SenderScore RPBL - suspect_attachments+pristine+noauth+botnet
+RBL_SENDERSCORE_SCORE,rbl,2.0,From address is listed in SenderScore RPBL - sender_score
+RBL_SENDERSCORE_SCORE_NA,rbl,2.0,From address is listed in SenderScore RPBL - sender_score+noauth
+RBL_SENDERSCORE_SCORE_PRST,rbl,4.0,From address is listed in SenderScore RPBL - sender_score+pristine
+RBL_SENDERSCORE_SCORE_PRST_NA,rbl,4.0,From address is listed in SenderScore RPBL - sender_score+pristine+noauth
+RBL_SENDERSCORE_SCORE_SUS_ATT_NA,rbl,3.0,From address is listed in SenderScore RPBL - sender_score+suspect_attachments+noauth
+RBL_SENDERSCORE_BLOCKED,rbl,0.0,"Excessive number of queries to SenderScore RPBL, more info: https://knowledge.validity.com/hc/en-us/articles/20961730681243"
+RBL_SENDERSCORE_REPUT_UNKNOWN,rbl,0.0,Unrecognized result from SenderScore Reputation list.
+RBL_SENDERSCORE_REPUT_0,rbl,4.0,SenderScore Reputation: Very Bad (0-9).
+RBL_SENDERSCORE_REPUT_1,rbl,3.5,SenderScore Reputation: Bad (10-19).
+RBL_SENDERSCORE_REPUT_2,rbl,3.0,SenderScore Reputation: Bad (20-29).
+RBL_SENDERSCORE_REPUT_3,rbl,2.5,SenderScore Reputation: Bad (30-39).
+RBL_SENDERSCORE_REPUT_4,rbl,2.0,SenderScore Reputation: Bad (40-49).
+RBL_SENDERSCORE_REPUT_5,rbl,1.5,SenderScore Reputation: Bad (50-59).
+RBL_SENDERSCORE_REPUT_6,rbl,1.0,SenderScore Reputation: Bad (60-69).
+RBL_SENDERSCORE_REPUT_7,rbl,0.5,SenderScore Reputation: Bad (70-79).
+RBL_SENDERSCORE_REPUT_8,rbl,0.0,SenderScore Reputation: Neutral (80-89).
+RBL_SENDERSCORE_REPUT_9,rbl,-1.0,SenderScore Reputation: Good (90-100).
+RBL_SENDERSCORE_REPUT_BLOCKED,rbl,0.0,"Excessive number of queries to SenderScore RPBL, more info: https://knowledge.validity.com/hc/en-us/articles/20961730681243"
+MAILSPIKE,rbl,0.0,Unrecognised result from Mailspike
+RWL_MAILSPIKE_NEUTRAL,rbl,0.0,Neutral result from Mailspike
+RBL_MAILSPIKE_WORST,rbl,2.0,From address is listed in Mailspike RBL - worst possible reputation
+RBL_MAILSPIKE_VERYBAD,rbl,1.5,From address is listed in Mailspike RBL - very bad reputation
+RBL_MAILSPIKE_BAD,rbl,1.0,From address is listed in Mailspike RBL - bad reputation
+RWL_MAILSPIKE_POSSIBLE,rbl,0.0,From address is listed in Mailspike RWL - possibly legit
+RWL_MAILSPIKE_GOOD,rbl,-0.1,From address is listed in Mailspike RWL - good reputation
+RWL_MAILSPIKE_VERYGOOD,rbl,-0.2,From address is listed in Mailspike RWL - very good reputation
+RWL_MAILSPIKE_EXCELLENT,rbl,-0.4,From address is listed in Mailspike RWL - excellent reputation
+RBL_SEM,rbl,1.0,From address is listed in Spameatingmonkey RBL
+RBL_SEM_IPV6,rbl,1.0,From address is listed in Spameatingmonkey RBL (IPv6)
+RBL_VIRUSFREE_BOTNET,rbl,2.0,From address is listed in virusfree.cz BL
+RBL_BLOCKLISTDE,rbl,4.0,From address is listed in Blocklist (https://www.blocklist.de/)
+RECEIVED_BLOCKLISTDE,rbl,3.0,Received address is listed in Blocklist (https://www.blocklist.de/)
+BAYES_SPAM,statistics,5.1,"Message probably spam, probability: "
+BAYES_HAM,statistics,-3.0,"Message probably ham, probability: "
+SURBL_BLOCKED,surbl,0.0,SURBL: query blocked by policy/overusage
+PH_SURBL_MULTI,surbl,7.5,A domain in the message is listed in SURBL as phishing
+MW_SURBL_MULTI,surbl,7.5,A domain in the message is listed in SURBL as malware
+ABUSE_SURBL,surbl,5.0,A domain in the message is listed in SURBL as abused
+CRACKED_SURBL,surbl,5.0,A domain in the message is listed in SURBL as cracked
+CT_SURBL,surbl,0.0,A domain in the message is listed in SURBL as a clicktracker
+DM_SURBL,surbl,0.0,A domain in the message is listed in SURBL as belonging to a disposable email service
+RSPAMD_URIBL,surbl,4.5,"Rspamd uribl, bl.rspamd.com"
+RSPAMD_EMAILBL,surbl,2.5,"Rspamd emailbl, bl.rspamd.com"
+MSBL_EBL,surbl,7.5,MSBL emailbl (https://www.msbl.org/)
+MSBL_EBL_GREY,surbl,0.5,MSBL emailbl grey list (https://www.msbl.org/)
+SEM_URIBL_UNKNOWN,surbl,0.0,Unrecognised result from Spameatingmonkey URIBL
+SEM_URIBL,surbl,3.5,A domain in the message is listed in Spameatingmonkey URIBL
+SEM_URIBL_FRESH15_UNKNOWN,surbl,0.0,Unrecognised result from Spameatingmonkey Fresh15 URIBL
+SEM_URIBL_FRESH15,surbl,3.0,"A domain in the message is listed in Spameatingmonkey Fresh15 URIBL (registered in the past 15 days, .AERO,.BIZ,.COM,.INFO,.NAME,.NET,.PRO,.SK,.TEL,.US only)"
+DBL,surbl,0.0,Unrecognised result from Spamhaus DBL
+DBL_SPAM,surbl,6.5,A domain in the message is listed in Spamhaus DBL as spam
+DBL_PHISH,surbl,7.5,A domain in the message is listed in Spamhaus DBL as phishing
+DBL_MALWARE,surbl,7.5,A domain in the message is listed in Spamhaus DBL as malware
+DBL_BOTNET,surbl,7.5,A domain in the message is listed in Spamhaus DBL as botnet C&C
+DBL_ABUSE,surbl,5.0,A domain in the message is listed in Spamhaus DBL as abused legit spam
+DBL_ABUSE_REDIR,surbl,5.0,A domain in the message is listed in Spamhaus DBL as spammed redirector domain
+DBL_ABUSE_PHISH,surbl,6.5,A domain in the message is listed in Spamhaus DBL as abused legit phish
+DBL_ABUSE_MALWARE,surbl,6.5,A domain in the message is listed in Spamhaus DBL as abused legit malware
+DBL_ABUSE_BOTNET,surbl,6.5,A domain in the message is listed in Spamhaus DBL as abused legit botnet C&C
+DBL_PROHIBIT,surbl,0.0,DBL uribl IP queries prohibited!
+DBL_BLOCKED_OPENRESOLVER,surbl,0.0,"You are querying Spamhaus from an open resolver, please see https://www.spamhaus.org/returnc/pub/"
+DBL_BLOCKED,surbl,0.0,"You are exceeding the query limit, please see https://www.spamhaus.org/returnc/vol/"
+URIBL_MULTI,surbl,0.0,Unrecognised result from URIBL.com
+URIBL_BLOCKED,surbl,0.0,"URIBL.com: query refused, likely due to policy/overusage"
+URIBL_BLACK,surbl,7.5,A domain in the message is listed in URIBL.com black
+URIBL_RED,surbl,0.5,A domain in the message is listed in URIBL.com red
+URIBL_GREY,surbl,2.5,A domain in the message is listed in URIBL.com grey
+SPAMHAUS_ZEN_URIBL,surbl,0.0,Unrecognised result from Spamhaus ZEN URIBL
+URIBL_SBL,surbl,6.5,A domain in the message body resolves to an IP listed in Spamhaus SBL
+URIBL_SBL_CSS,surbl,5.0,A domain in the message body resolves to an IP listed in Spamhaus CSS
+URIBL_XBL,surbl,3.0,A domain in the message body resolves to an IP listed in Spamhaus XBL
+URIBL_PBL,surbl,0.01,A domain in the message body resolves to an IP listed in Spamhaus PBL
+URIBL_DROP,surbl,5.0,A domain in the message body resolves to an IP listed in Spamhaus DROP
+URL_USER_PASSWORD,url_suspect,2.0,URL contains user field
+URL_USER_LONG,url_suspect,3.0,URL user field is long (>128 chars)
+URL_USER_VERY_LONG,url_suspect,5.0,URL user field is very long (>256 chars)
+URL_NUMERIC_IP,url_suspect,1.5,URL uses numeric IP address
+URL_NUMERIC_IP_USER,url_suspect,4.0,URL uses numeric IP with user field
+URL_NUMERIC_PRIVATE_IP,url_suspect,0.5,URL uses private IP range
+URL_NO_TLD,url_suspect,2.0,URL has no TLD
+URL_SUSPICIOUS_TLD,url_suspect,3.0,URL uses suspicious TLD
+URL_BAD_UNICODE,url_suspect,3.0,URL contains invalid Unicode
+URL_HOMOGRAPH_ATTACK,url_suspect,5.0,URL uses homograph attack (mixed scripts)
+URL_RTL_OVERRIDE,url_suspect,6.0,URL uses RTL override character
+URL_ZERO_WIDTH_SPACES,url_suspect,7.0,URL contains zero-width spaces
+URL_MULTIPLE_AT_SIGNS,url_suspect,3.0,URL has multiple @ signs
+URL_BACKSLASH_PATH,url_suspect,2.0,URL uses backslashes
+URL_EXCESSIVE_DOTS,url_suspect,2.0,URL has excessive dots in hostname
+URL_VERY_LONG,url_suspect,1.5,URL is very long
+URL_QUERY_MULTIPLE_URLS,url_suspect,2.0,URL query embeds more than one URL
+WHITELIST_SPF,whitelist,-1.0,Mail comes from the whitelisted domain and has a valid SPF policy
+BLACKLIST_SPF,whitelist,1.0,Mail comes from the whitelisted domain and has no valid SPF policy
+WHITELIST_DKIM,whitelist,-1.0,Mail comes from the whitelisted domain and has a valid DKIM signature
+BLACKLIST_DKIM,whitelist,2.0,Mail comes from the whitelisted domain and has non-valid DKIM signature
+WHITELIST_SPF_DKIM,whitelist,-3.0,Mail comes from the whitelisted domain and has valid SPF and DKIM policies
+BLACKLIST_SPF_DKIM,whitelist,3.0,Mail comes from the whitelisted domain and has no valid SPF policy or a bad DKIM signature
+WHITELIST_DMARC,whitelist,-7.0,Mail comes from the whitelisted domain and has valid DMARC and DKIM policies
+BLACKLIST_DMARC,whitelist,6.0,Mail comes from the whitelisted domain and has failed DMARC and DKIM policies

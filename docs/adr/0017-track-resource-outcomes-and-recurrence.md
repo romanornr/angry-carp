@@ -4,7 +4,7 @@ status: accepted
 
 # Track provider outcomes and recurrence per resource
 
-Angry Carp aims to disrupt phishing operations through provider action. Preserve a separate history for each reporting action and its affected resources, rather than one case-wide "reported" or "taken down" flag. This extends the [existing outcome decisions](../planning/issues/04-define-case-and-provider-outcomes.md). Implementation is tracked in [ticket 24](../planning/issues/24-implement-provider-outcomes-and-recurrence.md).
+Angry Carp aims to disrupt phishing operations through provider action. Preserve a separate history for each reporting action and its affected resources, rather than one case-wide "reported" or "taken down" flag. This extends the existing outcome decisions. Implementation is tracked in ticket 24.
 
 Prepare each justified provider request independently. A ready hosting report need not wait for an unrelated registrar response. Keep the existing research and approval requirements. The requested remedy must fit the evidence and resource: removing phishing content from a compromised legitimate site differs from suspending an abusive registration. Investigation of an underlying compromise can be requested without claiming that its cause is known.
 

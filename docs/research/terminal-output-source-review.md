@@ -1,7 +1,7 @@
 # Terminal-output source review
 
 Researched 2026-09-27. Actual renderer sources were read at the pinned commits
-below. This supports a [draft spec](../planning/specs/terminal-output.md), not
+below. This supports a draft spec, not
 an approved verdict policy. No source code was copied or changed.
 
 The upstream programs were not run against mail and their complete test suites

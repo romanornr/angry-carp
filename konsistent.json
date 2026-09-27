@@ -30,7 +30,7 @@
     },
     {
       "name": "source-modules-have-tests",
-      "description": "Each library module keeps a same-named test beside it, except the approved existing helpers listed below. Reasons and upstream patterns: docs/research/structural-lint-precedents.md.",
+      "description": "Each library module keeps a same-named test beside it, except the approved existing helpers listed below.",
       "paths": [
         "lib/src/**/{moduleName}.ts",
         "!**/*.test.ts",

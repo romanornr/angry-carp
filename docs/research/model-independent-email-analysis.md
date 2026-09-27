@@ -64,7 +64,7 @@ Rule-based classification is possible, and established scanners use scores and a
 
 The library accepts message bytes without requiring a file. The local CLI reads an `.eml`; a future Gmail adapter can decode the [RAW message response](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages) directly into memory. Retention remains a caller responsibility under the existing ordinary-mail and case policies. Retained originals stay in private host-controlled storage, with a digest/reference in the result. Do not put raw email bytes in the default JSON sent to a model or returned by a future public service. Provide a separate field-selected disclosure projection; structured data is not automatically redacted, and hostnames may carry identifiers. Connector acquisition must hand bytes to trusted runtime code before model exposure. Filtering a tool result afterwards is too late.
 
-The operator accepted a terminal display of findings, reporting candidates and failed/skipped checks, without full email or raw-header output. The result object is returned in memory; JSON file export is optional and must be requested. This is separate from Flue's existing conversation persistence and original-message retention. The [decision discussion](../planning/issues/13-define-model-independent-email-analysis.md) records the agreement.
+The operator accepted a terminal display of findings, reporting candidates and failed/skipped checks, without full email or raw-header output. The result object is returned in memory; JSON file export is optional and must be requested. This is separate from Flue's existing conversation persistence and original-message retention. The decision discussion records the agreement.
 
 ## Standards and reuse choices
 

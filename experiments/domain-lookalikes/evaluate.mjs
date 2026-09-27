@@ -1,4 +1,4 @@
-// Mechanism evaluation for docs/research/domain-impersonation.md. Synthetic and public inputs only; no network access.
+// Mechanism evaluation for domain impersonation detection. Synthetic and public inputs only; no network access.
 // Usage from the repository root: node experiments/domain-lookalikes/evaluate.mjs > experiments/domain-lookalikes/generated/results.json
 import { readFileSync } from 'node:fs';
 import { domainToASCII, domainToUnicode } from 'node:url';

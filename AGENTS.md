@@ -2,6 +2,10 @@
 
 For authorized email analysis in this checkout, run `./node_modules/.bin/angry-carp instructions`. Outside the checkout, use `angry-carp instructions`. If the executable is missing, follow [the CLI setup guide](cli/README.md). For connected Gmail, follow the workflow's acquisition steps before asking for an upload. Repository development instructions below do not replace that user workflow.
 
+## Planning
+
+Planning maps and tickets live in `.scratch/planning/`, which Git ignores. Create new ones there, never under `docs/`.
+
 ## Portable assessment instructions
 
 Keep `phishing-triage.md` usable as a standalone download by people and agents without Flue or this repository's TypeScript code. Shared structured-assessment rules live in `lib/instructions/`. Put Flue-specific tool instructions and runtime integration under `agent/`, loaded separately from those rules.

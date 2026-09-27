@@ -1,6 +1,6 @@
 # Netcraft reporter address and non-personal mailboxes
 
-Researched 2026-09-26 for [the Netcraft map](../planning/netcraft/map.md). Read-only: public pages and one unauthenticated GET; nothing was submitted and no account was created. Specification facts refer to the v3 OpenAPI document pinned in [Netcraft Report API and reference designs](netcraft-report-api.md); web-application facts come from report.netcraft.com's Angular bundles read on the same date.
+Researched 2026-09-26 for the Netcraft map. Read-only: public pages and one unauthenticated GET; nothing was submitted and no account was created. Specification facts refer to the v3 OpenAPI document pinned in [Netcraft Report API and reference designs](netcraft-report-api.md); web-application facts come from report.netcraft.com's Angular bundles read on the same date.
 
 ## How Netcraft uses the address
 

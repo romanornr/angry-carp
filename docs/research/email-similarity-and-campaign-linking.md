@@ -8,7 +8,7 @@ For repeated unwanted email, compare passages or indicators that recur. The sele
 
 The useful result is a statement such as "these messages share this passage and this destination," with references to the source messages. A similarity result does not itself establish unsolicited delivery, phishing, or common attacker identity. Adult subject matter does not establish spam. The recipient's unwanted-mail designation and the message's deceptive behavior are separate observations.
 
-This fits the existing [campaign-linking decision](../planning/issues/03-define-evidence-and-campaign-claims.md). Strong repeat evidence can support provisional links, provided each link records its reason and can be corrected. Each message retains its own assessment.
+This fits the existing campaign-linking decision. Strong repeat evidence can support provisional links, provided each link records its reason and can be corrected. Each message retains its own assessment.
 
 ## What the algorithms provide
 

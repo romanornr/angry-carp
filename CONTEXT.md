@@ -2,7 +2,7 @@
 
 Angry Carp supports phishing investigation and evidence-backed reporting aimed at disrupting abusive infrastructure.
 
-This glossary covers analysis and the reporting lifecycle. A term's presence does not imply an implemented feature. The [documentation](docs/README.md) and [planning map](docs/planning/map.md) record current capabilities and outstanding work.
+This glossary covers analysis and the reporting lifecycle. A term's presence does not imply an implemented feature. The [documentation](docs/README.md) and planning map record current capabilities and outstanding work.
 
 ## Language
 
@@ -68,6 +68,9 @@ A provider contact associated with an observed resource. Finding that contact do
 
 **Concern level**:
 The High, Medium, or Low classification of a suspected phishing concern based on the combined evidence. It is distinct from impact severity, reporting readiness, and authorization to send.
+
+**Warning level**:
+The level computed by code from weighted findings: no warning signs, suspicious, likely phishing or very likely phishing. It is recorded separately from the AI's concern level so that agreement and disagreement between them stay visible.
 
 **Confidence**:
 How strongly the evidence supports a specific conclusion. Confidence in impersonation can differ from confidence about a linked file's behavior.

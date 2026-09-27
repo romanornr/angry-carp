@@ -237,5 +237,5 @@ survives a DNS failure, while a DNS failure cannot manufacture that evidence.
 The research phase added documentation and an isolated translation probe only.
 The subsequent implementation replaced wording-based styles with explicit line
 styles and added a same-link finding. It borrowed these patterns without copying
-the upstream engines. See the [current spec](../planning/specs/terminal-output.md).
+the upstream engines. See the current spec.
 The GIF remains a separate follow-up.

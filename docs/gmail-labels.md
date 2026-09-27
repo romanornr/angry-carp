@@ -27,7 +27,7 @@ The review's proposed distinctions remain necessary in case records: awaiting a 
 
 ## Alternatives considered
 
-The [Choose mailbox labels and report memory](../docs/planning/issues/10-choose-mailbox-labels-and-report-memory.md) decision records this comparison. Label names remain descriptive rather than project-branded.
+The Choose mailbox labels and report memory decision records this comparison. Label names remain descriptive rather than project-branded.
 
 | Option | Visible labels | Trade-off |
 | --- | --- | --- |

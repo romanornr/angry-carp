@@ -5,7 +5,7 @@ Researched 2026-09-27 for redesigning the terminal output, which led with "AI as
 The later [security-warning review](security-warning-redesign.md) revisits the
 weak neutral-count display, reads Chromium and Rspamd implementations, and
 distinguishes warning research from classification policy. Its recommendations
-led to the [current implementation](../planning/specs/terminal-output.md).
+led to the current implementation.
 
 ## What email-security products show end users
 
@@ -25,6 +25,7 @@ Patterns: end-user banners use one categorical verdict per email and no probabil
 
 - Specific reasons beat generic warnings. Active warnings were heeded far more than passive indicators ([Egelman, Cranor and Hong, CHI 2008](https://dl.acm.org/doi/10.1145/1357054.1357219)). Explaining the concrete cue, such as a mismatch between link text and address, lowered click rates ([Greco et al., 2025](https://www.sciencedirect.com/science/article/pii/S092054892500011X)).
 - Warning bypass rates varied substantially across browser interfaces in an observational study; this does not isolate wording or color as the cause ([Akhawe and Felt, USENIX Security 2013](https://www.usenix.org/conference/usenixsecurity13/technical-sessions/presentation/akhawe)). A controlled follow-up found improved adherence with a redesigned interface that emphasized the safe choice ([Felt et al., CHI 2015](https://research.google.com/pubs/archive/43265.pdf)).
+  The authors recommend limiting how many warnings people see and minimising false positives, and not relying on extra clicks to deter users. The study measured browser interstitials, not email reports, so it informs how rarely a strong warning should appear rather than its exact design here.
 - Warnings placed at the link work better than distant banners ([Petelka, Zou and Schaub, CHI 2019](https://dl.acm.org/doi/10.1145/3290605.3300748)).
 - People tune out repeated identical warnings ([Anderson et al., CHI 2015](https://dl.acm.org/doi/10.1145/2702123.2702322)).
 - Graded levels with tailored explanations helped people decide better than a single warning level ([TORPEDO, Volkamer, Renaud and Reinheimer, 2016](https://link.springer.com/chapter/10.1007/978-3-319-33630-5_12)).

@@ -6,7 +6,7 @@ Historical snapshot retained for migration and retrospective research. Do not ru
 
 The [Gmail label review](../gmail-labels.md) explains the complexity of this routine's eight labels and records the accepted four-label replacement. The historical rules below are preserved for migration; they do not activate the new design.
 
-This scheduled workflow is historical reference material for the redesign, not the current operating policy. Its automatic High-confidence sending conflicts with the accepted initial workflow, which requires approval for every report. Use [Provider abuse reporting](../../provider-abuse-reporting.md) for current drafting and approval instructions. The [decision map](../../docs/planning/map.md) records the manual workflow decisions.
+This scheduled workflow is historical reference material for the redesign, not the current operating policy. Its automatic High-confidence sending conflicts with the accepted initial workflow, which requires approval for every report. Use [Provider abuse reporting](../../provider-abuse-reporting.md) for current drafting and approval instructions. The decision map records the manual workflow decisions.
 
 Run once daily at the configured local time in the configured IANA timezone, following local daylight-saving time.
 Handle discovery, pending reports, due retries and desk replies in this single daily run. Do not create additional hourly runs or retry schedules.

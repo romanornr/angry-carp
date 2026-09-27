@@ -1,6 +1,6 @@
 # Removing recipient data from phishing URLs
 
-Researched 2026-09-26 for [the whole-URL privacy check](../planning/netcraft/issues/04-specify-whole-url-privacy-check.md). Read-only; projects are pinned to the commits read. For this check a false positive costs a shorter URL and a false negative leaks personal data, so it should lean towards cutting.
+Researched 2026-09-26 for the whole-URL privacy check. Read-only; projects are pinned to the commits read. For this check a false positive costs a shorter URL and a false negative leaks personal data, so it should lean towards cutting.
 
 ## Findings
 

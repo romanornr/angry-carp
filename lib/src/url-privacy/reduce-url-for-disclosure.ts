@@ -11,7 +11,6 @@
  *
  * Decoding is for matching only. Retained path segments keep their original escapes.
  * Token detection is a heuristic, not a guarantee that all encoded identities are removed.
- * See docs/planning/netcraft/specs/url-privacy-check.md for the frozen first-build policy.
  */
 import { domainToUnicode } from 'node:url';
 import { parse } from 'tldts';

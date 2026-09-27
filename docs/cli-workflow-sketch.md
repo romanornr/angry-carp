@@ -78,7 +78,7 @@ The operator approves a report, then its wording changes. The changed report req
 
 A send times out. The CLI preserves the uncertain attempt and reconciles it before allowing another send. Approval alone does not justify a blind retry.
 
-The throwaway [CLI workflow prototype ticket](planning/issues/08-prototype-cli-workflow.md) links an earlier simulated terminal walkthrough of these scenarios. It uses synthetic data, makes no network requests, and does not implement real approval or host isolation. Its older command names do not represent this revised proposal.
+The throwaway CLI workflow prototype ticket links an earlier simulated terminal walkthrough of these scenarios. It uses synthetic data, makes no network requests, and does not implement real approval or host isolation. Its older command names do not represent this revised proposal.
 
 ## Scope of the CLI's controls
 

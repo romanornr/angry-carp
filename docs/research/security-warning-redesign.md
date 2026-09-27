@@ -4,7 +4,7 @@ Research date: 2026-09-27. This revisits the neutral-count terminal design after
 Romano found its language too weak, its sign-in advice misleading, and its Google
 redirect explanation difficult to understand. These are recommendations for the
 next design. The subsequent implementation is recorded in the
-[terminal spec](../planning/specs/terminal-output.md) and
+terminal spec and
 [analysis contract](../email-analysis.md). Its narrow combination rule uses
 concealed address characters, Google SAML and a recipient lookalike on one link;
 it does not require subject stuffing.

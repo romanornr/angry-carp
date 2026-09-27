@@ -208,9 +208,9 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
   const gaps = result.routing.kind === 'assessment_required' ? result.routing.gaps : [];
   const lines: TerminalLine[] = [];
   if (pattern) lines.push({ text: 'WARNING: Likely phishing', style: ['bold', 'red'] },
-    'A disguised Google sign-in link contains a lookalike recipient address.',
-    'This combination indicates a likely attempt to steal sign-in credentials.',
-    'The redirect destination was not checked.');
+    'This Google SAML sign-in link is disguised and fills in an imitation of your address.',
+    'Together, that points to an attempt to steal your password.',
+    'We did not check where the link leads.');
   else if (concerns.length) lines.push({ text: 'WARNING: Suspicious email', style: ['bold', 'yellow'] });
   else if (!gaps.length) lines.push('No warning signs found. This is not a safety verdict.');
   if (concerns.length) lines.push(String(concerns.length) + (concerns.length === 1 ? ' warning sign found' : ' warning signs found'));
@@ -384,10 +384,10 @@ function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, f
     invisible_character_stuffing: ['Hidden characters pad the text', 'Hidden characters appear in long runs or make up much of the text.'],
     invisible_ascii_word: ['Hidden characters split words', 'Check the original spellings for hidden characters between letters.'],
     soft_hyphen_word: ['Words contain optional line breaks', 'Soft hyphens can mark normal places to wrap a word across lines.'],
-    invisible_url_authority: ['A link contains hidden characters', 'The address section contains hidden characters that browsers may remove.'],
-    google_saml_profile_redirect: ['The Google link can lead to a login page outside Google', 'Its sign-in profile selects a separately configured login page. A google.com address does not establish who controls that page.'],
+    invisible_url_authority: ['A link hides invisible characters', 'Browsers drop them, so the link works while its real spelling stays hidden.'],
+    google_saml_profile_redirect: ["This Google SAML sign-in link can pass you to someone else's login page", "Companies can set up Google to send sign-ins to their own login page, and this link picks one of those. Seeing google.com in the link doesn't tell you who runs that page."],
     microsoft_oauth_authorization: ['A Microsoft link requests app access', 'The app and any access granted to it have not been verified.'],
-    login_hint_recipient_lookalike: ["A sign-in address resembles a recipient's address", "The suggested address uses a different, similar-looking domain; we have not verified the email's recipient address."],
+    login_hint_recipient_lookalike: ['The sign-in link imitates your address', 'It fills in the same name before the @, but on a domain made to look like yours.'],
     mixed_script_label: ['A domain mixes writing systems', 'This combination needs inspection; it does not identify an impersonated brand.'],
     image_action_domain_difference: ['An image and link use different domains', 'Their registration domains differ. This alone does not show deception or who is responsible.'],
     domain_resemblance: ['A domain resembles a reference domain', 'Similar spelling needs review; it does not prove impersonation.'],
@@ -414,7 +414,9 @@ function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, f
 
   if (link && finding.code === 'invisible_url_authority') {
     const count = link.result.authorityUnicode.count;
-    explanation = `The link's address section contains ${count} invisible ${count === 1 ? 'character' : 'characters'} that browsers may remove.`;
+    explanation = count === 1
+      ? "The link's web address hides 1 invisible character. Browsers drop it, so the link works while its real spelling stays hidden."
+      : `The link's web address hides ${count} invisible characters. Browsers drop them, so the link works while its real spelling stays hidden.`;
   }
 
   if (link?.result.signIn.kind === 'microsoft_oauth' && finding.code === 'microsoft_oauth_authorization') {

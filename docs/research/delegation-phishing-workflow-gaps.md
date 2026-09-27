@@ -254,7 +254,7 @@ Relevant implementation and plans:
 - [Lookup transport](../../lib/src/lookups/request-json.ts)
 - [Reporting candidates](../../lib/src/email-analysis/reporting-candidates.ts)
 - [Report preparation](../report-preparation.md)
-- [Netcraft implementation plan](../planning/netcraft/map.md)
+- Netcraft implementation plan
 - [Channel update procedure](../updating-reporting-channels.md)
 
 The proposed order is detection and assessment routing, preservation of

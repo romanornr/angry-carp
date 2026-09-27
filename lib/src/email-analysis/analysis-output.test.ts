@@ -197,26 +197,28 @@ test('demo summary and clean summary have stable plain text; formatting leaves m
   const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), { directory });
   const before = JSON.stringify({ demo, packet: assessmentPacket(demo), model: analysisForModel(demo), evidence: assessmentEvidence(demo) });
   assert.equal(formatAnalysis(demo, { summary: true }), `WARNING: Likely phishing
-A disguised Google sign-in link contains a lookalike recipient address.
-This combination indicates a likely attempt to steal sign-in credentials.
-The redirect destination was not checked.
+This Google SAML sign-in link is disguised and fills in an imitation of your
+address.
+Together, that points to an attempt to steal your password.
+We did not check where the link leads.
 3 warning signs found
 No email link was opened.
 
 WHY THIS WAS FLAGGED
   ! Hidden characters pad the subject
     The subject contains 150 hidden characters, including a run of 150.
-  ! A link contains hidden characters
-    The link's address section contains 1 invisible character that browsers may
-    remove.
-  ! A sign-in address resembles a recipient's address
-    The suggested address uses a different, similar-looking domain; we have not
-    verified the email's recipient address.
+  ! A link hides invisible characters
+    The link's web address hides 1 invisible character. Browsers drop it, so the
+    link works while its real spelling stays hidden.
+  ! The sign-in link imitates your address
+    It fills in the same name before the @, but on a domain made to look like
+    yours.
 
 CONTEXT
-  - The Google link can lead to a login page outside Google
-    Its sign-in profile selects a separately configured login page. A google.com
-    address does not establish who controls that page.
+  - This Google SAML sign-in link can pass you to someone else's login page
+    Companies can set up Google to send sign-ins to their own login page, and
+    this link picks one of those. Seeing google.com in the link doesn't tell you
+    who runs that page.
 
 No supported reporting lead was found in this run.
 Omit --summary for recorded evidence, registrations and check limitations.

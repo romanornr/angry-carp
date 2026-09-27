@@ -48,7 +48,7 @@ The per-message concern codes, resemblance kinds, and routing results are identi
 
 All messages route to assessment, either for concerns or incomplete checks. Counting those routes as successful phishing detection would be invalid. The concern counts exclude coverage-only assessment. They show attention demand on these corpus labels, not false phishing accusations. The modern directory and suffix/Unicode data also differ from those available when old messages arrived.
 
-Adding six operator references changes some baseline counts because they consume the existing 32-comparison budget and can displace image or directory comparisons. More references can therefore lose useful comparisons. Reference discovery and sibling-domain concerns remain open in issues [27](../../docs/planning/issues/27-evaluate-reference-coverage.md) and [28](../../docs/planning/issues/28-evaluate-sibling-reference-policy.md).
+Adding six operator references changes some baseline counts because they consume the existing 32-comparison budget and can displace image or directory comparisons. More references can therefore lose useful comparisons. Reference discovery and sibling-domain concerns remain open in issues 27 and 28.
 
 Separately, the 19,626 dnstwist variants yield 11,342 comparator matches versus 865 before, with zero lost matches. All 37 transpositions match. The new kinds appear 41 times for character swaps and 10,730 times for folded labels; these counts can overlap older observations. Generated lookalikes are mechanism controls, not verified malicious domains or a representative accuracy benchmark.
 

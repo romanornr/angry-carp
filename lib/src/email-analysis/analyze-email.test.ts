@@ -862,7 +862,7 @@ test('a Google parent host does not resemble its directory subdomains or produce
 test('hidden link characters use singular and plural finding text', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
 
-  for (const [padding, expected] of [['\u034f', 'A link contains 1 hidden character in'], ['\u034f\u034f', 'A link contains 2 hidden characters in']]) {
+  for (const [padding, expected] of [['\u034f', 'A link hides 1 invisible character in'], ['\u034f\u034f', 'A link hides 2 invisible characters in']]) {
     const input = Buffer.from(`From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://goo${padding}gle.com/">Example</a>`);
     const result = await analyzeEmail(input, { directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
@@ -894,7 +894,7 @@ test('concealed Google SAML rule joins evidence on one unquoted link and retains
     assert.ok(result.findings.some(({ code }) => code === 'reported_authentication'));
 
     for (const finding of combined) {
-      assert.match(finding.text, /^Likely credential phishing:/);
+      assert.match(finding.text, /^Likely phishing to steal a password\./);
       const occurrence: typeof result.observations.links[number] | undefined = result.observations.links.find(candidate => candidate.id === finding.evidenceIds[0]);
       assert.equal(occurrence?.result.signIn.kind, 'google_saml');
       assert.equal(occurrence?.context, 'unmarked');

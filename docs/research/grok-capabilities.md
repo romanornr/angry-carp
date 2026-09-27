@@ -2,7 +2,7 @@
 
 Research date: 2026-09-21.
 
-This preliminary memo records official documentation and implications for the design interview. It does not select an architecture or resolve a Wayfinder ticket. The user's exact Grok product, plan, and connector configuration remain unverified.
+This preliminary memo records official documentation and implications for the design interview. It does not select an architecture or resolve a planning ticket. The user's exact Grok product, plan, and connector configuration remain unverified.
 
 Context7 resolved the Grok Bot and xAI API documentation. Focused Context7 queries and the official pages below supplied the findings. This research did not access Gmail, run a routine, submit a report, or visit a candidate phishing site.
 

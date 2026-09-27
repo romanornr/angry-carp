@@ -1,6 +1,6 @@
 # Redacted message submission to Netcraft
 
-Researched 2026-09-26 for [the Netcraft map](../planning/netcraft/map.md). Read-only: nothing was submitted and no private evidence was opened. Specification facts refer to the Netcraft v3 OpenAPI document pinned in [Netcraft Report API and reference designs](netcraft-report-api.md).
+Researched 2026-09-26 for the Netcraft map. Read-only: nothing was submitted and no private evidence was opened. Specification facts refer to the Netcraft v3 OpenAPI document pinned in [Netcraft Report API and reference designs](netcraft-report-api.md).
 
 ## Conclusion
 

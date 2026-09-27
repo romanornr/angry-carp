@@ -1,6 +1,6 @@
 # MIME parser fidelity for email analysis
 
-Initial source inspection, 2026-09-22. The subsequent [artifact review and behavioral checks](#artifact-review-and-behavioral-checks) executed Mailsplit in an isolated temporary environment with the operator's agreement. No project dependency was added. This checks the [agreed analysis behavior](../planning/issues/13-define-model-independent-email-analysis.md), not scanner accuracy. Context7 supplied documentation candidates; direct reads of pinned sources resolved the behavior below.
+Initial source inspection, 2026-09-22. The subsequent [artifact review and behavioral checks](#artifact-review-and-behavioral-checks) executed Mailsplit in an isolated temporary environment with the operator's agreement. No project dependency was added. This checks the agreed analysis behavior, not scanner accuracy. Context7 supplied documentation candidates; direct reads of pinned sources resolved the behavior below.
 
 ## Conclusion
 
