@@ -34,6 +34,12 @@
 
 **The breach is real. The login page is fake.** Phishing arrives when you are already expecting an email: after a hack in the news, a delivery or a password reset. Angry Carp checks it for you without opening a single link. [Why this exists](#why-this-exists).
 
+<p align="center">
+<img src="assets/demo/demo.gif" alt="Terminal recording: angry-carp analyze on a synthetic email reports 150 hidden characters in the subject, a hidden character inside a google.com link, a Google single sign-on link, and a sign-in hint imitating the recipient's address." width="900" />
+<br />
+<sub>A synthetic email recreating <a href="#case-2-a-real-google-email-with-a-trap-inside">Case 2</a>. No link was opened. Regenerate it with <code>vhs assets/demo/demo.tape</code>.</sub>
+</p>
+
 ## What it catches
 
 - **Lookalike domains**, including letters borrowed from other alphabets and brand names hidden inside longer names.
