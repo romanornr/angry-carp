@@ -12,7 +12,7 @@ From the repository root, with Node.js 24 and the workspaces installed. Relative
 npm --silent run analyze -- evidence/emails/example.eml
 ```
 
-The terminal shows findings, possible reporting recipients and incomplete checks. It does not print the email body, raw headers or attachment contents. It creates no output file by default.
+The terminal shows a plain-language explanation followed by full evidence. Domain comparisons name the actual hosts. The default output includes original finding text, authentication claims, possible reporting recipients and contacts, registration dates, network records and exact coverage. Use `--summary` for a shorter view. Neither view prints the email body, raw headers or attachment contents. No output file is created by default.
 
 To retain the complete **private** result:
 
@@ -252,6 +252,25 @@ preserves original domain case, so capital-I/l substitutions survive. This
 is a narrow comparison, not general mailbox similarity. Recipient headers
 are unverified and may not identify the actual account owner. Local parts,
 query values, and profile identifiers are omitted from generated findings.
+
+The local combination rule `concealed_google_saml_recipient_lookalike` adds a
+likely-credential-phishing finding when one unquoted, current-message link has
+all three properties: a recognized Google SAML profile, at least one hidden
+character in its address section, and a recipient-lookalike login hint. It does
+not combine signals from different links. Subject stuffing remains separate
+supporting evidence; it is not required by this narrow rule. SSO alone, ordinary
+soft hyphens, quoted links and embedded messages do not satisfy it.
+
+This rule borrows Rspamd's explicit-combination approach, not its implementation
+or thresholds. It is a local policy judgment, not a measured probability. The
+rule does not identify the destination's owner or verify the recipient header.
+Its record is appended after existing findings, preserving their order. JSON,
+saved assessment packets and model evidence receive the same additional record
+when retained within the finding limit; existing schema versions stay unchanged.
+The terminal uses that retained record for its "Likely phishing" heading and
+shows the contributing findings without counting the composite a second time.
+Exact composite evidence appears in the default full output. Assessment routing
+still requires review, and the AI's conclusion remains separately attributed.
 
 An unreadable recipient header is retained as `recipient_address_unparsed`,
 which alone does not request assessment. A usable mailbox hint without any

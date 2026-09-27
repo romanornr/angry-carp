@@ -799,7 +799,7 @@ test('delivery recipients and tolerant HTML URL spelling still produce local con
     const result = await analyzeEmail(input, { directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
-    assert.deepEqual(result.findings.map(({ code }) => code), ['invisible_url_authority', 'google_saml_profile_redirect', 'login_hint_recipient_lookalike']);
+    assert.deepEqual(result.findings.map(({ code }) => code), ['invisible_url_authority', 'google_saml_profile_redirect', 'login_hint_recipient_lookalike', 'concealed_google_saml_recipient_lookalike']);
   }
 });
 
@@ -868,4 +868,53 @@ test('hidden link characters use singular and plural finding text', async (t) =>
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.findings.find(({ code }) => code === 'invisible_url_authority')?.text.startsWith(expected), true);
   }
+});
+
+test('concealed Google SAML rule joins evidence on one unquoted link and retains its references', async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
+  const disguised = 'https://goog\u034fle.com/accounts/samlredirect?sso_profile=private-profile&login_hint=synthetic%40gmaiI.com';
+  const ordinary = 'https://google.com/accounts/samlredirect?sso_profile=private-profile&login_hint=synthetic%40gmail.com';
+  const header = 'From: sender@example.com\r\nTo: synthetic@gmail.com\r\nAuthentication-Results: mx.example; dkim=pass\r\n';
+
+  for (const [body, count] of [
+    [disguised, 1],
+    [disguised + '\n' + disguised, 2],
+    [ordinary, 0],
+    [disguised.replace('goog\u034fle', 'google'), 0],
+    [disguised.replace('gmaiI', 'gmail'), 0],
+    [disguised.replace('/accounts/samlredirect', '/unrecognized'), 0],
+    [ordinary.replace('google', 'goog\u034fle') + '\nhttps://accounts.example.com/?login_hint=synthetic%40gmaiI.com', 0],
+    ['Optional hyphen: infor\u00admation\n' + ordinary, 0],
+  ] satisfies [string, number][]) {
+    const result = await analyzeEmail(new TextEncoder().encode(header + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + body), { directory });
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    const combined = result.findings.filter(({ code }) => code === 'concealed_google_saml_recipient_lookalike');
+    assert.equal(combined.length, count);
+    assert.ok(result.findings.some(({ code }) => code === 'reported_authentication'));
+
+    for (const finding of combined) {
+      assert.match(finding.text, /^Likely credential phishing:/);
+      const occurrence: typeof result.observations.links[number] | undefined = result.observations.links.find(candidate => candidate.id === finding.evidenceIds[0]);
+      assert.equal(occurrence?.result.signIn.kind, 'google_saml');
+      assert.equal(occurrence?.context, 'unmarked');
+      assert.deepEqual(finding.evidenceIds.slice(1), ['message/p0/header1']);
+      assert.ok(assessmentEvidence(result).some(record => record.text === finding.text));
+    }
+
+    assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /private-profile|synthetic@/);
+  }
+
+  const quoted = await analyzeEmail(new TextEncoder().encode(header + 'Content-Type: text/html; charset=utf-8\r\n\r\n'
+    + '<blockquote><a href="' + disguised + '">Quoted attack</a></blockquote>'), { directory });
+  const embedded = await analyzeEmail(new TextEncoder().encode('Content-Type: message/rfc822\r\n\r\n' + header
+    + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + disguised), { directory });
+
+  for (const result of [quoted, embedded]) {
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.ok(result.findings.some(({ code, kind }) => code === 'invisible_url_authority' && kind === 'observation'));
+    assert.equal(result.findings.some(({ code }) => code === 'concealed_google_saml_recipient_lookalike'), false);
+  }
+
+  assert.equal(calls.some(url => /samlredirect|private-profile|gmaii\.com/.test(url)), false);
 });

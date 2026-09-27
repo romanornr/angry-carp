@@ -2,6 +2,11 @@
 
 Researched 2026-09-27 for redesigning the terminal output, which led with "AI assessment required: concerns_detected" followed by long findings. Sources were gathered by search agents and are cited as found. Items marked "secondary" come from support pages or third-party descriptions rather than the vendor's own documentation.
 
+The later [security-warning review](security-warning-redesign.md) revisits the
+weak neutral-count display, reads Chromium and Rspamd implementations, and
+distinguishes warning research from classification policy. Its recommendations
+led to the [current implementation](../planning/specs/terminal-output.md).
+
 ## What email-security products show end users
 
 | Product | Levels and wording | Number shown? | How reasons appear |
@@ -19,7 +24,7 @@ Patterns: end-user banners use one categorical verdict per email and no probabil
 ## What usable-security research says
 
 - Specific reasons beat generic warnings. Active warnings were heeded far more than passive indicators ([Egelman, Cranor and Hong, CHI 2008](https://dl.acm.org/doi/10.1145/1357054.1357219)). Explaining the concrete cue, such as a mismatch between link text and address, lowered click rates ([Greco et al., 2025](https://www.sciencedirect.com/science/article/pii/S092054892500011X)).
-- Warning design changes behaviour more than content alone ([Akhawe and Felt, USENIX Security 2013](https://www.usenix.org/conference/usenixsecurity13/technical-sessions/presentation/akhawe)). Making the safe choice prominent raised adherence ([Felt et al., CHI 2015](https://dl.acm.org/doi/10.1145/2702123.2702442)).
+- Warning bypass rates varied substantially across browser interfaces in an observational study; this does not isolate wording or color as the cause ([Akhawe and Felt, USENIX Security 2013](https://www.usenix.org/conference/usenixsecurity13/technical-sessions/presentation/akhawe)). A controlled follow-up found improved adherence with a redesigned interface that emphasized the safe choice ([Felt et al., CHI 2015](https://research.google.com/pubs/archive/43265.pdf)).
 - Warnings placed at the link work better than distant banners ([Petelka, Zou and Schaub, CHI 2019](https://dl.acm.org/doi/10.1145/3290605.3300748)).
 - People tune out repeated identical warnings ([Anderson et al., CHI 2015](https://dl.acm.org/doi/10.1145/2702123.2702322)).
 - Graded levels with tailored explanations helped people decide better than a single warning level ([TORPEDO, Volkamer, Renaud and Reinheimer, 2016](https://link.springer.com/chapter/10.1007/978-3-319-33630-5_12)).

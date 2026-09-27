@@ -23,7 +23,7 @@ Analyze an email using DNS and registration lookups. The command reports its
 findings without opening links from the message or calling an AI model.
 
 Options:
-  --details                   Include all recorded findings, reporting leads and check limitations.
+  --summary                   Show a short overview without the full evidence and lookup records.
   --format text|json           Print readable text (default) or JSON for later assessment.
   --output <file.json>         Also save assessment JSON. Works with either output format.
   --json <file.json>           Save the full analysis, including private message content.
@@ -53,7 +53,7 @@ Exit status:
 
 export async function runAnalyze(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
-    options: { details: { type: 'boolean' }, format: { type: 'string', default: 'text' }, output: { type: 'string' }, json: { type: 'string' }, 'source-notes': { type: 'string' },
+    options: { summary: { type: 'boolean' }, format: { type: 'string', default: 'text' }, output: { type: 'string' }, json: { type: 'string' }, 'source-notes': { type: 'string' },
       'reference-domain': { type: 'string', multiple: true } } });
   const [filePath] = positionals;
 
@@ -81,7 +81,7 @@ export async function runAnalyze(args: string[]) {
   if (values['source-notes']) sourceNotes = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readInput(values['source-notes'], 128 * 1024)));
   process.stderr.write('Analyzing email…\n');
   const result = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, sourceNotes, referenceDomains: values['reference-domain'] });
-  if (values.format === 'text') process.stdout.write(formatAnalysis(result, { ...terminalOptions(process.stdout, process.env), details: values.details }));
+  if (values.format === 'text') process.stdout.write(formatAnalysis(result, { ...terminalOptions(process.stdout, process.env), summary: values.summary }));
 
   if (values.format === 'json' || values.output) {
     const packet = JSON.stringify(assessmentPacket(result)) + '\n';

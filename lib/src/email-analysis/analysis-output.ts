@@ -22,7 +22,11 @@ import { ipAddressSchema } from '../lookups/ip-rdap.ts';
 import type { EmailAnalysis } from './analyze-email.ts';
 import { prioritizeHosts } from './observations.ts';
 
-export type TerminalOptions = { details?: boolean; width?: number; color?: boolean };
+// Like ESLint stylish, choose emphasis from the finding's role before composing its words.
+// https://github.com/eslint/eslint/blob/29585ceba7ad35368d1b763bd1e80d899f28842c/lib/cli-engine/formatters/stylish.js#L93-L103
+type TerminalLine = string | { text: string; style: Parameters<typeof styleText>[0] };
+
+export type TerminalOptions = { summary?: boolean; width?: number; color?: boolean };
 
 /** Resolves stdout capabilities; explicit color suppression also wins over FORCE_COLOR. */
 export function terminalOptions(stream: { isTTY?: boolean; columns?: number }, env: Record<string, string | undefined>): TerminalOptions {
@@ -70,8 +74,8 @@ export function formatAssessment(value: unknown, evidence: ReturnType<typeof ass
   if (!parsed.success) throw new Error('Invalid structured assessment.');
   const assessment = parsed.output;
   const records = new Map(evidence.map((record) => [record.id, record.text]));
-  const lines = ['AI ASSESSMENT', `Concern: ${assessment.concern}; confidence: ${assessment.confidence}.`,
-    `AI hypothesis: ${assessment.hypothesis.replaceAll('_', ' ')}.`, '', 'SELECTED EVIDENCE'];
+  const lines: TerminalLine[] = [{ text: 'AI ASSESSMENT', style: 'bold' }, `Concern: ${assessment.concern}; confidence: ${assessment.confidence}.`,
+    `AI hypothesis: ${assessment.hypothesis.replaceAll('_', ' ')}.`, '', { text: 'SELECTED EVIDENCE', style: 'bold' }];
 
   for (const selection of assessment.evidence) {
     const text = records.get(selection.id);
@@ -198,58 +202,90 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
     return terminalLines(['The message could not be analyzed.', reasons[result.reason] ?? 'Input failure: ' + result.reason], options);
   }
 
-  const concerns = result.findings.filter(({ kind }) => kind === 'concern');
+  const pattern = result.findings.find(({ kind, code }) => kind === 'concern' && code === 'concealed_google_saml_recipient_lookalike');
+  const concerns = result.findings.filter(finding => finding.kind === 'concern' && finding.code !== 'concealed_google_saml_recipient_lookalike');
   const notes = result.findings.filter(({ kind }) => kind === 'observation');
   const gaps = result.routing.kind === 'assessment_required' ? result.routing.gaps : [];
-  const lines: string[] = [];
-  if (concerns.length) lines.push(`${concerns.length} warning ${concerns.length === 1 ? 'sign' : 'signs'} found`,
-    'These findings need review. They do not prove phishing. No email link was opened.');
-  else if (!gaps.length) lines.push('No warning signs found. This is not a safety verdict.', 'No email link was opened.');
-  if (gaps.length) lines.push('Some checks could not finish',
-    'Parts of the message or its domains remain unchecked. Missing checks do not prove phishing.');
+  const lines: TerminalLine[] = [];
+  if (pattern) lines.push({ text: 'WARNING: Likely phishing', style: ['bold', 'red'] },
+    'A disguised Google sign-in link contains a lookalike recipient address.',
+    'This combination indicates a likely attempt to steal sign-in credentials.',
+    'The redirect destination was not checked.');
+  else if (concerns.length) lines.push({ text: 'WARNING: Suspicious email', style: ['bold', 'yellow'] });
+  else if (!gaps.length) lines.push('No warning signs found. This is not a safety verdict.');
+  if (concerns.length) lines.push(String(concerns.length) + (concerns.length === 1 ? ' warning sign found' : ' warning signs found'));
+  if (gaps.length) lines.push({ text: 'Some checks could not finish', style: ['bold', 'yellow'] },
+    'Parts of the message or its domains remain unchecked.');
+  lines.push('No email link was opened.');
+  if (gaps.some(({ reason }) => reason.startsWith('finding_limit'))) lines.push('The count includes only recorded findings; the analysis reached its finding limit.');
 
   const lookupIds = new Set([...result.dns, ...result.rdap, ...result.ipRdap].map(check => check.id));
   const lookupGap = gaps.some(({ sourceId }) => lookupIds.has(sourceId));
   const contentGap = gaps.some(({ sourceId }) => !lookupIds.has(sourceId));
   if (lookupGap) lines.push('Some DNS or registration lookups did not finish.');
-  if (contentGap) lines.push('Some content or comparison checks were limited; see --details for the affected records.');
-  if (gaps.some(({ reason }) => reason === 'finding_limit')) lines.push('The count includes only recorded findings; the analysis reached its finding limit.');
+  if (contentGap) lines.push('Some content or comparison checks were limited; Affected records appear in the full output.');
 
   // Borrow npm's brief/detail split, with a separate count for observations and no severity score.
   // https://github.com/npm/npm-audit-report/blob/2354f8cfe5b8fd46a41de94b802042b37facd2d1/lib/reporters/install.js#L3-L75
-  for (const [heading, findings, noun] of [['WARNING SIGNS', concerns, 'warning signs'], ['WORTH KNOWING', notes, 'notes']] as const) {
+  for (const [heading, findings, noun] of [['WHY THIS WAS FLAGGED', concerns, 'warning signs'], ['CONTEXT', notes, 'notes']] as const) {
     if (!findings.length) continue;
-    lines.push('', heading);
+    lines.push('', { text: heading, style: 'bold' });
     const ordered = findings.toSorted((a, b) => findingOrder(a.code, a.kind) - findingOrder(b.code, b.kind));
-    const shown = options.details ? ordered : ordered.slice(0, 3);
+    const shown = options.summary ? ordered.slice(0, 3) : ordered;
 
     for (const finding of shown) {
       const [headline, explanation] = describeFinding(result, finding);
-      lines.push(`  ${finding.kind === 'concern' ? '!' : '-'} ${headline}`, `    ${explanation}`);
+      lines.push({ text: `  ${finding.kind === 'concern' ? '!' : '-'} ${headline}`, style: finding.kind === 'concern' ? (pattern ? 'red' : 'yellow') : 'cyan' }, `    ${explanation}`);
     }
 
     const omitted = findings.length - shown.length;
-    if (omitted) lines.push(`  and ${omitted} more ${omitted === 1 ? noun.slice(0, -1) : noun}; use --details`);
+    if (omitted) lines.push(`  and ${omitted} more ${omitted === 1 ? noun.slice(0, -1) : noun}; omit --summary for full evidence`);
   }
 
-  if (concerns.length || gaps.length) {
-    lines.push('', 'WHAT TO DO');
-    if (concerns.length) lines.push('  Open the service independently before signing in.');
-    if (lookupGap) lines.push('  Check the failed lookups in --details and resolve them before relying on this result.');
-    if (contentGap) lines.push('  Review the affected original content and check limitations in --details.');
-  }
   lines.push('', result.reportingCandidates.length
     ? `${result.reportingCandidates.length} possible reporting ${result.reportingCandidates.length === 1 ? 'lead' : 'leads'}; verify responsibility before reporting. No reports sent.`
     : 'No supported reporting lead was found in this run.');
 
-  if (!options.details) {
-    lines.push('Use --details for recorded evidence, registrations and check limitations.');
+  if (options.summary) {
+    lines.push({ text: 'Omit --summary for recorded evidence, registrations and check limitations.', style: 'dim' });
     return terminalLines(lines, options);
   }
-  lines.push('', 'RECORDED EVIDENCE');
+  lines.push('', { text: 'RECORDED EVIDENCE', style: 'bold' });
 
   for (const [index, finding] of result.findings.entries()) lines.push(`- [finding${index}] ${finding.kind} / ${finding.code}: ${finding.text}`,
     `  Evidence: ${finding.evidenceIds.join(', ') || 'none'}.`);
+
+  lines.push('', 'Coverage:');
+  const counts = new Map<string, number>();
+
+  for (const gap of result.coverage) counts.set(gap.reason, (counts.get(gap.reason) ?? 0) + 1);
+
+  for (const { id, result: check } of [...result.dns, ...result.rdap, ...result.ipRdap]) {
+    if (check.kind === 'skipped') {
+      const reason = `lookup_skipped:${check.reason}`;
+      counts.set(reason, (counts.get(reason) ?? 0) + 1);
+      continue;
+    }
+    if (check.kind === 'found') continue;
+
+    if (check.kind === 'answered') {
+      if (check.rcode !== 'NOERROR' || check.truncated) lines.push(`- ${id}: DNS ${check.rcode}, truncated=${check.truncated}`);
+      continue;
+    }
+
+    let detail: string = check.kind;
+    if ('reason' in check) detail += `/${check.reason}`;
+    if ('status' in check) detail += `/${check.status}`;
+    if ('queriedDomain' in check || 'queriedAddress' in check) detail += ` at ${check.sourceUrl}`;
+    lines.push(`- ${id}: ${detail}`);
+  }
+
+  for (const gap of [...result.coverage, ...gaps.filter(gap => !result.coverage.some(item => item.sourceId === gap.sourceId && item.reason === gap.reason))]) lines.push(`- ${gap.sourceId}: ${gap.reason}`);
+
+  for (const [reason, count] of counts) lines.push(`- ${reason} (${count})`);
+
+  lines.push('- Fresh authentication verification, payload scanning and official-site verification were not performed.',
+    '- Text reuse comparison skipped: no second message supplied.');
 
   lines.push('', 'Reporting candidates (no reports sent):');
   if (!result.reportingCandidates.length) lines.push('- No supported candidate found within this run.');
@@ -303,46 +339,15 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
       `  Source: ${sourceUrl}; retrieved ${retrievedAt}.`);
   }
 
-  lines.push('', 'Coverage:');
-  const counts = new Map<string, number>();
-
-  for (const gap of result.coverage) counts.set(gap.reason, (counts.get(gap.reason) ?? 0) + 1);
-
-  for (const { id, result: check } of [...result.dns, ...result.rdap, ...result.ipRdap]) {
-    if (check.kind === 'skipped') {
-      const reason = `lookup_skipped:${check.reason}`;
-      counts.set(reason, (counts.get(reason) ?? 0) + 1);
-      continue;
-    }
-    if (check.kind === 'found') continue;
-
-    if (check.kind === 'answered') {
-      if (check.rcode !== 'NOERROR' || check.truncated) lines.push(`- ${id}: DNS ${check.rcode}, truncated=${check.truncated}`);
-      continue;
-    }
-
-    let detail: string = check.kind;
-    if ('reason' in check) detail += `/${check.reason}`;
-    if ('status' in check) detail += `/${check.status}`;
-    if ('queriedDomain' in check || 'queriedAddress' in check) detail += ` at ${check.sourceUrl}`;
-    lines.push(`- ${id}: ${detail}`);
-  }
-
-  for (const gap of [...result.coverage, ...gaps.filter(gap => !result.coverage.some(item => item.sourceId === gap.sourceId && item.reason === gap.reason))]) lines.push(`- ${gap.sourceId}: ${gap.reason}`);
-
-  for (const [reason, count] of counts) lines.push(`- ${reason} (${count})`);
-
-  lines.push('- Fresh authentication verification, payload scanning and official-site verification were not performed.',
-    '- Text reuse comparison skipped: no second message supplied.');
-
   return terminalLines(lines, options);
 }
 
 // Escape untrusted controls before inserting layout newlines or renderer-owned ANSI styles.
-function terminalLines(lines: string[], options: TerminalOptions): string {
+function terminalLines(lines: TerminalLine[], options: TerminalOptions): string {
   const width = Number.isFinite(options.width) && (options.width ?? 0) > 0 ? Math.max(1, Math.min(100, Math.floor(options.width ?? 80))) : 80;
 
-  return lines.map((line) => {
+  return lines.map((entry) => {
+    const line = typeof entry === 'string' ? entry : entry.text;
     const escaped = line.replace(/[\x00-\x1f\x7f-\x9f\p{Cf}]/gu, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
     const leading = escaped.match(/^ */)?.[0].length ?? 0;
     const indent = ' '.repeat(width < 40 ? Math.min(leading, 2, width - 1) : leading);
@@ -352,18 +357,16 @@ function terminalLines(lines: string[], options: TerminalOptions): string {
     const wrapped = wrapAnsi(escaped.slice(leading), Math.max(1, width - indent.length), { hard: true, trim: true })
       .split('\n').map(part => indent + part).join('\n');
 
-    if (options.color && ['WARNING SIGNS', 'WORTH KNOWING', 'WHAT TO DO', 'AI ASSESSMENT', 'SELECTED EVIDENCE', 'RECORDED EVIDENCE'].includes(line)) {
-      return styleText('bold', wrapped, { validateStream: false });
-    }
+    const style = options.color && typeof entry !== 'string' ? entry.style : null;
 
-    return wrapped;
+    return style ? styleText(style, wrapped, { validateStream: false }) : wrapped;
   }).join('\n') + '\n';
 }
 
 function findingOrder(code: string, kind: 'concern' | 'observation'): number {
   const order = kind === 'concern'
-    ? ['domain_resemblance', 'login_hint_recipient_lookalike', 'image_action_domain_difference', 'mixed_script_label',
-      'invisible_character_stuffing', 'invisible_ascii_word', 'invisible_url_authority', 'html_script_construct',
+    ? ['invisible_character_stuffing', 'invisible_url_authority', 'login_hint_recipient_lookalike',
+      'domain_resemblance', 'image_action_domain_difference', 'mixed_script_label', 'invisible_ascii_word', 'html_script_construct',
       'reported_authentication', 'supplied_source_requires_assessment']
     : ['google_saml_profile_redirect', 'microsoft_oauth_authorization', 'reported_authentication'];
   const index = order.indexOf(code);
@@ -380,7 +383,7 @@ function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, f
     invisible_ascii_word: ['Hidden characters split words', 'Check the original spellings for hidden characters between letters.'],
     soft_hyphen_word: ['Words contain optional line breaks', 'Soft hyphens can mark normal places to wrap a word across lines.'],
     invisible_url_authority: ['A link contains hidden characters', 'The address section contains hidden characters that browsers may remove.'],
-    google_saml_profile_redirect: ['A Google link selects a sign-in setup', "The link selects an organisation's sign-in setup. We haven't checked where it leads."],
+    google_saml_profile_redirect: ['The Google link can lead to a login page outside Google', 'Its sign-in profile selects a separately configured login page. A google.com address does not establish who controls that page.'],
     microsoft_oauth_authorization: ['A Microsoft link requests app access', 'The app and any access granted to it have not been verified.'],
     login_hint_recipient_lookalike: ["A sign-in address resembles a recipient's address", "The suggested address uses a different, similar-looking domain; we have not verified the email's recipient address."],
     mixed_script_label: ['A domain mixes writing systems', 'This combination needs inspection; it does not identify an impersonated brand.'],
@@ -393,7 +396,7 @@ function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, f
     supplied_source_requires_assessment: ['A supplied source needs review', 'Its authority and relevance to the message date have not been independently verified.'],
   };
   let [headline, explanation] = (Object.hasOwn(descriptions, finding.code) ? descriptions[finding.code] : undefined) ?? [finding.kind === 'concern' ? 'Another finding needs review' : 'Another observation was recorded',
-    'Use --details to read the recorded finding and its evidence.'];
+    'The full output includes the recorded finding and its evidence.'];
 
   if (text && finding.code === 'invisible_character_stuffing') {
     const field = text.field === 'subject' ? 'subject' : 'body';
@@ -418,13 +421,20 @@ function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, f
     if (signIn.offlineAccessRequested) explanation = 'Continued access while you are away is requested. ' + explanation;
   }
 
+  if (finding.code === 'image_action_domain_difference') {
+    const hosts = result.observations.hosts.filter(host => finding.evidenceIds.includes(host.id));
+    const image = hosts.find(host => host.role === 'image');
+    const action = hosts.find(host => host.role === 'action');
+    if (image && action) explanation = 'The image uses ' + image.host + ', while a link in the same content goes to ' + action.host + '. Their registration domains differ.';
+  }
+
   if (finding.code === 'domain_resemblance') {
     const comparison = result.comparisons.find(item => finding.evidenceIds.includes(item.id));
 
     if (comparison?.result.kind === 'compared' && comparison.result.relationship === 'different_domain') {
       const source = { operator: 'your chosen reference', directory_candidate: 'a directory candidate, not a verified brand', message_image: 'an image domain in this email' }[comparison.referenceSource];
       const methods = comparison.result.resemblance.map(match => ({ character_swap: 'swapped adjacent letters', confusable_label: 'lookalike Unicode letters', folded_label: 'matching letters after accents are removed', label_contained: 'a reference name inside a longer name', registrable_domain_embedded: 'a reference domain inside the hostname' })[match.kind]);
-      explanation = `The spelling resembles ${source}: ${[...new Set(methods)].join('; ')}. This alone does not prove impersonation.`;
+      explanation = `${comparison.result.observed.ascii} resembles ${comparison.result.reference.ascii}: ${[...new Set(methods)].join('; ')}. Reference: ${source}.`;
     }
   }
 

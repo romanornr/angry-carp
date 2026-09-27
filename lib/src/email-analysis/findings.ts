@@ -219,6 +219,18 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     }
   }
 
+  // Like Rspamd's composites, derive a named finding from related evidence.
+  // https://github.com/rspamd/rspamd/blob/763b21fbd5691ffca33cadd4de5c4394910d6a03/conf/composites.conf#L82-L87
+  // This is local policy, not a port of that rule. All three signals must belong to one unquoted link.
+  // Append after existing findings so their evidence-selection IDs retain their order.
+  for (const link of evidence.observations.links) {
+    const { signIn, authorityUnicode, identityLookalikes } = link.result;
+    if (link.context !== 'unmarked' || signIn.kind !== 'google_saml' || !authorityUnicode.count || !identityLookalikes.length) continue;
+    findings.push({ kind: 'concern', code: 'concealed_google_saml_recipient_lookalike',
+      text: 'Likely credential phishing: the same Google SAML sign-in link conceals address characters and suggests an account on a domain imitating a recipient domain. The recipient header is unverified. The redirect destination and its operator were not checked.',
+      evidenceIds: [link.id, ...new Set(identityLookalikes.map(item => item.referenceSourceId))] });
+  }
+
   // Reporting uses the full findings list before findings are capped at 128.
   const reportingCandidates = deriveReportingCandidates(evidence, {
     supportedHosts,

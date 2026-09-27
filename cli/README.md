@@ -23,13 +23,19 @@ angry-carp instructions assessment
 angry-carp assess /private/new-packet.json /private/selection.json
 ```
 
-Text output starts with the number of recorded warning signs. It shows up to three
-warning signs and three notes, with incomplete checks called out separately.
-A count is not a phishing verdict. With no warning signs or material gaps, it
-prints "No warning signs found. This is not a safety verdict." and gives no advice.
+Text output starts with a warning when concerns exist. A named rule for a concealed
+Google SAML link with a recipient-lookalike sign-in address produces "WARNING:
+Likely phishing". Other concerns produce "WARNING: Suspicious email". The count
+does not select the verdict. The display shows all retained contributing signs
+and context notes, with incomplete checks called out separately. With no
+concerns or material gaps it prints "No warning signs found. This is not a safety
+verdict." There is no generic sign-in advice.
 
-Use `angry-carp analyze /private/original.eml --details` to show every retained
-finding with its evidence IDs, reporting leads, registrations and check limitations.
+Full evidence follows the plain-language explanation by default, including
+finding IDs, reporting leads, registrations and check limitations.
+Use `angry-carp analyze /private/original.eml --summary` for a shorter view with
+at most three warning signs and three context notes. The former `--details` flag
+has been removed because its output is now the default.
 This changes presentation only; it does not run more checks or send reports.
 Text wraps to the terminal width, up to 100 columns. Pipes use 80 columns and no
 color. A nonempty `NO_COLOR` or `NODE_DISABLE_COLORS`, or `TERM=dumb`, also disables

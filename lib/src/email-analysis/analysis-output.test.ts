@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import stringWidth from 'string-width';
 import { readFile } from 'node:fs/promises';
+import { stripVTControlCharacters } from 'node:util';
 import { test } from 'node:test';
 import { analyzeEmail } from './analyze-email.ts';
 import { loadBrandDirectory } from '../node/load-brand-directory.ts';
@@ -44,7 +45,7 @@ test('failed RDAP output distinguishes discovery from registry without exposing 
   for (const discoveryFailure of [true, false]) {
     failDiscovery = discoveryFailure;
     const result = await analyzeEmail(new TextEncoder().encode(original), { directory });
-    const output = formatAnalysis(result, { details: true, width: 100 });
+    const output = formatAnalysis(result, { width: 100 });
     if (discoveryFailure) assert.match(output, /unavailable\/name_resolution at https:\/\/data\.iana\.org\/rdap\/dns\.json/);
     else assert.match(output, /unavailable\/name_resolution at https:\/\/registry\.example\/domain\//);
     assert.doesNotMatch(output, /private-token-in-error/);
@@ -132,7 +133,7 @@ test('projection prioritizes action/mail hosts and summarizes skipped checks whi
   assert.doesNotMatch(JSON.stringify(projection), /8\.8\.8\.8|Example Network/);
   assert.doesNotMatch(JSON.stringify(projection), /private-/);
   assert.ok(JSON.stringify(projection).length < 60_000);
-  const displayed = formatAnalysis(result, { details: true, width: 100 });
+  const displayed = formatAnalysis(result, { width: 100 });
   assert.match(displayed, /registration|Registrations/);
   assert.match(displayed, /2026-01-01T00:00:00Z/);
   assert.match(displayed, /https:\/\/registry.example\/domain\//);
@@ -153,7 +154,7 @@ test('projection prioritizes action/mail hosts and summarizes skipped checks whi
   assert.equal(selected.routing.kind, 'assessment_required');
   if (selected.routing.kind === 'assessment_required') assert.ok(selected.routing.gaps.some(({ sourceId }) => sourceId.startsWith('ip')));
   assert.doesNotMatch(JSON.stringify(selected), /Example registrar|Example Network|abuse@registrar|serviceRole|reverse-proxy/);
-  const rendered = formatAnalysis(single, { details: true, width: 100 });
+  const rendered = formatAnalysis(single, { width: 100 });
   assert.match(rendered, /abuse@registrar\.example/);
   assert.match(rendered, /Nameservers support a DNS relationship/);
   assert.match(rendered, /Select Phishing & Malware/);
@@ -167,11 +168,11 @@ test('authentication domains stay distinct and terminal escaping retains astral 
   const result = await analyzeEmail(new TextEncoder().encode(text), { directory: await loadBrandDirectory() });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
-  assert.match(formatAnalysis(result, { details: true, width: 100 }), /DKIM=pass \(header.d domain=first.example.com\)/);
-  assert.match(formatAnalysis(result, { details: true, width: 100 }), /DKIM=pass \(header.i domain=second.example.com\)/);
-  assert.doesNotMatch(formatAnalysis(result, { details: true, width: 100 }), /private-user/);
+  assert.match(formatAnalysis(result, { width: 100 }), /DKIM=pass \(header.d domain=first.example.com\)/);
+  assert.match(formatAnalysis(result, { width: 100 }), /DKIM=pass \(header.i domain=second.example.com\)/);
+  assert.doesNotMatch(formatAnalysis(result, { width: 100 }), /private-user/);
   result.findings.push({ kind: 'observation', code: 'test', text: 'x\u{e0041}\u{1d173}\u001b', evidenceIds: [] });
-  assert.ok(formatAnalysis(result, { details: true, width: 100 }).includes('x\\u{e0041}\\u{1d173}\\u{1b}'));
+  assert.ok(formatAnalysis(result, { width: 100 }).includes('x\\u{e0041}\\u{1d173}\\u{1b}'));
 });
 
 test('input failure projection also excludes source metadata', async () => {
@@ -195,42 +196,43 @@ test('demo summary and clean summary have stable plain text; formatting leaves m
   const directory = await loadBrandDirectory();
   const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), { directory });
   const before = JSON.stringify({ demo, packet: assessmentPacket(demo), model: analysisForModel(demo), evidence: assessmentEvidence(demo) });
-  assert.equal(formatAnalysis(demo), `3 warning signs found
-These findings need review. They do not prove phishing. No email link was
-opened.
+  assert.equal(formatAnalysis(demo, { summary: true }), `WARNING: Likely phishing
+A disguised Google sign-in link contains a lookalike recipient address.
+This combination indicates a likely attempt to steal sign-in credentials.
+The redirect destination was not checked.
+3 warning signs found
+No email link was opened.
 
-WARNING SIGNS
-  ! A sign-in address resembles a recipient's address
-    The suggested address uses a different, similar-looking domain; we have not
-    verified the email's recipient address.
+WHY THIS WAS FLAGGED
   ! Hidden characters pad the subject
     The subject contains 150 hidden characters, including a run of 150.
   ! A link contains hidden characters
     The link's address section contains 1 invisible character that browsers may
     remove.
+  ! A sign-in address resembles a recipient's address
+    The suggested address uses a different, similar-looking domain; we have not
+    verified the email's recipient address.
 
-WORTH KNOWING
-  - A Google link selects a sign-in setup
-    The link selects an organisation's sign-in setup. We haven't checked where
-    it leads.
-
-WHAT TO DO
-  Open the service independently before signing in.
+CONTEXT
+  - The Google link can lead to a login page outside Google
+    Its sign-in profile selects a separately configured login page. A google.com
+    address does not establish who controls that page.
 
 No supported reporting lead was found in this run.
-Use --details for recorded evidence, registrations and check limitations.
+Omit --summary for recorded evidence, registrations and check limitations.
 `);
-  assert.doesNotMatch(formatAnalysis(demo), /jane|sso_profile|login_hint|demo-profile/);
-  const detailed = formatAnalysis(demo, { details: true });
+  assert.doesNotMatch(formatAnalysis(demo, { summary: true }), /jane|sso_profile|login_hint|demo-profile/);
+  assert.doesNotMatch(formatAnalysis(demo), /jane|demo-profile/);
+  const detailed = formatAnalysis(demo);
   assert.match(detailed, /\[finding0\] concern \/ invisible_character_stuffing/);
   assert.match(detailed, /Evidence: message\/p0\/header2/);
   assert.equal(JSON.stringify({ demo, packet: assessmentPacket(demo), model: analysisForModel(demo), evidence: assessmentEvidence(demo) }), before);
   const clean = await analyzeEmail(new TextEncoder().encode('Subject: Hello\r\n\r\nHello'), { directory });
-  assert.equal(formatAnalysis(clean), `No warning signs found. This is not a safety verdict.
+  assert.equal(formatAnalysis(clean, { summary: true }), `No warning signs found. This is not a safety verdict.
 No email link was opened.
 
 No supported reporting lead was found in this run.
-Use --details for recorded evidence, registrations and check limitations.
+Omit --summary for recorded evidence, registrations and check limitations.
 `);
 });
 
@@ -245,16 +247,16 @@ test('incomplete checks, input failures, caps, unknown codes and finding limits 
   for (const count of [0, 1, 3, 4]) {
     result.findings = Array.from({ length: count }, (_, index) => ({ kind: 'concern', code: 'toString', text: `Retained record ${index}`, evidenceIds: [`source${index}`] }));
     result.findings.push(...Array.from({ length: count }, (_, index) => ({ kind: 'observation' as const, code: 'future_note', text: `Retained note ${index}`, evidenceIds: [] })));
-    const output = formatAnalysis(result);
-    if (count) assert.ok(output.startsWith(`${count} warning ${count === 1 ? 'sign' : 'signs'} found\n`));
+    const output = formatAnalysis(result, { summary: true });
+    if (count) assert.ok(output.includes(`${count} warning ${count === 1 ? 'sign' : 'signs'} found\n`));
     else assert.ok(output.startsWith('No warning signs found.'));
     assert.equal(output.match(/! Another finding needs review/g)?.length ?? 0, Math.min(count, 3));
     assert.equal(output.match(/- Another observation was recorded/g)?.length ?? 0, Math.min(count, 3));
 
     if (count === 4) {
-      assert.match(output, /and 1 more warning sign; use --details/);
-      assert.match(output, /and 1 more note; use --details/);
-      const details = formatAnalysis(result, { details: true });
+      assert.match(output, /and 1 more warning sign; omit --summary for full evidence/);
+      assert.match(output, /and 1 more note; omit --summary for full evidence/);
+      const details = formatAnalysis(result);
       assert.equal(details.match(/! Another finding needs review/g)?.length, 4);
       assert.match(details, /\[finding3\] concern \/ toString: Retained record 3/);
       assert.match(details, /Evidence: source3/);
@@ -266,7 +268,8 @@ test('incomplete checks, input failures, caps, unknown codes and finding limits 
   assert.match(formatAnalysis(limited), /Some checks could not finish/);
   const incomplete: typeof result = { ...limited, findings: [], routing: { kind: 'assessment_required', reason: 'incomplete_checks', gaps: [{ sourceId: 'message', reason: 'finding_limit' }] } };
   assert.ok(formatAnalysis(incomplete).startsWith('Some checks could not finish\n'));
-  assert.match(formatAnalysis(incomplete), /WHAT TO DO/);
+  assert.match(formatAnalysis(incomplete), /Some content or comparison checks were limited/);
+  assert.doesNotMatch(formatAnalysis(incomplete), /WHAT TO DO/);
   assert.doesNotMatch(formatAnalysis(incomplete), /No warning signs found|signing in/);
 });
 
@@ -308,11 +311,27 @@ test('quoted signals, partial subjects and authentication claims retain their qu
     + 'Authentication-Results: receiver.example; dkim=pass\r\nContent-Type: text/html; charset=utf-8\r\n\r\n'
     + '<blockquote><script>alert(1)</script><a href="https://google.com/accounts/samlredirect?sso_profile=secret">Login</a></blockquote>'),
   { directory: await loadBrandDirectory() });
-  const displayed = formatAnalysis(result, { details: true });
+  const displayed = formatAnalysis(result);
   assert.match(displayed, /Only the\s+readable part was counted/);
   assert.match(displayed, /In quoted content:/);
   assert.match(displayed, /supplied header claim/);
   assert.doesNotMatch(displayed, /sso_profile=secret/);
   if (result.kind !== 'analyzed') assert.fail('Expected parsed message');
   assert.ok(result.findings.some(({ code, kind }) => code === 'html_script_construct' && kind === 'observation'));
+});
+
+test('domain evidence remains visible and style does not depend on the finding wording', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const result = await analyzeEmail(new TextEncoder().encode(original), { directory: await loadBrandDirectory() });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  const plain = formatAnalysis(result);
+  assert.ok(plain.startsWith('WARNING: Suspicious email\n'));
+  assert.match(plain, /image\.example\.org/);
+  assert.match(plain, /action\.example\.com/);
+  assert.doesNotMatch(plain, /WHAT TO DO|signing in|private-/);
+  const updated = { ...result, findings: [{ kind: 'concern' as const, code: 'future_test', text: 'Wording that contains no warning prefix', evidenceIds: [] }] };
+  const styled = formatAnalysis(updated, { color: true });
+  assert.ok(styled.includes('\u001b[33m  ! Another finding needs review\u001b[39m'));
+  const stripped = stripVTControlCharacters(styled);
+  assert.equal(stripped, formatAnalysis(updated));
 });

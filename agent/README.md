@@ -1,6 +1,6 @@
 # Flue assessment
 
-The [standalone CLI](../cli/README.md) runs analysis without a model or login. Use Flue with Pi's OpenAI Codex provider and your ChatGPT subscription to interpret selected findings and reviewed text. [Full analysis behavior and limits](../docs/email-analysis.md) describe the result and disclosure contracts.
+The [standalone CLI](../cli/README.md) runs analysis without a model or login. Use Flue with Pi's OpenAI Codex provider and your ChatGPT subscription to interpret selected findings and reviewed text. The default assessment model is `openai-codex/gpt-5.6-luna`. [Full analysis behavior and limits](../docs/email-analysis.md) describe the result and disclosure contracts.
 
 ## Analyze an email
 
@@ -10,7 +10,7 @@ From the repository root:
 npm --silent run analyze -- evidence/emails/example.eml
 ```
 
-DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal summarizes findings and incomplete checks; `--details` adds reporting candidates and coverage records. Neither view prints the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
+DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal shows a plain-language explanation followed by full evidence, reporting candidates and coverage records. Use `--summary` for a shorter view. Neither view prints the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
 
 ## Assess analyzed email evidence
 
@@ -34,9 +34,9 @@ The model interprets deception evidence; the runtime separately renders provider
 
 High concern, reporting readiness and permission to send are separate. Use `--source-notes <reviewed-notes.json>` to make separately reviewed external claims individually citable in the rendered assessment, following [the source-note contract](../docs/email-analysis.md#supply-reviewed-source-notes). No web browser or search is installed. Research is mandatory during future report preparation, not routine analysis; [ADR 0013](../docs/adr/0013-route-assessment-by-concerns-and-coverage.md) records this policy.
 
-Terminal output uses the same warning counts, notes and incomplete-check notices as
-the standalone CLI. Pass `--details` to show all retained deterministic evidence
-and lookup records. Any subsequent model result has an `AI ASSESSMENT` heading
+Terminal output uses the same rule-based warnings, notes and incomplete-check notices as
+the standalone CLI. All retained deterministic evidence
+and lookup records appear by default. Pass `--summary` for a shorter view. Any subsequent model result has an `AI ASSESSMENT` heading
 and retains its concern, confidence, hypothesis and selected evidence records.
 The terminal style does not change what the model receives.
 

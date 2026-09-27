@@ -56,7 +56,7 @@ for (const { failure, code, stderr } of [
         assert.equal(error.stderr, expectedStderr);
 
         if (['output', 'unstructured', 'unknown-reference'].includes(failure)) {
-          assert.match(String(error.stdout), /^(\d+ warning signs? found|Some checks could not finish)/);
+          assert.match(String(error.stdout), /^(WARNING: Suspicious email|Some checks could not finish)/);
           assert.doesNotMatch(String(error.stdout), /\nAI ASSESSMENT\n/);
         }
         else assert.match(String(error.stdout), /AI ASSESSMENT\nConcern: high; confidence: moderate\./);
@@ -88,7 +88,8 @@ test('Flue triage accepts operator references without authorizing model disclosu
   ], { timeout: 10_000 }), (error: unknown) => {
     assert.ok(error instanceof Error && 'code' in error && 'stdout' in error && 'stderr' in error);
     assert.equal(error.code, 2);
-    assert.match(String(error.stdout), /your chosen reference: swapped adjacent/);
+    assert.match(String(error.stdout), /coinbsae\.com resembles coinbase\.com: swapped adjacent letters/);
+    assert.match(String(error.stdout), /Reference:\s+your chosen reference/);
     assert.equal(error.stderr, 'Analyzing email…\nAI assessment required. Supply --reviewed-text with text approved for model disclosure.\n');
 
     return true;
