@@ -106,3 +106,33 @@ test('default output retains records; JSON and private exports do not depend on 
     return true;
   });
 });
+
+test('offline CLI preserves private JSON and assessment JSON while disclosing disabled lookups', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-offline-cli-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const preload = join(folder, 'no-network.mjs');
+  await writeFile(preload, "import assert from 'node:assert/strict'; let calls = 0; globalThis.fetch = async () => { calls++; throw new Error('unexpected network'); }; process.on('exit', () => assert.equal(calls, 0));");
+  const input = fileURLToPath(new URL('../../assets/demo/demo.eml', import.meta.url));
+  const args = ['--import', preload, fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'analyze', input, '--offline'];
+  const saved = join(folder, 'private.json');
+  const packet = join(folder, 'packet.json');
+  const result = await run(process.execPath, [...args, '--format', 'json', '--output', packet, '--json', saved]);
+  assert.equal(await readFile(packet, 'utf8'), result.stdout);
+  const analysis = JSON.parse(await readFile(saved, 'utf8'));
+  assert.equal(analysis.kind, 'analyzed');
+  assert.deepEqual(analysis.lookupPermission, { dns: false, rdap: false, ipRdap: false });
+  assert.deepEqual(analysis.retries, []);
+  assert.match(JSON.stringify(analysis.findings), /concealed_google_saml_recipient_lookalike/);
+  const exported = JSON.parse(result.stdout);
+  assert.partialDeepStrictEqual(exported.analysis.skippedChecks, [{ reason: 'offline' }]);
+  assert.partialDeepStrictEqual(exported.assessmentEvidence, [{
+    id: 'lookup_permission', text: 'DNS, domain registration and IP registration lookups were switched off.',
+  }]);
+  assert.equal('lookupPermission' in exported.analysis, false);
+
+  for (const options of [[], ['--summary']]) {
+    const text = await run(process.execPath, [...args, ...options]);
+    assert.match(text.stdout, /WARNING: Likely phishing/);
+    assert.match(text.stdout, /DNS, domain registration and IP registration lookups were switched off/);
+  }
+});

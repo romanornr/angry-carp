@@ -47,6 +47,8 @@ export const assessmentSchema = v.strictObject({
 /** Lists records the model can cite. Reviewed text is represented by a label, not copied into the records. */
 export function assessmentEvidence(result: EmailAnalysis) {
   const evidence = [{ id: 'reviewed_text', text: 'Operator-reviewed email text.' }];
+  const switchedOff = offlineDisclosure(result);
+  if (switchedOff) evidence.push({ id: 'lookup_permission', text: switchedOff });
   if (result.kind === 'input_failure') return evidence;
 
   for (const [index, finding] of result.findings.entries()) evidence.push({ id: `finding${index}`, text: finding.text });
@@ -199,7 +201,10 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
     const reasons: Record<string, string> = { input_limit: 'The file is empty or exceeds the message size limit.',
       cancelled: 'Analysis was cancelled.', malformed_message: 'The message could not be parsed.',
       invalid_source_notes: 'The supplied source notes are invalid.' };
-    return terminalLines(['The message could not be analyzed.', reasons[result.reason] ?? 'Input failure: ' + result.reason], options);
+    const lines = ['The message could not be analyzed.', reasons[result.reason] ?? 'Input failure: ' + result.reason];
+    const switchedOff = offlineDisclosure(result);
+    if (switchedOff) lines.push(switchedOff);
+    return terminalLines(lines, options);
   }
 
   const pattern = result.findings.find(({ kind, code }) => kind === 'concern' && code === 'concealed_google_saml_recipient_lookalike');
@@ -207,12 +212,21 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
   const notes = result.findings.filter(({ kind }) => kind === 'observation');
   const gaps = result.routing.kind === 'assessment_required' ? result.routing.gaps : [];
   const lines: TerminalLine[] = [];
+  const switchedOff = offlineDisclosure(result);
   if (pattern) lines.push({ text: 'WARNING: Likely phishing', style: ['bold', 'red'] },
     'This Google SAML sign-in link is disguised and fills in an imitation of your address.',
     'Together, that points to an attempt to steal your password.',
     'We did not check where the link leads.');
   else if (concerns.length) lines.push({ text: 'WARNING: Suspicious email', style: ['bold', 'yellow'] });
-  else if (!gaps.length) lines.push('No warning signs found. This is not a safety verdict.');
+  else if (!gaps.length) {
+    if (switchedOff) lines.push('The checks that ran found no warning signs.');
+    else lines.push('No warning signs found. This is not a safety verdict.');
+  }
+
+  if (switchedOff) {
+    lines.push(switchedOff);
+    if (!pattern && !concerns.length && !gaps.length) lines.push('This is not a safety verdict.');
+  }
   if (concerns.length) lines.push(String(concerns.length) + (concerns.length === 1 ? ' warning sign found' : ' warning signs found'));
   if (gaps.length) lines.push({ text: 'Some checks could not finish', style: ['bold', 'yellow'] },
     'Parts of the message or its domains remain unchecked.');
@@ -342,6 +356,17 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
   }
 
   return terminalLines([...lines, '', ...summary], options);
+}
+
+function offlineDisclosure(result: EmailAnalysis): string {
+  const kinds: string[] = [];
+  if (!result.lookupPermission.dns) kinds.push('DNS');
+  if (!result.lookupPermission.rdap) kinds.push('domain registration');
+  if (!result.lookupPermission.ipRdap) kinds.push('IP registration');
+  if (!kinds.length) return '';
+
+  // British English lists omit the comma before 'and', matching the repository's writing style.
+  return `${new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(kinds)} lookups were switched off.`;
 }
 
 // Escape untrusted controls before inserting layout newlines or renderer-owned ANSI styles.

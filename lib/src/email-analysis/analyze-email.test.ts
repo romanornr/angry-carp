@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
 import { loadBrandDirectory } from '../node/load-brand-directory.ts';
 import { analyzeEmail } from './analyze-email.ts';
 import { analysisForModel, assessmentEvidence } from './analysis-output.ts';
@@ -23,7 +24,7 @@ test('embedded directory references trigger assessment with completed lookups an
     ['mail.paypal.com', 'no_concerns_detected'],
   ]) {
     const message = `From: PayPal <sender@example.com>\r\n\r\nhttps://${host}/login`;
-    const result = await analyzeEmail(new TextEncoder().encode(message), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode(message), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.routing.kind, expected, host);
 
@@ -93,7 +94,7 @@ test('one analysis retains image/action findings, qualified recipients and every
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
   const extraActions = new TextEncoder().encode('<a href="https://first.example.com/">one</a><a href="https://second.example.com/">two</a><a href="https://third.example.com/">three</a>');
-  const result = await analyzeEmail(Buffer.concat([bytes, extraActions]), { directory, referenceDomains: ['bifrostwallet.com'] });
+  const result = await analyzeEmail(Buffer.concat([bytes, extraActions]), { network: { dns: true, rdap: true, ipRdap: true }, directory, referenceDomains: ['bifrostwallet.com'] });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.ok(result.findings.some(({ code }) => code === 'image_action_domain_difference'));
@@ -119,7 +120,7 @@ test('one analysis retains image/action findings, qualified recipients and every
 
 test('partial lookup failures preserve local findings and do not manufacture a Resend lead', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('private response detail'); });
-  const result = await analyzeEmail(bytes, { directory });
+  const result = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.ok(result.findings.some(({ code }) => code === 'image_action_domain_difference'));
@@ -152,7 +153,7 @@ test('a deferred registration gets one retry within the shared budget; permanent
 
       return healthy(input);
     });
-    const result = await analyzeEmail(message, { directory, signal: controller.signal });
+    const result = await analyzeEmail(message, { network: { dns: true, rdap: true, ipRdap: true }, directory, signal: controller.signal });
     assert.equal(result.kind, 'analyzed');
     if (result.kind !== 'analyzed') return;
     const deferred = result.rdap.find(({ domain }) => domain === 'deferred.com');
@@ -184,7 +185,7 @@ test('cancellation reaches an in-flight request and prevents later dispatch', as
 
     return Response.json({});
   });
-  const result = await analyzeEmail(bytes, { directory, signal: controller.signal });
+  const result = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory, signal: controller.signal });
   assert.equal(result.kind, 'analyzed');
   assert.equal(calls, 1);
   if (result.kind !== 'analyzed') return;
@@ -197,7 +198,7 @@ test('invalid authentication identities cannot select a truncated DNS target', a
   t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
   const invalid = new TextEncoder().encode('Authentication-Results: mx.example; spf=pass smtp.mailfrom="example.com/private"\r\n' +
     'DKIM-Signature: d=example.com/private; s=test\r\nContent-Type: text/plain\r\n\r\nNo links.');
-  const result = await analyzeEmail(invalid, { directory });
+  const result = await analyzeEmail(invalid, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   assert.equal(calls.length, 0);
   if (result.kind === 'analyzed') assert.ok(result.coverage.some(({ reason }) => reason === 'invalid_authentication_identity'));
@@ -206,7 +207,7 @@ test('invalid authentication identities cannot select a truncated DNS target', a
 test('a reported DKIM failure does not suppress a qualified Resend investigation lead', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const input = new TextEncoder().encode(new TextDecoder().decode(bytes).replace('dkim=pass', 'dkim=fail'));
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.ok(result.findings.some(({ text }) => text.startsWith('DKIM=fail')));
@@ -221,7 +222,7 @@ test('HTML actions precede ambiguous text links without changing occurrence orde
     '--b\r\nContent-Type: text/html\r\n\r\n<img src="https://bifrostwallet.com/logo.png">' +
     '<a href="https://bifrostwalletapps.download/setup">Download</a>' +
     '<a href="https://bifrostwallet.com/logo.png">Also an action</a>\r\n--b--\r\n';
-  const result = await analyzeEmail(new TextEncoder().encode(message), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode(message), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.deepEqual(result.observations.hosts.slice(0, 5).map(({ role }) => role),
@@ -235,7 +236,7 @@ test('HTML actions precede ambiguous text links without changing occurrence orde
 test('plaintext-only links still receive bounded web-host lookups', async (t) => {
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
-  const result = await analyzeEmail(new TextEncoder().encode('Content-Type: text/plain\r\n\r\nhttps://download.example.com/setup'), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode('Content-Type: text/plain\r\n\r\nhttps://download.example.com/setup'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.equal(result.observations.hosts[0].role, 'text-reference');
@@ -247,7 +248,7 @@ test('plaintext-only links still receive bounded web-host lookups', async (t) =>
 test('completed ordinary checks do not turn authentication passes or registrar contacts into concerns', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const text = 'From: sender@example.com\r\nAuthentication-Results: mx.example; dkim=pass header.d=example.com\r\n\r\nMeeting at noon.';
-  const result = await analyzeEmail(new TextEncoder().encode(text), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode(text), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
@@ -267,7 +268,7 @@ test('malformed lookup JSON remains an explicit gap without retrying or disclosi
 
     return healthy(input);
   });
-  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\n\r\nMeeting at noon.'), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\n\r\nMeeting at noon.'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   const response = result.dns.find(({ query }) => query.type === 'MX')?.result;
@@ -290,7 +291,7 @@ test('transient lookup retries reuse successes; persistent failures and 429 requ
       if (url.includes('type=MX')) return new Response(null, { status });
       return healthy(input);
     });
-    const result = await analyzeEmail(text, { directory });
+    const result = await analyzeEmail(text, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     assert.equal(result.kind, 'analyzed');
     if (result.kind !== 'analyzed') return;
     assert.equal(result.routing.kind, 'assessment_required');
@@ -305,7 +306,7 @@ test('transient lookup retries reuse successes; persistent failures and 429 requ
     if (String(input).includes('type=MX') && ++mxAttempts === 1) return new Response(null, { status: 503 });
     return healthy(input);
   });
-  const recovered = await analyzeEmail(text, { directory });
+  const recovered = await analyzeEmail(text, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(recovered.kind, 'analyzed');
   if (recovered.kind !== 'analyzed') return;
   assert.deepEqual(recovered.routing, { kind: 'no_concerns_detected' });
@@ -316,7 +317,7 @@ test('transient lookup retries reuse successes; persistent failures and 429 requ
 test('borrowed images retain contacts without promotion; supplied resource evidence can justify an image investigation', async (t) => {
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
-  const result = await analyzeEmail(bytes, { directory });
+  const result = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   const registrations = result.reportingCandidates.filter(({ serviceRole }) => serviceRole === 'registrar');
@@ -332,7 +333,7 @@ test('borrowed images retain contacts without promotion; supplied resource evide
   const sourceNotes = [{ url: 'https://support.example.com/advisory', retrievedAt: '2026-09-22T00:00:00Z', displayedDate: null,
     claim: 'Synthetic advisory identifies abuse at this image host.', providedBy: 'operator', sourceAuthority: 'claimed_official',
     relation: 'supports_concern', subjectHosts: ['bifrostwallet.com', 'send.songbirdsoftware.ltd'], messageDateApplicability: 'unknown' }];
-  const supported = await analyzeEmail(bytes, { directory, sourceNotes });
+  const supported = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory, sourceNotes });
   assert.equal(supported.kind, 'analyzed');
   if (supported.kind !== 'analyzed') return;
   assert.ok(supported.reportingCandidates.some(({ resource, evidenceIds }) =>
@@ -342,14 +343,14 @@ test('borrowed images retain contacts without promotion; supplied resource evide
   assert.equal(supported.sourceNotes[0].acquisition, 'caller_supplied_note');
   assert.equal(supported.sourceNotes[0].verification, 'not_performed');
   assert.equal(calls.some((url) => url.includes('support.example.com')), false);
-  const invalid = await analyzeEmail(bytes, { directory, sourceNotes: [{ ...sourceNotes[0], retrievedAt: 'yesterday' }] });
+  const invalid = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory, sourceNotes: [{ ...sourceNotes[0], retrievedAt: 'yesterday' }] });
   assert.equal(invalid.kind, 'input_failure');
 });
 
 test('a plaintext-only lookalike yields a resource-specific registrar candidate', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const input = new TextEncoder().encode('From: sender@example.com\r\n\r\nDownload https://bifrostwalletapps.download/setup');
-  const result = await analyzeEmail(input, { directory, referenceDomains: ['bifrostwallet.com'] });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory, referenceDomains: ['bifrostwallet.com'] });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.ok(result.reportingCandidates.some(({ resource }) => resource.kind === 'domain' && resource.name === 'bifrostwalletapps.download'));
@@ -364,7 +365,7 @@ test('forwarded and quoted targets remain separate but cannot route around asses
     'Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\n\r\n' +
       'From: sender@paypa1-alerts.com\r\nContent-Type: text/plain\r\n\r\nVisit https://paypa1-alerts.com/login\r\n--b--\r\n',
   ]) {
-    const result = await analyzeEmail(new TextEncoder().encode('From: forwarder@example.com\r\n' + content), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode('From: forwarder@example.com\r\n' + content), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     assert.equal(result.kind, 'analyzed');
     if (result.kind !== 'analyzed') return;
     assert.equal(result.routing.kind, 'assessment_required');
@@ -382,7 +383,7 @@ test('data action links are material while inline image data is an expected omis
     ['<a href="data:text/html;base64,SGVsbG8=">Open</a>', 'assessment_required'],
     ['<img src="data:image/png;base64,SGVsbG8=">', 'no_concerns_detected'],
   ]) {
-    const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + body), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + body), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     assert.equal(result.kind, 'analyzed');
     if (result.kind === 'analyzed') assert.equal(result.routing.kind, expected);
   }
@@ -406,7 +407,7 @@ test('a failed retry preserves partial DNS evidence and its qualified investigat
 
       return healthy(input);
     });
-    const result = await analyzeEmail(bytes, { directory });
+    const result = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     assert.equal(result.kind, 'analyzed');
     if (result.kind !== 'analyzed') return;
     const txt = result.dns.find(({ query }) => query.name === 'send.songbirdsoftware.ltd' && query.type === 'TXT');
@@ -438,7 +439,7 @@ test('typo matches require operator references to create concerns and reporting 
       if (source === 'directory_candidate') name = brand;
       if (source === 'message_image') html = `<img src="https://${reference}/logo.png">`;
       const bytes = new TextEncoder().encode(`From: ${name} <sender@${observed}>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`);
-      const result = await analyzeEmail(bytes, { directory, referenceDomains: source === 'operator' ? [reference] : [] });
+      const result = await analyzeEmail(bytes, { network: { dns: true, rdap: true, ipRdap: true }, directory, referenceDomains: source === 'operator' ? [reference] : [] });
       if (result.kind !== 'analyzed') assert.fail('Expected analysis');
       const comparison = result.comparisons.find((entry) => entry.referenceSource === source);
       assert.ok(comparison);
@@ -475,7 +476,7 @@ test('reporting leads use concerns beyond the recorded finding limit', async (t)
     '',
     'Synthetic message.',
   ].join('\r\n'));
-  const result = await analyzeEmail(message, { directory });
+  const result = await analyzeEmail(message, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   assert.equal(result.kind, 'analyzed');
   if (result.kind !== 'analyzed') return;
   assert.equal(result.findings.length, 128);
@@ -491,7 +492,7 @@ test('mixed-script findings request assessment without references or reporting a
 
   // Use the real directory with an unrelated sender, so no target brand is selected.
   const result = await analyzeEmail(new TextEncoder().encode(
-    'From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://pаypäl.com/login">Open</a>'), { directory });
+    'From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://pаypäl.com/login">Open</a>'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.comparisons, []);
   const host = result.observations.hosts.find(({ role }) => role === 'action');
@@ -515,7 +516,7 @@ test('script inspection preserves label boundaries and legitimate writing system
     ['𓀀𓀁.com', 'no_concerns_detected'],
   ]) {
     const result = await analyzeEmail(new TextEncoder().encode(
-      `Content-Type: text/html; charset=utf-8\r\n\r\n<a href="https://${host}/">Open</a>`), { directory });
+      `Content-Type: text/html; charset=utf-8\r\n\r\n<a href="https://${host}/">Open</a>`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.routing.kind, expected, host);
     assert.deepEqual(result.findings.filter(({ code }) => code === 'mixed_script_label').map(({ kind }) => kind),
@@ -533,7 +534,7 @@ test('mixed-script image, quote, and embedded-message findings remain informatio
     'Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\n\r\n' +
       'From: sender@xn--pypl-noa571c.com\r\nContent-Type: text/plain\r\n\r\nExample\r\n--b--\r\n',
   ]) {
-    const result = await analyzeEmail(new TextEncoder().encode(content), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode(content), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(result.findings.filter(({ code }) => code === 'mixed_script_label').map(({ kind }) => kind), ['observation']);
     assert.deepEqual(result.reportingCandidates, []);
@@ -545,7 +546,7 @@ test('script inspection survives exhausted comparisons and findings retain host 
   const references = Array.from({ length: 16 }, (_, i) => `reference${i}.com`);
   const html = ['one.com', 'two.com', 'pаypäl.com'].map((host) => `<a href="https://${host}/">Open</a>`).join('');
   const result = await analyzeEmail(new TextEncoder().encode(`Content-Type: text/html; charset=utf-8\r\n\r\n${html}`),
-    { directory, referenceDomains: references });
+    { network: { dns: true, rdap: true, ipRdap: true }, directory, referenceDomains: references });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.equal(result.comparisons.length, 32);
   const host = result.observations.hosts.find(({ host }) => host.startsWith('xn--'));
@@ -566,7 +567,7 @@ test('mixed-script concerns are independent of folded-match reference policy', a
     if (source === 'message_image') html = '<img src="https://paypal.com/logo.png">';
     const input = new TextEncoder().encode(
       `From: ${name} <sender@xn--pypl-noa571c.com>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`);
-    const result = await analyzeEmail(input, { directory, referenceDomains: source === 'operator' ? ['paypal.com'] : [] });
+    const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory, referenceDomains: source === 'operator' ? ['paypal.com'] : [] });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     const comparison = result.comparisons.find(({ referenceSource }) => referenceSource === source);
     assert.ok(comparison);
@@ -584,7 +585,7 @@ test('decoded Unicode concealment requires assessment even when every lookup suc
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const subject = Buffer.from('Goog\u034fle account ' + '\u180e'.repeat(1200)).toString('base64');
   const input = new TextEncoder().encode(`From: sender@example.com\r\nSubject: =?UTF-8?B?${subject}?=\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nReview ${'\u180e'.repeat(2000)} account`);
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
   assert.ok(result.findings.some(({ code }) => code === 'invisible_character_stuffing'));
@@ -596,7 +597,7 @@ test('SAML profile and recipient lookalike are recorded without fetching or disc
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
   const input = new TextEncoder().encode('From: sender@example.com\r\nTo: synthetic@gmail.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://goog\u034fle.com/accounts/samlredirect?sso_profile=private-test-profile&login_hint=synthetic%40gmaiI.com');
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
   assert.ok(result.findings.some(({ code }) => code === 'google_saml_profile_redirect'));
@@ -611,7 +612,7 @@ test('ordinary SSO is a note without treating legitimate multilingual text as co
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const body = 'می\u200cروم ' + '👩\u200d💻 '.repeat(1100) + '\nhttps://google.com/accounts/samlredirect?sso_profile=example-profile&login_hint=synthetic%40gmail.com';
   const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: synthetic@gmail.com\r\nSubject: =?UTF-8?Q?Caf=C3=A9?=\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}`);
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
   assert.deepEqual(result.findings.map(({ code, kind }) => ({ code, kind })), [{ code: 'google_saml_profile_redirect', kind: 'observation' }]);
@@ -622,20 +623,20 @@ test('partial subjects retain reliable concealment evidence without joining acro
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
 
   for (const bad of ['=?x-unknown?Q?bad?=', '=?UTF-8?B?%%%?=', '=?UTF-8?Q?=ZZ?=']) {
-    const result = await analyzeEmail(Buffer.from(`Subject: =?UTF-8?Q?Goog=CD=8Fle?= ${bad}\r\n\r\nNews`), { directory });
+    const result = await analyzeEmail(Buffer.from(`Subject: =?UTF-8?Q?Goog=CD=8Fle?= ${bad}\r\n\r\nNews`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.message.messages[0].subjects[0].text, 'Goog\u034fle \uFFFD');
     assert.equal(result.findings.find(({ code }) => code === 'invisible_ascii_word')?.kind, 'concern');
     assert.ok(result.coverage.some(({ reason }) => reason === 'subject_decoding_incomplete'));
 
-    const separated = await analyzeEmail(Buffer.from(`Subject: =?UTF-8?Q?a=CD=8F?=${bad}=?UTF-8?Q?b?=\r\n\r\nNews`), { directory });
+    const separated = await analyzeEmail(Buffer.from(`Subject: =?UTF-8?Q?a=CD=8F?=${bad}=?UTF-8?Q?b?=\r\n\r\nNews`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (separated.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(separated.message.messages[0].subjects[0].text, 'a\u034f\uFFFDb');
     assert.equal(separated.observations.text[0].unicode.asciiWordInterruptions, 0);
     assert.partialDeepStrictEqual(separated.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
   }
 
-  const split = await analyzeEmail(Buffer.from('Subject: =?UTF-8?B?R29vZ80=?= =?UTF-8?B?j2xl?=\r\n\r\nNews'), { directory });
+  const split = await analyzeEmail(Buffer.from('Subject: =?UTF-8?B?R29vZ80=?= =?UTF-8?B?j2xl?=\r\n\r\nNews'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (split.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.equal(split.message.messages[0].subjects[0].text, 'Goog\u034fle');
   assert.equal(split.coverage.some(({ reason }) => reason.startsWith('subject_decoding_')), false);
@@ -650,7 +651,7 @@ test('recipient failures affect applicable comparisons without hiding sender fai
     ['To: <broken', 'https://google.com/?login_hint=reader%40example.com', 'assessment_required'],
     ['To: <broken\r\nDelivered-To: reader@gmail.com', 'https://google.com/?login_hint=reader%40gmaiI.com', 'assessment_required'],
   ]) {
-    const result = await analyzeEmail(Buffer.from(`${headers}\r\n\r\n${body}`), { directory });
+    const result = await analyzeEmail(Buffer.from(`${headers}\r\n\r\n${body}`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.routing.kind, expected);
 
@@ -671,7 +672,7 @@ test('soft hyphens alone remain observations while stuffing and mixed runs requi
     ['a\u00ad\u034fb', 'assessment_required', 'invisible_ascii_word'],
     ['a' + '\u00ad'.repeat(100) + 'b', 'assessment_required', 'invisible_character_stuffing'],
   ]) {
-    const result = await analyzeEmail(Buffer.from(`Content-Type: text/plain; charset=utf-8\r\n\r\n${body}`), { directory });
+    const result = await analyzeEmail(Buffer.from(`Content-Type: text/plain; charset=utf-8\r\n\r\n${body}`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.routing.kind, expected);
     assert.equal(result.findings[0]?.code, code);
@@ -687,8 +688,8 @@ test('trusted authorization links alone remain notes without leaking parameters 
     ['https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=private-client&scope=Mail.Read%20offline_access', 'microsoft_oauth_authorization'],
   ]) {
     const input = Buffer.from(`From: sender@example.com\r\n\r\n${link}\n${link}`);
-    const first = await analyzeEmail(input, { directory });
-    const second = await analyzeEmail(input, { directory });
+    const first = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
+    const second = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (first.kind !== 'analyzed' || second.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(first.routing, { kind: 'no_concerns_detected' });
     assert.deepEqual(first.findings.filter(finding => finding.code === code).map(({ kind }) => kind), ['observation', 'observation']);
@@ -697,7 +698,7 @@ test('trusted authorization links alone remain notes without leaking parameters 
     assert.deepEqual(first.reportingCandidates, []);
     assert.doesNotMatch(JSON.stringify(analysisForModel(first)), /private-profile|private-client|sso_profile=|client_id=/);
 
-    const concealed = await analyzeEmail(Buffer.from(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${'\u180e'.repeat(120)}\n${link}`), { directory });
+    const concealed = await analyzeEmail(Buffer.from(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${'\u180e'.repeat(120)}\n${link}`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (concealed.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(concealed.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
     assert.deepEqual(concealed.findings.filter(({ kind }) => kind === 'concern').map(({ code }) => code),
@@ -717,7 +718,7 @@ test('quoted and embedded authorization links do not require current-recipient c
     `Content-Type: text/html\r\n\r\n<blockquote><a href="${link}">Example</a></blockquote>`,
     `Content-Type: message/rfc822\r\n\r\nSubject: Example\r\n\r\n${link}`,
   ]) {
-    const result = await analyzeEmail(Buffer.from(content), { directory });
+    const result = await analyzeEmail(Buffer.from(content), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(result.findings.map(({ code, kind }) => ({ code, kind })),
       [{ code: 'microsoft_oauth_authorization', kind: 'observation' }]);
@@ -733,8 +734,8 @@ test('raw UTF-8, folded encoded subjects, and HTML links retain independent conc
 
   for (const subject of ['Goog\u034fle', '=?UTF-8?Q?Goog=CD=8F?=\r\n =?UTF-8?Q?le?=']) {
     const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: synthetic@gmail.com\r\nSubject: ${subject}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://google.com/accounts/samlredirect?sso_profile=example-profile&amp;login_hint=synthetic%40gmaiI.com">Review</a>`);
-    const first = await analyzeEmail(input, { directory });
-    const second = await analyzeEmail(input, { directory });
+    const first = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
+    const second = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (first.kind !== 'analyzed' || second.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(first.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
     assert.equal(first.message.messages[0].subjects[0].text, 'Goog\u034fle');
@@ -748,7 +749,7 @@ test('unreadable subjects remain coverage gaps rather than clean scans', async (
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
 
   for (const subject of ['=?UTF-8?B?!!!!?=', '=?unknown-charset?Q?hello?=', '=?UTF-8?Q?=FF?=']) {
-    const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nSubject: ${subject}\r\n\r\nOrdinary text`), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nSubject: ${subject}\r\n\r\nOrdinary text`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.partialDeepStrictEqual(result.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
     assert.ok(result.coverage.some(({ reason }) => reason.startsWith('subject_decoding_')));
@@ -760,7 +761,7 @@ test('formatting thresholds distinguish isolated joiners from sustained padding'
 
   for (const [length, expected] of [[99, 'no_concerns_detected'], [100, 'assessment_required']] satisfies [number, string][]) {
     const input = new TextEncoder().encode(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nReview ${'\u180e'.repeat(length)} account`);
-    const result = await analyzeEmail(input, { directory });
+    const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.routing.kind, expected);
     if (length === 100) assert.equal(result.findings[0].code, 'invisible_character_stuffing');
@@ -771,7 +772,7 @@ test('recipient and hint limits remain visible in routing', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const recipients = Array.from({ length: 33 }, (_, index) => `person${index}@gmail.com`).join(', ');
   const query = new URLSearchParams(Array.from({ length: 9 }, (): [string, string] => ['login_hint', 'synthetic@gmail.com']));
-  const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nTo: ${recipients}\r\n\r\nhttps://google.com/?${query.toString()}`), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nTo: ${recipients}\r\n\r\nhttps://google.com/?${query.toString()}`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.partialDeepStrictEqual(result.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
   assert.deepEqual(result.coverage.filter(({ reason }) => ['recipient_comparison_limit', 'login_hint_limit'].includes(reason)).map(({ reason }) => reason), ['recipient_comparison_limit', 'login_hint_limit']);
@@ -780,12 +781,12 @@ test('recipient and hint limits remain visible in routing', async (t) => {
 test('transfer-decoded bodies are scanned while oversized text remains an explicit gap', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const body = Buffer.from('Review ' + '\u180e'.repeat(2000) + ' account').toString('base64');
-  const encoded = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${body}`), { directory });
+  const encoded = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${body}`), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (encoded.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(encoded.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
   assert.equal(encoded.observations.text[0].unicode.count, 2000);
 
-  const oversized = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\n\r\n' + 'a'.repeat(512 * 1024 + 1)), { directory });
+  const oversized = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\n\r\n' + 'a'.repeat(512 * 1024 + 1)), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (oversized.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.partialDeepStrictEqual(oversized.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
   assert.equal(oversized.message.parts[0].content.kind, 'unavailable');
@@ -796,7 +797,7 @@ test('delivery recipients and tolerant HTML URL spelling still produce local con
 
   for (const field of ['Delivered-To', 'X-Original-To']) {
     const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: undisclosed-recipients:;\r\n${field}: synthetic@gmail.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=" https://goog\u034fle.com/accounts/samlredirect?sso_profile=example&amp;login_hint=Synthetic%40gmaiI.com ">Review</a>`);
-    const result = await analyzeEmail(input, { directory });
+    const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
     assert.deepEqual(result.findings.map(({ code }) => code), ['invisible_url_authority', 'google_saml_profile_redirect', 'login_hint_recipient_lookalike', 'concealed_google_saml_recipient_lookalike']);
@@ -807,7 +808,7 @@ test('HTML Unicode evidence reaches assessment without disclosing body text', as
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const html = '<p>Private-body Goo<span>&#x34f;</span>gle</p><div>' + '&#x180e;'.repeat(120) + '</div>';
   const input = new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + html);
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.equal(result.routing.kind, 'assessment_required');
   assert.equal(result.findings.find(({ code }) => code === 'invisible_ascii_word')?.kind, 'concern');
@@ -821,7 +822,7 @@ test('HTML quotes remain observations and block boundaries do not invent interru
   const html = '<div>A</div><div>&#x34f;B</div><blockquote>Goo<span>&#x34f;</span>gle</blockquote>'
     + '<script>Goo\u034fgle</script><style>Goo\u034fgle</style><template>Goo\u034fgle</template>';
   const input = new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + html);
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.findings.filter(({ code }) => code === 'invisible_ascii_word').map(({ kind }) => kind), ['observation']);
 });
@@ -829,7 +830,7 @@ test('HTML quotes remain observations and block boundaries do not invent interru
 test('HTML script constructs trigger review while CSS declarations and keywords remain observations', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const html = '<div style="display:none">private-preheader</div><script>eval(atob("private-code"))</script>';
-  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.equal(result.routing.kind, 'assessment_required');
   assert.equal(result.findings.find(({ code }) => code === 'html_script_construct')?.kind, 'concern');
@@ -841,7 +842,7 @@ test('HTML script constructs trigger review while CSS declarations and keywords 
 test('quoted scripts and ordinary hidden preheaders do not become current-message concerns', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const html = '<div style="opacity:0">preview</div><blockquote><script>eval(1)</script></blockquote>';
-  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { directory });
+  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.findings.map(({ kind }) => kind), ['observation', 'observation', 'observation']);
 });
@@ -849,7 +850,7 @@ test('quoted scripts and ordinary hidden preheaders do not become current-messag
 test('a Google parent host does not resemble its directory subdomains or produce registrar leads', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
   const input = Buffer.from('From: Google <delegation-noreply@google.com>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://google.com/accounts/samlredirect?sso_profile=x">Sign in</a>');
-  const result = await analyzeEmail(input, { directory });
+  const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
   assert.ok(result.comparisons.some(({ result }) => result.kind === 'compared'
@@ -864,7 +865,7 @@ test('hidden link characters use singular and plural finding text', async (t) =>
 
   for (const [padding, expected] of [['\u034f', 'A link hides 1 invisible character in'], ['\u034f\u034f', 'A link hides 2 invisible characters in']]) {
     const input = Buffer.from(`From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://goo${padding}gle.com/">Example</a>`);
-    const result = await analyzeEmail(input, { directory });
+    const result = await analyzeEmail(input, { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.equal(result.findings.find(({ code }) => code === 'invisible_url_authority')?.text.startsWith(expected), true);
   }
@@ -887,7 +888,7 @@ test('concealed Google SAML rule joins evidence on one unquoted link and retains
     [ordinary.replace('google', 'goog\u034fle') + '\nhttps://accounts.example.com/?login_hint=synthetic%40gmaiI.com', 0],
     ['Optional hyphen: infor\u00admation\n' + ordinary, 0],
   ] satisfies [string, number][]) {
-    const result = await analyzeEmail(new TextEncoder().encode(header + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + body), { directory });
+    const result = await analyzeEmail(new TextEncoder().encode(header + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + body), { network: { dns: true, rdap: true, ipRdap: true }, directory });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     const combined = result.findings.filter(({ code }) => code === 'concealed_google_saml_recipient_lookalike');
     assert.equal(combined.length, count);
@@ -906,9 +907,9 @@ test('concealed Google SAML rule joins evidence on one unquoted link and retains
   }
 
   const quoted = await analyzeEmail(new TextEncoder().encode(header + 'Content-Type: text/html; charset=utf-8\r\n\r\n'
-    + '<blockquote><a href="' + disguised + '">Quoted attack</a></blockquote>'), { directory });
+    + '<blockquote><a href="' + disguised + '">Quoted attack</a></blockquote>'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
   const embedded = await analyzeEmail(new TextEncoder().encode('Content-Type: message/rfc822\r\n\r\n' + header
-    + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + disguised), { directory });
+    + 'Content-Type: text/plain; charset=utf-8\r\n\r\n' + disguised), { network: { dns: true, rdap: true, ipRdap: true }, directory });
 
   for (const result of [quoted, embedded]) {
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');
@@ -917,4 +918,136 @@ test('concealed Google SAML rule joins evidence on one unquoted link and retains
   }
 
   assert.equal(calls.some(url => /samlredirect|private-profile|gmaii\.com/.test(url)), false);
+});
+
+test('all eight lookup permissions keep planned skips and independently gate DNS and both registrations', async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
+  const message = Buffer.from('Subject: Hello\r\n\r\nhttps://example.com/action https://188.114.96.1/action');
+
+  for (const dns of [false, true]) {
+    for (const rdap of [false, true]) {
+      for (const ipRdap of [false, true]) {
+        calls.length = 0;
+        const result = await analyzeEmail(message, { directory, network: { dns, rdap, ipRdap } });
+        assert.equal(result.kind, 'analyzed');
+        if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+        assert.deepEqual(result.lookupPermission, { dns, rdap, ipRdap });
+        assert.deepEqual(result.dns.map(check => check.result.kind), dns ? ['answered', 'answered', 'answered'] : ['skipped', 'skipped', 'skipped']);
+        assert.deepEqual(result.rdap.map(check => check.result.kind), rdap ? ['found'] : ['skipped']);
+        assert.deepEqual(result.ipRdap.map(check => check.address), dns ? ['188.114.96.1', '188.114.96.0'] : ['188.114.96.1']);
+        assert.deepEqual(result.ipRdap.map(check => check.result.kind), dns ? (ipRdap ? ['found', 'found'] : ['skipped', 'skipped']) : (ipRdap ? ['found'] : ['skipped']));
+
+        for (const check of [...result.dns, ...result.rdap, ...result.ipRdap]) {
+          if (check.result.kind === 'skipped') assert.deepEqual(check.result, { kind: 'skipped', reason: 'offline' });
+        }
+
+        assert.equal(calls.some(url => url.includes('cloudflare-dns.com')), dns);
+        assert.equal(calls.some(url => url.endsWith('/rdap/dns.json')), rdap);
+        assert.equal(calls.some(url => url.endsWith('/rdap/ipv4.json')), ipRdap);
+        if (!dns && !rdap && !ipRdap) assert.equal(calls.length, 0);
+        assert.deepEqual(result.retries, []);
+        assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
+      }
+    }
+  }
+});
+
+test('offline plans beyond every budget retain all targets without recovery or cancellation relabeling', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
+  const controller = new AbortController();
+  const cancellingDirectory = { ...directory, lookup: (...args: Parameters<typeof directory.lookup>) => {
+    controller.abort();
+
+    return directory.lookup(...args);
+  } };
+  const links = Array.from({ length: 20 }, (_, index) => `https://target${index}.com/ https://188.114.96.${index}/`).join(' ');
+  const result = await analyzeEmail(Buffer.from('Subject: Hello\r\n\r\n' + links), {
+    directory: cancellingDirectory, signal: controller.signal, network: { dns: false, rdap: false, ipRdap: false },
+  });
+  assert.equal(result.kind, 'analyzed');
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.equal(result.dns.length, 60);
+  assert.equal(result.rdap.length, 20);
+  assert.equal(result.ipRdap.length, 20);
+
+  for (const check of [...result.dns, ...result.rdap, ...result.ipRdap]) assert.deepEqual(check.result, { kind: 'skipped', reason: 'offline' });
+
+  assert.deepEqual(result.retries, []);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('overlapping online and offline analyses keep their own permission and results', async (t) => {
+  const calls: string[] = [];
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const healthy = fixtureFetch(calls);
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    entered.resolve();
+    await release.promise;
+
+    return healthy(input);
+  });
+  const message = Buffer.from('Subject: Hello\r\n\r\nhttps://example.com/');
+  const online = analyzeEmail(message, { directory, network: { dns: true, rdap: true, ipRdap: true } });
+  await entered.promise;
+
+  try {
+    const offline = await analyzeEmail(message, { directory, network: { dns: false, rdap: false, ipRdap: false } });
+    assert.equal(offline.kind, 'analyzed');
+    if (offline.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.deepEqual(offline.dns.map(check => check.result), Array(3).fill({ kind: 'skipped', reason: 'offline' }));
+    assert.deepEqual(offline.routing, { kind: 'no_concerns_detected' });
+  } finally {
+    release.resolve();
+  }
+
+  const completed = await online;
+  assert.equal(completed.kind, 'analyzed');
+  if (completed.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(completed.dns.map(check => check.result.kind), ['answered', 'answered', 'answered']);
+  assert.equal(completed.rdap[0].result.kind, 'found');
+  assert.equal(completed.ipRdap[0].result.kind, 'found');
+});
+
+test('a missed planning gate reaches the real transport denial without retrying or crashing analysis', () => {
+  // An isolated module mock supplies denied permission at the lookup boundary while planning permits it.
+  // The real lookup and transport still run, so this exercises recovery after an unexpected denial.
+  const script = `
+    import { mock } from 'node:test';
+    const base = process.argv[1];
+    const denied = { dns: false, rdap: false, ipRdap: false };
+    const attempts = { dns: 0, rdap: 0, ipRdap: 0 };
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw new Error('unexpected network'); };
+    for (const [file, name, kind] of [['dns', 'lookupDns', 'dns'], ['rdap', 'lookupRdap', 'rdap'], ['ip-rdap', 'lookupIpRdap', 'ipRdap']]) {
+      const url = new URL('../lookups/' + file + '.ts', base).href;
+      const original = await import(url);
+      mock.module(url, { namedExports: { ...original, [name]: (target) => {
+        attempts[kind]++;
+        return original[name](target, { network: denied });
+      } } });
+    }
+    const { analyzeEmail } = await import(base);
+    const { loadBrandDirectory } = await import(new URL('../node/load-brand-directory.ts', base).href);
+    const result = await analyzeEmail(Buffer.from('Subject: Hello\\r\\n\\r\\nhttps://example.com/ https://8.8.8.8/'), {
+      directory: await loadBrandDirectory(), network: { dns: true, rdap: true, ipRdap: true },
+    });
+    if (result.kind !== 'analyzed') throw new Error('Expected analysis');
+    process.stdout.write(JSON.stringify({ kind: result.kind, retries: result.retries, routing: result.routing,
+      outcomes: [...result.dns, ...result.rdap, ...result.ipRdap].map(check => check.result.reason), attempts, calls }));
+  `;
+  const output = execFileSync(process.execPath, ['--experimental-test-module-mocks', '--input-type=module', '-e', script,
+    new URL('./analyze-email.ts', import.meta.url).href], { encoding: 'utf8', timeout: 10_000 });
+  assert.deepEqual(JSON.parse(output), {
+    kind: 'analyzed', retries: [], calls: 0, attempts: { dns: 3, rdap: 1, ipRdap: 1 },
+    outcomes: ['permission_denied', 'permission_denied', 'permission_denied', 'permission_denied', 'permission_denied'],
+    routing: { kind: 'assessment_required', reason: 'incomplete_checks', gaps: [
+      { sourceId: 'dns0', reason: 'unavailable:permission_denied' },
+      { sourceId: 'dns1', reason: 'unavailable:permission_denied' },
+      { sourceId: 'dns2', reason: 'unavailable:permission_denied' },
+      { sourceId: 'rdap0', reason: 'unavailable:permission_denied' },
+      { sourceId: 'ip0', reason: 'unavailable:permission_denied' },
+    ] },
+  });
 });

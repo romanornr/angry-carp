@@ -68,17 +68,17 @@ type IpRdapLookup = {
 );
 
 /** Queries a registry for network registration without contacting the supplied address. */
-export async function lookupIpRdap(queriedAddress: IpAddress, options: RdapOptions = {}): Promise<IpRdapLookup> {
+export async function lookupIpRdap(queriedAddress: IpAddress, options: RdapOptions): Promise<IpRdapLookup> {
   const target = addressBits(queriedAddress);
   let bootstrapUrl: 'https://data.iana.org/rdap/ipv4.json' | 'https://data.iana.org/rdap/ipv6.json' = 'https://data.iana.org/rdap/ipv4.json';
   if (target.ipVersion === 'v6') bootstrapUrl = 'https://data.iana.org/rdap/ipv6.json';
   let signal = AbortSignal.timeout(15_000);
   if (options.signal) signal = AbortSignal.any([signal, options.signal]);
   const accept = 'application/rdap+json, application/json';
-  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal);
+  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal, options.network);
   const schema = v.pipe(bootstrapSchema, v.check(({ services }) => services.every(([prefixes]) =>
     prefixes.every(([address]) => addressBits(address).ipVersion === target.ipVersion))));
-  const bootstrap = await readBootstrap(bootstrapUrl, schema, signal);
+  const bootstrap = await readBootstrap(bootstrapUrl, schema, signal, 'ipRdap');
   const discovery = { queriedAddress, sourceUrl: bootstrapUrl, retrievedAt: new Date().toISOString(), discovery: null };
   if (bootstrap.kind !== 'received') return { ...discovery, ...bootstrap };
   const selectedDiscovery = { sourceUrl: bootstrapUrl, retrievedAt: bootstrap.retrievedAt };
@@ -104,7 +104,7 @@ export async function lookupIpRdap(queriedAddress: IpAddress, options: RdapOptio
   if (!baseUrl) return { ...discovery, ...selectedDiscovery, discovery: selectedDiscovery, kind: 'no_service' };
 
   const sourceUrl = `${baseUrl.replace(/\/$/, '')}/ip/${queriedAddress}`;
-  const response = await requestJson({ url: sourceUrl, signal, accept });
+  const response = await requestJson({ url: sourceUrl, signal, accept, lookupKind: 'ipRdap', network: options.network });
   const source = { queriedAddress, sourceUrl, retrievedAt: new Date().toISOString(),
     discovery: selectedDiscovery };
   if (response.kind === 'http_error' && response.status === 404) return { ...source, kind: 'not_found' };

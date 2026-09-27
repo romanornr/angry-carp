@@ -41,7 +41,10 @@ library tests, imports from the tested module, and restrictions on selected Node
 and relative library imports. Approved exceptions and limitations are recorded
 in [the structural-lint research](research/structural-lint-precedents.md#expanded-checks-2026-09-27).
 Konsistent misses global `fetch`, re-exports, and dynamic imports; its import
-checks supplement Oxlint and code review.
+checks supplement Oxlint and code review. Oxlint separately rejects `fetch` and
+`globalThis.fetch` in `lib/src/` outside `lookups/request-json.ts`, with tests
+excluded. That transport checks the caller's lookup permission before sending.
+This lint rule does not sandbox network access through other APIs.
 
 Presence and import checks do not establish documentation or test quality.
 One fixture test proves all five deletions fail while their parent directories

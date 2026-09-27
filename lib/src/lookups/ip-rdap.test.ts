@@ -54,7 +54,7 @@ test('selects the longest binary prefix and returns only a containing network wi
       return Response.json({ ...record, ipVersion: sample.family, startAddress: sample.start, endAddress: sample.end,
         entities: [{ privateDetail: 'omitted' }], links: [{ href: 'https://candidate.example/' }] });
     });
-    const { retrievedAt, discovery, ...result } = await lookupIpRdap(v.parse(ipAddressSchema, sample.input));
+    const { retrievedAt, discovery, ...result } = await lookupIpRdap(v.parse(ipAddressSchema, sample.input), { network: { dns: true, rdap: true, ipRdap: true } });
     assert.equal(Number.isFinite(Date.parse(retrievedAt)), true);
     assert.deepEqual(result, { queriedAddress: sample.expected, sourceUrl: `https://registry.example/ip/${sample.expected}`,
       kind: 'found', network: { startAddress: sample.start, endAddress: sample.end, ipVersion: sample.family,
@@ -78,12 +78,12 @@ test('keeps missing services, invalid records and transport failures distinct', 
   for (const services of [[], [[['192.0.2.0/24'], ['http://registry.example/',
     'https://127.0.0.1/', 'https://user:secret@registry.example/', 'https://registry.example/?x=1']]]]) {
     bootstrap = { services };
-    assert.partialDeepStrictEqual(await lookupIpRdap(address), { kind: 'no_service', sourceUrl: bootstrapUrl });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'no_service', sourceUrl: bootstrapUrl });
   }
 
   for (const prefix of ['192.0.2.0/33', '192.0.2.0/-1', '192.0.2.0/8junk', 'invalid/24', '2001:db8::/32']) {
     bootstrap = { services: [[[prefix], ['https://registry.example/']]] };
-    assert.partialDeepStrictEqual(await lookupIpRdap(address), { kind: 'unavailable', reason: 'invalid_response' });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'invalid_response' });
   }
 
   bootstrap = directory;
@@ -95,15 +95,23 @@ test('keeps missing services, invalid records and transport failures distinct', 
     { objectClassName: 'domain' },
   ]) {
     response = Response.json(invalid);
-    assert.partialDeepStrictEqual(await lookupIpRdap(address), { kind: 'unavailable', reason: 'invalid_response' });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'invalid_response' });
   }
 
   for (const [status, expected] of [[404, { kind: 'not_found' }], [302, { kind: 'unavailable', reason: 'redirected' }],
     [429, { kind: 'http_error', status: 429 }]] satisfies [number, object][]) {
     response = new Response(null, { status, headers: { location: 'https://candidate.example/' } });
-    assert.partialDeepStrictEqual(await lookupIpRdap(address), expected);
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), expected);
   }
 
   failRequest = true;
-  assert.partialDeepStrictEqual(await lookupIpRdap(address), { kind: 'unavailable', reason: 'request_failed' });
+  assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'request_failed' });
+});
+
+test('denied IP registration retains discovery endpoint and never fetches', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
+  const result = await lookupIpRdap(v.parse(ipAddressSchema, '8.8.8.8'), { network: { dns: true, rdap: true, ipRdap: false } });
+  assert.partialDeepStrictEqual(result, { kind: 'unavailable', reason: 'permission_denied', queriedAddress: '8.8.8.8',
+    sourceUrl: 'https://data.iana.org/rdap/ipv4.json', discovery: null });
+  assert.equal(fetch.mock.callCount(), 0);
 });

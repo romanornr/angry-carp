@@ -72,6 +72,9 @@ The High, Medium, or Low classification of a suspected phishing concern based on
 **Warning level**:
 The level computed by code from weighted findings: no warning signs, suspicious, likely phishing or very likely phishing. It is recorded separately from the AI's concern level so that agreement and disagreement between them stay visible.
 
+**Lookup permission**:
+Which kinds of network lookup an analysis may make: DNS, domain registration and IP registration. A lookup that is not permitted is recorded as skipped offline. That is a recorded limitation of the investigation, not a check that failed, so on its own it does not request an assessment.
+
 **Confidence**:
 How strongly the evidence supports a specific conclusion. Confidence in impersonation can differ from confidence about a linked file's behavior.
 

@@ -11,7 +11,7 @@
  * See docs/email-analysis.md for target selection and disclosure rules.
  */
 import * as v from 'valibot';
-import { requestJson, type RequestFailure } from './request-json.ts';
+import { requestJson, type RequestFailure, type LookupPermission } from './request-json.ts';
 export type { RequestFailure } from './request-json.ts';
 
 const dnsNameSchema = v.pipe(
@@ -66,18 +66,19 @@ type DnsLookup = {
 );
 
 /** Queries a public resolver whose cache misses can reach the name's authoritative DNS servers. */
-export async function lookupDns(query: DnsQuery, callerSignal?: AbortSignal): Promise<DnsLookup> {
+export async function lookupDns(query: DnsQuery, options: { network: LookupPermission; signal?: AbortSignal }): Promise<DnsLookup> {
   // Cloudflare's public resolver does not forward EDNS Client Subnet to authoritative servers.
   const url = new URL('https://cloudflare-dns.com/dns-query');
   url.searchParams.set('name', query.name);
   url.searchParams.set('type', query.type);
   const sourceUrl = url.href;
   let signal = AbortSignal.timeout(15_000);
-  if (callerSignal) signal = AbortSignal.any([signal, callerSignal]);
+  if (options.signal) signal = AbortSignal.any([signal, options.signal]);
   const response = await requestJson({
     url: sourceUrl,
     signal,
     accept: 'application/dns-json',
+    lookupKind: 'dns', network: options.network,
   });
   const source = { query, sourceUrl, retrievedAt: new Date().toISOString() };
   if (response.kind !== 'received') return { ...source, ...response };

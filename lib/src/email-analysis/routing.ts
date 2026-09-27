@@ -7,7 +7,8 @@
  * - Incomplete lookups require assessment for non-image hosts outside marked quotations
  *   and embedded messages.
  * - Parsing and extraction limits that leave content unexamined also require assessment.
- * - Failed image-only lookups do not require assessment by themselves.
+ * - Intentional offline skips do not require assessment. Unexpected permission denials do.
+ * - Other failed image-only lookups do not require assessment by themselves.
  * - Completed applicable checks with no concerns or important gaps can finish without inference.
  *
  * The result describes which checks completed and does not certify the email as safe.
@@ -33,15 +34,17 @@ export function routeAnalysis(evidence: AnalysisEvidence, findings: ReturnType<t
 
   const gaps = evidence.coverage.filter(({ reason }) => !informative.has(reason));
 
-  // Failed image-only lookups do not require assessment.
+  // Ordinary image-only failures do not require assessment. A permission denial exposes a missed gate.
   // The coverage checks above still include limits that hide unexamined content.
   const important = new Set(evidence.observations.hosts.filter((host) =>
     host.context === 'unmarked' && host.role !== 'image').map(({ id }) => id));
 
   for (const check of [...evidence.dns, ...evidence.rdap, ...evidence.ipRdap]) {
-    if (!check.sourceIds.some((id) => important.has(id))) continue;
-    important.add(check.id);
     const result = check.result;
+    if (result.kind === 'skipped' && result.reason === 'offline') continue;
+    const denied = result.kind === 'unavailable' && result.reason === 'permission_denied';
+    if (!denied && !check.sourceIds.some((id) => important.has(id))) continue;
+    important.add(check.id);
     if (result.kind === 'found' || result.kind === 'not_found') continue;
     if (result.kind === 'answered' && !result.truncated && ['NOERROR', 'NXDOMAIN'].includes(result.rcode)) continue;
     let reason: string = result.kind;

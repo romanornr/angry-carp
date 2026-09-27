@@ -23,6 +23,7 @@ Analyze an email using DNS and registration lookups. The command reports its
 findings without opening links from the message or calling an AI model.
 
 Options:
+  --offline                   Switch off DNS, domain registration and IP registration lookups.
   --summary                   Show a short overview without the full evidence and lookup records.
   --format text|json           Print readable text (default) or JSON for later assessment.
   --output <file.json>         Also save assessment JSON. Works with either output format.
@@ -53,7 +54,7 @@ Exit status:
 
 export async function runAnalyze(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
-    options: { summary: { type: 'boolean' }, format: { type: 'string', default: 'text' }, output: { type: 'string' }, json: { type: 'string' }, 'source-notes': { type: 'string' },
+    options: { offline: { type: 'boolean' }, summary: { type: 'boolean' }, format: { type: 'string', default: 'text' }, output: { type: 'string' }, json: { type: 'string' }, 'source-notes': { type: 'string' },
       'reference-domain': { type: 'string', multiple: true } } });
   const [filePath] = positionals;
 
@@ -80,7 +81,7 @@ export async function runAnalyze(args: string[]) {
   let sourceNotes: unknown = [];
   if (values['source-notes']) sourceNotes = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readInput(values['source-notes'], 128 * 1024)));
   process.stderr.write('Analyzing email…\n');
-  const result = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, sourceNotes, referenceDomains: values['reference-domain'] });
+  const result = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, network: { dns: !values.offline, rdap: !values.offline, ipRdap: !values.offline }, sourceNotes, referenceDomains: values['reference-domain'] });
   if (values.format === 'text') process.stdout.write(formatAnalysis(result, { ...terminalOptions(process.stdout, process.env), summary: values.summary }));
 
   if (values.format === 'json' || values.output) {

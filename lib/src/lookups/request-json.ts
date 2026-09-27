@@ -12,25 +12,39 @@
  */
 const maxResponseBytes = 512 * 1024;
 
+// Lookups can be switched off per kind, so a user can turn off registration lookups but keep DNS.
+// osv-scanner splits its offline switches by kind of network use in the same way.
+// https://github.com/google/osv-scanner/blob/f0e28d3623dc9e451003c424dde7ac03430a1147/cmd/osv-scanner/internal/helper/getters.go#L34-L49
+export type LookupPermission = { dns: boolean; rdap: boolean; ipRdap: boolean };
+
 export type RequestFailure =
   | { kind: 'http_error'; status: number }
   | {
     kind: 'unavailable';
-    reason: 'request_failed' | 'name_resolution' | 'connection_reset' | 'cancelled' | 'timeout' | 'invalid_response' | 'response_too_large' | 'redirected';
+    reason: 'permission_denied' | 'request_failed' | 'name_resolution' | 'connection_reset' | 'cancelled' | 'timeout' | 'invalid_response' | 'response_too_large' | 'redirected';
   };
 
 /**
  * requestJson sends one GET and returns parsed JSON or a failure reason without retrying.
+ * Denied permission returns permission_denied before fetch.
  * Network, HTTP, cancellation, size-limit, and JSON errors return failures without throwing.
  * The caller supplies an abort signal to cancel the request or impose a deadline.
  * A successful body still needs validation against the lookup's schema. freshUntil gives
  * the reuse deadline in epoch milliseconds. Zero or a past time means it cannot be reused.
  */
-export async function requestJson({ url, signal, accept }: {
+export async function requestJson({ url, signal, accept, lookupKind, network }: {
   url: string;
   signal: AbortSignal;
   accept: string;
+  lookupKind: keyof LookupPermission;
+  network: LookupPermission;
 }): Promise<{ kind: 'received'; body: unknown; retrievedAt: string; freshUntil: number } | RequestFailure> {
+  // Refuse a switched-off lookup even if the planner forgot to skip it.
+  // It gets its own result instead of a network error, so the missed skip shows up and is never retried.
+  // pytest-socket gives blocked network use its own named error in the same way.
+  // https://github.com/miketheman/pytest-socket/blob/50a806914e2fa0d21b7574f13c2ba88a1141c5e9/src/pytest_socket/__init__.py#L22-L56
+  if (!network[lookupKind]) return { kind: 'unavailable', reason: 'permission_denied' };
+
   try {
     signal.throwIfAborted();
     const startedAt = Date.now();

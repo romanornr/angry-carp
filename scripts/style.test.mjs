@@ -100,3 +100,28 @@ export function optional(value: string) {
   assert.equal(fix.status, 0, fix.stderr || fix.stdout);
   assert.equal(await readFile(path, 'utf8'), source, 'No reflow or changes to template-literal content');
 });
+
+test('lookup fetch restriction rejects new transport paths and permits only transport and tests', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'angry-carp-fetch-lint-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { mkdir } = await import('node:fs/promises');
+  const configuration = JSON.parse(await readFile(config, 'utf8'));
+  configuration.options.typeAware = false;
+  configuration.jsPlugins = [fileURLToPath(import.meta.resolve('@stylistic/eslint-plugin'))];
+  const fixtureConfig = join(directory, '.oxlintrc.json');
+  await writeFile(fixtureConfig, JSON.stringify(configuration));
+  await mkdir(join(directory, 'lib/src/lookups'), { recursive: true });
+  const source = "export const request = () => fetch('https://example.com/');\nexport const qualified = () => globalThis.fetch('https://example.com/');\n";
+
+  for (const [path, status] of [['lib/src/lookups/bypass.ts', 1], ['lib/src/lookups/request-json.ts', 0], ['lib/src/lookups/bypass.test.ts', 0]]) {
+    await writeFile(join(directory, path), source);
+    const checked = spawnSync(executable, ['--config', fixtureConfig, '--format', 'json', path], {
+      cwd: directory, encoding: 'utf8', timeout: 10_000,
+    });
+    assert.equal(checked.status, status, checked.stdout + checked.stderr);
+    assert.doesNotMatch(checked.stdout, /^Failed/, checked.stdout + checked.stderr);
+    const diagnostics = JSON.parse(checked.stdout).diagnostics;
+    if (status === 1) assert.equal(diagnostics.filter(({ code }) => code === 'eslint(no-restricted-globals)').length, 2);
+    else assert.deepEqual(diagnostics, []);
+  }
+});

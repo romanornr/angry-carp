@@ -10,13 +10,13 @@ Install from the repository root with Node.js 24 and `npm ci`. This builds JavaS
 | --- | --- | --- |
 | `@angry-carp/checks/email-analysis/output` | `formatAnalysis(result)`, `analysisForModel(result)`, `assessmentPacket(result)`, `formatSavedAssessment(packet, selection)` | None |
 | `@angry-carp/checks/node/read-input` | `readInput(path, maxBytes)` | Bounded regular-file read in Node |
-| `@angry-carp/checks/email-analysis` | `analyzeEmail(bytes, { directory, referenceDomains, sourceNotes, signal })` | Bounded Node MIME analysis plus public DNS/RDAP |
+| `@angry-carp/checks/email-analysis` | `analyzeEmail(bytes, { directory, network, referenceDomains, sourceNotes, signal })` | Bounded Node MIME analysis plus public DNS/RDAP |
 | `@angry-carp/checks/brands` | `buildBrandDirectory(json, metadata)`, then `directory.lookup(query)`; `brandQuerySchema` | None |
 | `@angry-carp/checks/brands/local` | `loadBrandDirectory(directoryUrl?)` | Reads public snapshot files in Node |
 | `@angry-carp/checks/lookalikes` | `compareDomains(input)`; `domainComparisonSchema` | None; uses Node IDNA |
-| `@angry-carp/checks/dns` | `lookupDns(query, signal?)`; `dnsQuerySchema` | Public DNS resolver |
-| `@angry-carp/checks/rdap` | `lookupRdap(domain, { signal, bootstrap }?)`; `domainSchema`, `createRdapBootstrap(signal)` | IANA bootstrap and registry RDAP |
-| `@angry-carp/checks/ip-rdap` | `lookupIpRdap(address, { signal, bootstrap }?)`; `ipAddressSchema` | IANA address bootstrap and registry RDAP |
+| `@angry-carp/checks/dns` | `lookupDns(query, { network, signal })`; `dnsQuerySchema` | Public DNS resolver |
+| `@angry-carp/checks/rdap` | `lookupRdap(domain, { network, signal, bootstrap })`; `domainSchema`, `createRdapBootstrap(signal, network)` | IANA bootstrap and registry RDAP |
+| `@angry-carp/checks/ip-rdap` | `lookupIpRdap(address, { network, signal, bootstrap })`; `ipAddressSchema` | IANA address bootstrap and registry RDAP |
 | `@angry-carp/checks/reporting` | `findReportingChannels(query)`; `reportingQuerySchema`, `reportingBatchSchema` | None |
 | `@angry-carp/checks/reporting/preparation` | `startReportPreparation(request, analysisBytes)`, `checkReportPreparation({ preparation, analysis, research, draft })`, `reportDigest(bytes)`; exported request/preparation/research/draft schemas | No I/O; hashes bytes with Web Crypto |
 | `@angry-carp/checks/text-reuse` | `findSharedPassages(input)`; `passageComparisonSchema` | None |
@@ -28,7 +28,7 @@ Install from the repository root with Node.js 24 and `npm ci`. This builds JavaS
 
 Report preparation validates caller-supplied records at its function boundary. It binds exact bytes and returns readiness for operator review or explicit hold reasons. Host research remains attributed and unverified; the functions neither fetch sources nor authorize sending. See [the workflow and limits](../docs/report-preparation.md).
 
-For several RDAP calls in one bounded operation, create one `bootstrap = createRdapBootstrap(ownerSignal)` and pass it in both lookup functions' options. The owner signal cancels shared discovery requests; each lookup's signal cancels only its wait and registry request. The analyzer does this automatically. Without a supplied loader, a standalone lookup owns its discovery request. The former positional RDAP signal argument has been replaced with `{ signal }`; DNS keeps its existing signature.
+For several RDAP calls in one bounded operation, create one `bootstrap = createRdapBootstrap(ownerSignal, network)` and pass it in both lookup functions' options. The owner signal cancels shared discovery requests; each lookup's signal cancels only its wait and registry request. The analyzer does this automatically. Without a supplied loader, a standalone lookup owns its discovery request. All lookup callers must explicitly supply `network: { dns, rdap, ipRdap }`; no permission defaults are supplied. Denied transport attempts return `unavailable: permission_denied` without sending a request. The analyzer plans intentional denials as `skipped: offline` and records `lookupPermission`. See [the analysis contract](../docs/email-analysis.md#lookup-permission).
 
 Discovery reuse is memory-only, limited to fresh validated responses, with no stale fallback or disk storage. The complete RDAP result records `discovery` with its source URL and original retrieval time, or `null` when discovery did not validate. Registry `retrievedAt` remains separate. See [the cache and diagnostic contract](../docs/email-analysis.md#rdap-discovery-and-failures).
 

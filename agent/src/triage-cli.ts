@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   let sourceNotes: unknown = [];
   if (values['source-notes']) sourceNotes = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readInput(values['source-notes'], 128 * 1024)));
   process.stderr.write('Analyzing email…\n');
-  const analysis = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, sourceNotes, referenceDomains: values['reference-domain'] });
+  const analysis = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, network: { dns: true, rdap: true, ipRdap: true }, sourceNotes, referenceDomains: values['reference-domain'] });
   process.stdout.write(formatAnalysis(analysis, { ...terminalOptions(process.stdout, process.env), summary: values.summary }));
   if (values.json) await writeFile(values.json, JSON.stringify(analysis, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   if (analysis.kind === 'analyzed' && analysis.routing.kind === 'no_concerns_detected') return;

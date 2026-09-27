@@ -41,6 +41,14 @@
   },
   "overrides": [
     {
+      "files": ["lib/src/**"],
+      "rules": { "no-restricted-globals": ["error", { "globals": [{ "name": "fetch", "message": "Send lookup requests through requestJson so lookup permissions are checked." }], "checkGlobalObject": true }] }
+    },
+    {
+      "files": ["lib/src/lookups/request-json.ts", "**/*.test.ts"],
+      "rules": { "no-restricted-globals": "off" }
+    },
+    {
       "files": ["lib/src/**/*.ts", "cli/src/**/*.ts"],
       "rules": {
         "no-restricted-imports": ["error", {

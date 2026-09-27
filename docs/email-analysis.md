@@ -1,6 +1,6 @@
 # Analyze an original email
 
-The analyzer reads complete message bytes, runs bounded checks, and returns structured observations, findings, reporting candidates and coverage. It does not need Flue, a login or a model. DNS and RDAP run automatically. Candidate websites and email resources are never fetched.
+The analyzer reads complete message bytes, runs bounded checks, and returns structured observations, findings, reporting candidates and coverage. It does not need Flue, a login or a model. The CLI permits DNS and RDAP by default; `--offline` switches them off. Candidate websites and email resources are never fetched.
 
 The library accepts message bytes directly. `.eml` is the CLI's current file convention, not a required library storage format. A future connector can pass original bytes to `analyzeEmail` without writing a file or exposing those bytes to a model. Parsed connector fields and snippets need a separate partial-evidence contract; reconstructing them does not restore the original or its provenance. Connector adapters and stdin input are not implemented by this increment.
 
@@ -53,6 +53,7 @@ import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
 const directory = await loadBrandDirectory();
 const result = await analyzeEmail(messageBytes, {
 	directory,
+	network: { dns: true, rdap: true, ipRdap: true },
 	referenceDomains: [],
 	sourceNotes: [],
 	signal: abortController.signal,
@@ -68,6 +69,40 @@ The result retains MIME part IDs, separate embedded-message IDs, repeated header
 The `observations` field records occurrences extracted from the message. A finding with `kind: "observation"` is an informational finding derived from recorded evidence.
 
 Full analyzed results and newly emitted assessment packets use version 2. [Domain comparisons](domain-lookalikes.md) now carry named resemblance observations for different domains, including a complete reference domain embedded in a longer hostname. Embedding observations produce attributed concerns through the existing routing policy. The old comparison fields are no longer emitted. The saved-assessment renderer still accepts version 1 packets because it consumes the recorded evidence rather than recomputing comparisons. Adjacent swaps and Latin/Greek/Cyrillic-folded label matches are concerns for operator references and observations for directory or image references. Independent `mixed_script_label` findings inspect every recorded host even without references or after the comparison budget is exhausted. Unmarked non-image occurrences request assessment; image, quoted, and embedded-message occurrences stay informational. Script mixing alone does not qualify a reporting recipient. General single edits and absent-reference discovery remain deferred.
+
+## Lookup permission
+
+Every library caller supplies `network: { dns, rdap, ipRdap }` explicitly.
+The three booleans control DNS, domain registration, and IP registration separately.
+There are no library defaults. The analysis copies the permission for its own run
+and records it in `lookupPermission`, even if parsing fails or no targets exist.
+
+Use `angry-carp analyze original.eml --offline` to deny all three kinds.
+The CLI permits all three when the flag is absent. The Flue command retains its
+online behavior and has no offline option.
+
+Denied planned checks remain `skipped` with reason `offline`, including targets
+beyond the normal budgets. They use no request or recovery slots and cancellation
+does not relabel them. IP addresses discovered through DNS exist only when DNS
+ran. Eligible IP literals can still receive registration lookups with DNS disabled.
+
+Intentional offline skips do not request assessment by themselves. Local concerns
+and other material coverage gaps still do. A request that misses the planning gate
+receives `unavailable` with reason `permission_denied` before transport starts.
+That unexpected failure is a routing gap and is never retried. IANA discovery
+requests use the permission of the registration lookup that needs them.
+
+Summary and full text name every switched-off lookup kind. With no detected
+concerns or material gaps, offline output qualifies the result as the checks that
+ran finding no warning signs. It is not a safety verdict. Assessment packets retain
+the existing reduced projection and include one citable `lookup_permission`
+evidence record naming the disabled kinds. `skippedChecks` keeps its reason/count
+shape. Private JSON also retains the complete permission and individual checks.
+
+Reported authentication claims and local findings remain available offline.
+Offline does not replay saved responses or sandbox unrelated process networking.
+Record-and-replay remains separate benchmark and test work. See
+[ADR 0021](adr/0021-treat-network-lookups-as-a-permission.md).
 
 ## Selection and limits
 

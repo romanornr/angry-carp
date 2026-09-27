@@ -42,7 +42,7 @@ test('returns attributed registration evidence without personal data or referral
     throw new Error('Unexpected destination');
   });
 
-  const result = await lookupRdap(domain);
+  const result = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
   const { retrievedAt, discovery, ...evidence } = result;
   assert.equal(Number.isFinite(Date.parse(retrievedAt)), true);
   assert.deepEqual(evidence, {
@@ -78,7 +78,7 @@ test('selects the longest IANA suffix and retains the supplied query domain', as
 
     return Response.json({ ...record, ldhName: 'example.co.uk' });
   });
-  const result = await lookupRdap(v.parse(domainSchema, 'example.co.uk'));
+  const result = await lookupRdap(v.parse(domainSchema, 'example.co.uk'), { network: { dns: true, rdap: true, ipRdap: true } });
   assert.equal(result.kind, 'found');
   if (result.kind === 'found') assert.equal(result.sourceUrl, 'https://registry.example/rdap/domain/example.co.uk');
 });
@@ -94,7 +94,7 @@ test('distinguishes absent records, throttling, redirects, bad data, and incompl
 
   for (const status of [404, 429, 302]) {
     reply = new Response(null, { status, headers: { location: 'http://127.0.0.1/private' } });
-    const result = await lookupRdap(domain);
+    const result = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
     const { retrievedAt, discovery, ...evidence } = result;
 
     if (status === 404) {
@@ -107,9 +107,9 @@ test('distinguishes absent records, throttling, redirects, bad data, and incompl
   }
 
   reply = Response.json({ ...record, ldhName: 'different.com' });
-  assert.equal((await lookupRdap(domain)).kind, 'unavailable');
+  assert.equal((await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } })).kind, 'unavailable');
   reply = Response.json({ objectClassName: 'domain', ldhName: 'example.com' });
-  const result = await lookupRdap(domain);
+  const result = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
   assert.equal(result.kind, 'found');
   if (result.kind === 'found') assert.deepEqual(result.registrars, []);
 });
@@ -118,14 +118,14 @@ test('sanitizes network errors and bounds streamed responses', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => {
     throw new Error('private runtime detail');
   });
-  const failed = await lookupRdap(domain);
+  const failed = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
   const { retrievedAt, discovery, ...evidence } = failed;
   assert.deepEqual(evidence, {
     queriedDomain: 'example.com', sourceUrl: 'https://data.iana.org/rdap/dns.json',
     kind: 'unavailable', reason: 'request_failed',
   });
   fetch.mock.mockImplementation(async () => new Response('x'.repeat(512 * 1024 + 1)));
-  const oversized = await lookupRdap(domain);
+  const oversized = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
   assert.equal(oversized.kind, 'unavailable');
   if (oversized.kind === 'unavailable') assert.equal(oversized.reason, 'response_too_large');
 });
@@ -136,7 +136,15 @@ test('does not invent a service when IANA has none or offers an unsafe endpoint'
 
   for (const endpoints of [[], ['http://registry.example/'], ['https://user:password@registry.example/'], ['https://127.0.0.1/']]) {
     services = [[['com'], endpoints]];
-    const result = await lookupRdap(domain);
+    const result = await lookupRdap(domain, { network: { dns: true, rdap: true, ipRdap: true } });
     assert.equal(result.kind, 'no_service');
   }
+});
+
+test('denied domain registration retains discovery endpoint and never fetches', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
+  const result = await lookupRdap(domain, { network: { dns: true, rdap: false, ipRdap: true } });
+  assert.partialDeepStrictEqual(result, { kind: 'unavailable', reason: 'permission_denied', queriedDomain: 'example.com',
+    sourceUrl: 'https://data.iana.org/rdap/dns.json', discovery: null });
+  assert.equal(fetch.mock.callCount(), 0);
 });

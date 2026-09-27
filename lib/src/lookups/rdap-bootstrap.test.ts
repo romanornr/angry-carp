@@ -5,6 +5,7 @@ import { createRdapBootstrap, domainSchema, lookupRdap } from './rdap.ts';
 import { ipAddressSchema, lookupIpRdap } from './ip-rdap.ts';
 
 const domain = v.parse(domainSchema, 'example.com');
+const network = { dns: true, rdap: true, ipRdap: true };
 const bootstrapUrl = 'https://data.iana.org/rdap/dns.json';
 const directory = { services: [[['com'], ['https://registry.example/']]] };
 const record = { objectClassName: 'domain', ldhName: 'example.com' };
@@ -22,7 +23,7 @@ test('concurrent and subsequent lookups reuse fresh discovery; registry records 
     return Response.json({ ...record, ldhName: url.split('/').at(-1) });
   });
   const signal = new AbortController().signal;
-  const options = { signal, bootstrap: createRdapBootstrap(signal) };
+  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
   const results = await Promise.all([lookupRdap(domain, options), lookupRdap(v.parse(domainSchema, 'other.com'), options)]);
   results.push(await lookupRdap(domain, options));
   assert.deepEqual(results.map(({ kind }) => kind), ['found', 'found', 'found']);
@@ -31,7 +32,7 @@ test('concurrent and subsequent lookups reuse fresh discovery; registry records 
 
   for (const result of results) assert.deepEqual(result.discovery, { sourceUrl: bootstrapUrl, retrievedAt: new Date(epoch).toISOString() });
 
-  await lookupRdap(domain, { signal, bootstrap: createRdapBootstrap(signal) });
+  await lookupRdap(domain, { network, signal, bootstrap: createRdapBootstrap(signal, network) });
   assert.equal(calls.filter((url) => url === bootstrapUrl).length, 2, 'another run owns another cache');
 });
 
@@ -63,7 +64,7 @@ test('HTTP freshness bounds reuse, including age, no-store and concurrent uncach
     responseHeaders = sample.fields;
     bootstrapRequests = 0;
     const signal = new AbortController().signal;
-    const options = { signal, bootstrap: createRdapBootstrap(signal) };
+    const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
     assert.equal((await lookupRdap(domain, options)).kind, 'found');
     now += sample.advance;
     assert.equal((await lookupRdap(domain, options)).kind, 'found');
@@ -73,7 +74,7 @@ test('HTTP freshness bounds reuse, including age, no-store and concurrent uncach
   bootstrapRequests = 0;
   responseHeaders = { ...headers, 'cache-control': 'no-store' };
   const signal = new AbortController().signal;
-  const options = { signal, bootstrap: createRdapBootstrap(signal) };
+  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
   await Promise.all([lookupRdap(domain, options), lookupRdap(domain, options), lookupRdap(domain, options)]);
   assert.equal(bootstrapRequests, 3);
 });
@@ -100,7 +101,7 @@ test('failed or invalid discovery never poisons subsequent calls', async (t) => 
   ] satisfies [() => Response, string | null][]) {
     requests = 0;
     const signal = new AbortController().signal;
-    const options = { signal, bootstrap: createRdapBootstrap(signal) };
+    const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
     reply = failure;
     const failed = await lookupRdap(domain, options);
     if (reason) assert.partialDeepStrictEqual(failed, { kind: 'unavailable', reason, sourceUrl: bootstrapUrl });
@@ -133,9 +134,9 @@ test('a cancelled waiter does not cancel siblings; owner cancellation settles th
       try { return await release.promise; }
       finally { signal?.removeEventListener('abort', abort); }
     });
-    const bootstrap = createRdapBootstrap(owner.signal);
-    const first = lookupRdap(domain, { signal: caller.signal, bootstrap });
-    const second = lookupRdap(domain, { signal: owner.signal, bootstrap });
+    const bootstrap = createRdapBootstrap(owner.signal, network);
+    const first = lookupRdap(domain, { network, signal: caller.signal, bootstrap });
+    const second = lookupRdap(domain, { network, signal: owner.signal, bootstrap });
     await started.promise;
     if (cancelOwner) owner.abort();
     else caller.abort();
@@ -162,14 +163,14 @@ test('discovery failure after the last waiter aborts is evicted before the next 
       if (requests === 1) return release.promise;
       return Response.json(directory);
     });
-    const bootstrap = createRdapBootstrap(owner.signal);
-    const first = lookupRdap(domain, { signal: caller.signal, bootstrap });
+    const bootstrap = createRdapBootstrap(owner.signal, network);
+    const first = lookupRdap(domain, { network, signal: caller.signal, bootstrap });
     caller.abort();
     assert.partialDeepStrictEqual(await first, { kind: 'unavailable', reason: 'cancelled' });
     if (invalidBody) release.resolve(Response.json({ services: 'invalid' }, { headers: { date: new Date().toUTCString(), 'cache-control': 'max-age=60' } }));
     else release.reject(new Error('private failed shared request'));
     await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal((await lookupRdap(domain, { signal: owner.signal, bootstrap })).kind, 'found');
+    assert.equal((await lookupRdap(domain, { network, signal: owner.signal, bootstrap })).kind, 'found');
     assert.equal(requests, 2);
   }
 });
@@ -183,7 +184,7 @@ test('no-service results retain the actual discovery retrieval time on reuse', a
     return Response.json({ services: [] }, { headers });
   });
   const signal = new AbortController().signal;
-  const options = { signal, bootstrap: createRdapBootstrap(signal) };
+  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
   await lookupRdap(domain, options);
   const result = await lookupRdap(domain, options);
   assert.equal(result.kind, 'no_service');
@@ -205,7 +206,7 @@ test('IPv4 and IPv6 discovery stay separate while each family is reused', async 
     return Response.json({ objectClassName: 'ip network', startAddress: address, endAddress: address, ipVersion });
   });
   const signal = new AbortController().signal;
-  const options = { signal, bootstrap: createRdapBootstrap(signal) };
+  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
 
   for (const address of ['192.0.2.1', '2001:db8::1', '192.0.2.2', '2001:db8::2']) {
     assert.equal((await lookupIpRdap(v.parse(ipAddressSchema, address), options)).kind, 'found');
@@ -213,4 +214,43 @@ test('IPv4 and IPv6 discovery stay separate while each family is reused', async 
 
   assert.equal(calls.filter((url) => url.startsWith('https://data.iana.org/')).length, 2);
   assert.equal(calls.length, 6);
+});
+
+test('bootstrap applies the initiating lookup permission independently for domain and IP discovery', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(directory));
+  const signal = new AbortController().signal;
+  const permission = { dns: true, rdap: false, ipRdap: false };
+  const bootstrap = createRdapBootstrap(signal, permission);
+
+  for (const lookupKind of ['rdap', 'ipRdap'] as const) {
+    assert.deepEqual(await bootstrap(bootstrapUrl, v.unknown(), signal, lookupKind), { kind: 'unavailable', reason: 'permission_denied' });
+  }
+
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('domain and IP registry guards still deny requests after reusable discovery', async (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    if (url.endsWith('/dns.json')) return Response.json(directory, { headers });
+    if (url.endsWith('/ipv4.json')) return Response.json({ services: [[['8.0.0.0/8'], ['https://registry.example/']]] }, { headers });
+    if (url.includes('/domain/')) return Response.json(record);
+    return Response.json({ objectClassName: 'ip network', startAddress: '8.0.0.0', endAddress: '8.255.255.255', ipVersion: 'v4' });
+  });
+  const signal = new AbortController().signal;
+  const bootstrap = createRdapBootstrap(signal, network);
+  const address = v.parse(ipAddressSchema, '8.8.8.8');
+  assert.equal((await lookupRdap(domain, { network, bootstrap })).kind, 'found');
+  assert.equal((await lookupIpRdap(address, { network, bootstrap })).kind, 'found');
+  calls.length = 0;
+  const denied = { dns: true, rdap: false, ipRdap: false };
+  assert.partialDeepStrictEqual(await lookupRdap(domain, { network: denied, bootstrap }), {
+    kind: 'unavailable', reason: 'permission_denied', sourceUrl: 'https://registry.example/domain/example.com',
+  });
+  assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: denied, bootstrap }), {
+    kind: 'unavailable', reason: 'permission_denied', sourceUrl: 'https://registry.example/ip/8.8.8.8',
+  });
+  assert.deepEqual(calls, []);
 });

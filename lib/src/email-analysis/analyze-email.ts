@@ -23,6 +23,7 @@ import { parseMessage, MAX_MESSAGE_BYTES, type ParsedMessage } from './parse-mes
 import { observeMessage, classifyHost, prioritizeHosts, type CoverageGap } from './observations.ts';
 import { brandQuerySchema, type BrandDirectory } from '../brands/brand-directory.ts';
 import { compareDomains, domainComparisonSchema } from '../lookalikes/compare-domains.ts';
+import type { LookupPermission } from '../lookups/request-json.ts';
 import { lookupDns, dnsQuerySchema } from '../lookups/dns.ts';
 import { lookupRdap, domainSchema, createRdapBootstrap } from '../lookups/rdap.ts';
 import { lookupIpRdap, ipAddressSchema } from '../lookups/ip-rdap.ts';
@@ -31,6 +32,7 @@ import { sourceNotesSchema, type SourceNote } from './source-notes.ts';
 import { routeAnalysis } from './routing.ts';
 
 export { MAX_MESSAGE_BYTES } from './parse-message.ts';
+export type { LookupPermission } from '../lookups/request-json.ts';
 export { sourceNotesSchema } from './source-notes.ts';
 
 const DNS_LIMIT = 12;
@@ -40,7 +42,7 @@ const COMPARISON_LIMIT = 32;
 const DIRECTORY_LIMIT = 24;
 const DEADLINE_MS = 45_000;
 
-type Skipped = { kind: 'skipped'; reason: 'budget' | 'cancelled' | 'missing_comparison_message' };
+type Skipped = { kind: 'skipped'; reason: 'budget' | 'offline' | 'cancelled' | 'missing_comparison_message' };
 type DnsQuery = v.InferOutput<typeof dnsQuerySchema>;
 
 type LookupResult = Awaited<ReturnType<typeof lookupDns>> | Awaited<ReturnType<typeof lookupRdap>>
@@ -62,10 +64,12 @@ export type AnalysisEvidence = {
 /** Analyzes supplied bytes using DNS and RDAP lookups without fetching message URLs or calling a model. */
 export async function analyzeEmail(bytes: Uint8Array, options: {
   directory: BrandDirectory;
+  network: LookupPermission;
   referenceDomains?: string[];
   sourceNotes?: unknown;
   signal?: AbortSignal;
 }) {
+  const network = { ...options.network };
   let signal = AbortSignal.timeout(DEADLINE_MS);
   if (options.signal) signal = AbortSignal.any([signal, options.signal]);
   const parsed = await parseMessage(bytes, signal);
@@ -78,9 +82,9 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
 
   const source = { byteLength: bytes.byteLength, sha256, acquisition: 'caller_supplied_bytes' };
   const notes = v.safeParse(sourceNotesSchema, options.sourceNotes ?? []);
-  if (!notes.success) return { kind: 'input_failure', reason: 'invalid_source_notes', source } as const;
-  if (parsed.kind === 'input_failure') return { ...parsed, source };
-  const rdapOptions = { signal, bootstrap: createRdapBootstrap(signal) };
+  if (!notes.success) return { kind: 'input_failure', reason: 'invalid_source_notes', source, lookupPermission: network } as const;
+  if (parsed.kind === 'input_failure') return { ...parsed, source, lookupPermission: network };
+  const rdapOptions = { signal, network, bootstrap: createRdapBootstrap(signal, network) };
   const observations = observeMessage(parsed.message);
   const evidence: AnalysisEvidence = { message: parsed.message, observations,
     dns: [], rdap: [], ipRdap: [], directory: [], comparisons: [], coverage: [...observations.gaps],
@@ -91,20 +95,28 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
   const ips = new Map<string, AnalysisEvidence['ipRdap'][number]>();
   const directoryQueries = new Map<string, { query: v.InferOutput<typeof brandQuerySchema>; sourceIds: string[] }>();
 
+  // Switched-off lookups are marked offline before any lookup is chosen, so they never use a slot or a retry.
+  // SpamAssassin also decides before starting a lookup, but it drops the skipped checks.
+  // We keep them in the record, so an offline run never looks complete.
+  // https://github.com/apache/spamassassin/blob/d39a7b0a9752821dfba17a024c9a5ebc4311fda0/lib/Mail/SpamAssassin/Dns.pm#L503-L508
   function addDns(name: string, type: DnsQuery['type'], sourceId: string) {
     const query = v.safeParse(dnsQuerySchema, { name, type });
     if (!query.success) { evidence.coverage.push({ sourceId, reason: 'invalid_dns_target' }); return; }
     const key = `${query.output.name}/${type}`;
     const existing = dns.get(key);
     if (existing) { existing.sourceIds.push(sourceId); return; }
-    dns.set(key, { id: `dns${dns.size}`, query: query.output, sourceIds: [sourceId], result: { kind: 'skipped', reason: 'budget' } });
+    let reason: Skipped['reason'] = 'offline';
+    if (network.dns) reason = 'budget';
+    dns.set(key, { id: `dns${dns.size}`, query: query.output, sourceIds: [sourceId], result: { kind: 'skipped', reason } });
   }
 
   function addIp(address: v.InferOutput<typeof ipAddressSchema>, sourceId: string) {
     if (!eligibleIp(address)) { evidence.coverage.push({ sourceId, reason: 'non_public_ip_not_queried' }); return; }
     const existing = ips.get(address);
     if (existing) { existing.sourceIds.push(sourceId); return; }
-    ips.set(address, { id: `ip${ips.size}`, address, sourceIds: [sourceId], result: { kind: 'skipped', reason: 'budget' } });
+    let reason: Skipped['reason'] = 'offline';
+    if (network.ipRdap) reason = 'budget';
+    ips.set(address, { id: `ip${ips.size}`, address, sourceIds: [sourceId], result: { kind: 'skipped', reason } });
   }
 
   function addDirectory(kind: 'name' | 'hostname', value: string, sourceId: string) {
@@ -129,10 +141,12 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
     }
     if (target.kind === 'ip_literal') { addIp(target.address, observed.id); continue; }
     if (target.kind !== 'dns') { evidence.coverage.push({ sourceId: observed.id, reason: target.kind }); continue; }
+    let reason: Skipped['reason'] = 'offline';
+    if (network.rdap) reason = 'budget';
     const previous = registrations.get(target.registration);
     if (previous) previous.sourceIds.push(observed.id);
     else registrations.set(target.registration, { id: `rdap${registrations.size}`, domain: target.registration,
-      sourceIds: [observed.id], result: { kind: 'skipped', reason: 'budget' } });
+      sourceIds: [observed.id], result: { kind: 'skipped', reason } });
     addDirectory('hostname', target.host, observed.id);
 
     if (observed.role === 'action' || observed.role === 'text-reference' || observed.role === 'image') {
@@ -200,22 +214,22 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
   // Reserve capacity for MAIL FROM and return-path checks so body links cannot crowd them out.
   const mailIds = new Set(hosts.filter((host) => host.context === 'unmarked'
     && (host.role === 'mail-from' || host.role === 'return-path')).map(({ id }) => id));
-  const selectedDns = new Set(evidence.dns.filter((check) => check.sourceIds.some((id) => mailIds.has(id))).slice(0, 4));
+  const selectedDns = new Set(evidence.dns.filter((check) => network.dns && check.sourceIds.some((id) => mailIds.has(id))).slice(0, 4));
 
   for (const check of evidence.dns) {
-    if (selectedDns.size === DNS_LIMIT) break;
+    if (!network.dns || selectedDns.size === DNS_LIMIT) break;
     selectedDns.add(check);
   }
 
   evidence.retries.push(...await runWithRecovery(importantDns, [...selectedDns], signal, async (check) => {
     if (signal.aborted) { check.result = { kind: 'skipped', reason: 'cancelled' }; return; }
-    check.result = await lookupDns(check.query, signal);
+    check.result = await lookupDns(check.query, { signal, network });
   }));
   const fromIds = new Set(hosts.filter((host) => host.role === 'from' && host.context === 'unmarked').map(({ id }) => id));
-  const selectedRdap = new Set(evidence.rdap.filter((check) => check.sourceIds.some((id) => fromIds.has(id))).slice(0, 1));
+  const selectedRdap = new Set(evidence.rdap.filter((check) => network.rdap && check.sourceIds.some((id) => fromIds.has(id))).slice(0, 1));
 
   for (const check of evidence.rdap) {
-    if (selectedRdap.size === DOMAIN_LIMIT) break;
+    if (!network.rdap || selectedRdap.size === DOMAIN_LIMIT) break;
     selectedRdap.add(check);
   }
 
@@ -245,13 +259,15 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
   }
 
   evidence.ipRdap = [...ips.values()];
-  evidence.retries.push(...await runWithRecovery(evidence.ipRdap.filter((check) => check.sourceIds.some((id) => importantIds.has(id))), evidence.ipRdap.slice(0, IP_LIMIT), signal, async (check) => {
+  let selectedIps: AnalysisEvidence['ipRdap'] = [];
+  if (network.ipRdap) selectedIps = evidence.ipRdap.slice(0, IP_LIMIT);
+  evidence.retries.push(...await runWithRecovery(evidence.ipRdap.filter((check) => check.sourceIds.some((id) => importantIds.has(id))), selectedIps, signal, async (check) => {
     if (signal.aborted) { check.result = { kind: 'skipped', reason: 'cancelled' }; return; }
     check.result = await lookupIpRdap(check.address, rdapOptions);
   }));
   const derived = deriveFindings(evidence);
 
-  return { kind: 'analyzed', version: 2, source, ...evidence, ...derived, routing: routeAnalysis(evidence, derived.findings),
+  return { kind: 'analyzed', version: 2, source, lookupPermission: network, ...evidence, ...derived, routing: routeAnalysis(evidence, derived.findings),
     textReuse: { kind: 'skipped', reason: 'missing_comparison_message' } satisfies Skipped,
     limits: { dns: DNS_LIMIT, domainRdap: DOMAIN_LIMIT, ipRdap: IP_LIMIT,
       attemptsPerCheck: 2, httpRequests: 2 * (DNS_LIMIT + 2 * (DOMAIN_LIMIT + IP_LIMIT)), deadlineMs: DEADLINE_MS },

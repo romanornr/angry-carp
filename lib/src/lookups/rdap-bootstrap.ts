@@ -13,7 +13,7 @@
  * requestJson calculates how long the response can be reused.
  */
 import * as v from 'valibot';
-import { requestJson, type RequestFailure } from './request-json.ts';
+import { requestJson, type RequestFailure, type LookupPermission } from './request-json.ts';
 
 type BootstrapUrl = `https://data.iana.org/rdap/${'dns' | 'ipv4' | 'ipv6'}.json`;
 type Response = Awaited<ReturnType<typeof requestJson>>;
@@ -22,13 +22,14 @@ const accept = 'application/rdap+json, application/json';
 /**
  * Creates a loader tied to ownerSignal, which cancels its shared requests.
  * Each read accepts a separate signal that cancels only that caller's wait.
+ * Share this loader only within the operation that owns its lookup permission.
  */
-export function createRdapBootstrap(ownerSignal: AbortSignal) {
+export function createRdapBootstrap(ownerSignal: AbortSignal, network: LookupPermission) {
   const entries = new Map<BootstrapUrl, Promise<Response>>();
 
-  function start(url: BootstrapUrl, schema: v.GenericSchema) {
+  function start(url: BootstrapUrl, schema: v.GenericSchema, lookupKind: 'rdap' | 'ipRdap') {
     const signal = AbortSignal.any([ownerSignal, AbortSignal.timeout(15_000)]);
-    const pending = requestJson({ url, signal, accept }).then((response) => {
+    const pending = requestJson({ url, signal, accept, lookupKind, network }).then((response) => {
       // Validate even if every caller has cancelled its wait.
       // Retain raw JSON so reused responses can pass through the caller's schema transformation.
       if (response.kind === 'received' && !v.is(schema, response.body)) {
@@ -47,17 +48,17 @@ export function createRdapBootstrap(ownerSignal: AbortSignal) {
     return pending;
   }
 
-  return async function read<T extends v.GenericSchema>(url: BootstrapUrl, schema: T, callerSignal: AbortSignal) {
+  return async function read<T extends v.GenericSchema>(url: BootstrapUrl, schema: T, callerSignal: AbortSignal, lookupKind: 'rdap' | 'ipRdap') {
     const signal = AbortSignal.any([ownerSignal, callerSignal]);
     if (signal.aborted) return cancelled(signal);
     let pending = entries.get(url);
     const reused = pending !== undefined;
-    pending ??= start(url, schema);
+    pending ??= start(url, schema, lookupKind);
     let response = await waitFor(pending, signal);
 
     // Sharing a pending download does not override the response's restrictions on reuse.
     if (reused && response.kind === 'received' && response.freshUntil <= Date.now() && !signal.aborted) {
-      pending = start(url, schema);
+      pending = start(url, schema, lookupKind);
       response = await waitFor(pending, signal);
     }
     if (response.kind !== 'received') return response;
@@ -68,7 +69,7 @@ export function createRdapBootstrap(ownerSignal: AbortSignal) {
   };
 }
 
-export type RdapOptions = { signal?: AbortSignal; bootstrap?: ReturnType<typeof createRdapBootstrap> };
+export type RdapOptions = { network: LookupPermission; signal?: AbortSignal; bootstrap?: ReturnType<typeof createRdapBootstrap> };
 export type RdapDiscovery = { sourceUrl: string; retrievedAt: string } | null;
 
 function cancelled(signal: AbortSignal): RequestFailure {

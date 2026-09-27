@@ -77,11 +77,11 @@ type RdapLookup = {
 );
 
 /** Queries public RDAP services, without authentication, redirects, or referral requests. */
-export async function lookupRdap(queriedDomain: Domain, options: RdapOptions = {}): Promise<RdapLookup> {
+export async function lookupRdap(queriedDomain: Domain, options: RdapOptions): Promise<RdapLookup> {
   let signal = AbortSignal.timeout(15_000);
   if (options.signal) signal = AbortSignal.any([signal, options.signal]);
-  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal);
-  const bootstrap = await readBootstrap(bootstrapUrl, bootstrapSchema, signal);
+  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal, options.network);
+  const bootstrap = await readBootstrap(bootstrapUrl, bootstrapSchema, signal, 'rdap');
   const discovery = { queriedDomain, sourceUrl: bootstrapUrl, retrievedAt: new Date().toISOString(), discovery: null };
   if (bootstrap.kind !== 'received') return { ...discovery, ...bootstrap };
   const selectedDiscovery = { sourceUrl: bootstrapUrl, retrievedAt: bootstrap.retrievedAt };
@@ -95,7 +95,7 @@ export async function lookupRdap(queriedDomain: Domain, options: RdapOptions = {
   if (!baseUrl) return { ...discovery, ...selectedDiscovery, discovery: selectedDiscovery, kind: 'no_service' };
 
   const sourceUrl = `${baseUrl.replace(/\/$/, '')}/domain/${queriedDomain}`;
-  const response = await requestJson({ url: sourceUrl, signal, accept });
+  const response = await requestJson({ url: sourceUrl, signal, accept, lookupKind: 'rdap', network: options.network });
   const source = { queriedDomain, sourceUrl, retrievedAt: new Date().toISOString(),
     discovery: selectedDiscovery };
   if (response.kind === 'http_error' && response.status === 404) return { ...source, kind: 'not_found' };

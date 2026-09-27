@@ -47,6 +47,8 @@ Text wraps to the terminal width, up to 100 columns. Pipes use 80 columns and no
 color. A nonempty `NO_COLOR` or `NODE_DISABLE_COLORS`, or `TERM=dumb`, also disables
 color, even with `FORCE_COLOR` set. An unavailable terminal width falls back to 80.
 
+`--offline` retains local findings and reported authentication claims. Both text views name the switched-off lookups, even when there are no targets. Intentional offline skips alone do not request AI assessment; local concerns and other material gaps still do. Private JSON records `lookupPermission` and each planned offline skip. Assessment JSON includes a citable `lookup_permission` record and keeps skipped-check counts. Offline does not replay saved answers or establish that the message is safe.
+
 `--format json` writes one version 2 packet to stdout. It contains `analysis` from the existing reduced assessment projection and `assessmentEvidence` with selectable IDs. Domain comparisons use named `resemblance` observations instead of the version 1 comparison fields. Diagnostics stay on stderr. `--output` optionally saves this same packet with mode `0600` and refuses overwrite. `--json` remains the separate full private analysis export, also version 2. Neither file is created by default.
 
 `assess` accepts saved version 1 and version 2 packets and renders their recorded evidence without rerunning detection. It does not reinterpret old comparisons or migrate stored files. Other packet versions are rejected.
@@ -80,7 +82,7 @@ npm --silent run extract:links -- evidence/example/body.html evidence/example/li
 
 These commands build the library, then compile the CLI to JavaScript. Input and output paths are relative to the repository root. Absolute paths also work. When running a workspace script with `npm --prefix cli`, paths are relative to `cli/` instead. These direct scripts use the existing build; rebuild from the root after source edits.
 
-Analysis automatically runs bounded DNS and RDAP lookups. It never visits candidate websites. The terminal displays findings, reporting candidates and incomplete checks without printing the email body or raw headers. Add `--json evidence/emails/example.analysis.json` to save the private structured result. No analysis file is created by default.
+Analysis permits bounded DNS and RDAP lookups by default. Add `--offline` to switch off DNS, domain registration, and IP registration lookups. It never visits candidate websites. The terminal displays findings, reporting candidates and incomplete checks without printing the email body or raw headers. Add `--json evidence/emails/example.analysis.json` to save the private structured result. No analysis file is created by default.
 
 `angry-carp analyze` and Flue triage accept repeatable `--reference-domain`, for example `angry-carp analyze original.eml --reference-domain coinbase.com --reference-domain paypal.com`. Use only references explicitly supplied by the operator, never names inferred from the message. They are unverified comparison targets, disclosed in the analysis packet, and enable concerns for adjacent swaps and Latin-folded labels. The analyzer uses at most 16 references. Additional values create a `reference_limit` coverage gap; unsupported comparison inputs create `unsupported_comparison_input`.
 
