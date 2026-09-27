@@ -20,8 +20,8 @@
 			"default": "./dist/brands/brand-directory.js"
 		},
 		"./brands/local": {
-			"types": "./dist/brands/load-brand-directory.d.ts",
-			"default": "./dist/brands/load-brand-directory.js"
+			"types": "./dist/node/load-brand-directory.d.ts",
+			"default": "./dist/node/load-brand-directory.js"
 		},
 		"./lookalikes": {
 			"types": "./dist/lookalikes/compare-domains.d.ts",

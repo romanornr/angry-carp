@@ -6,9 +6,10 @@
  */
 
 /**
- * Accepts decoded text whose size is bounded by the caller.
- * Returns full counts, the longest run, ASCII-word interruptions, and at most
- * 16 example positions in UTF-16 offsets into the input, without retaining text.
+ * Takes decoded text whose size the caller has already limited.
+ * Returns how many hidden characters it contains and which ones, the longest unbroken run,
+ * how often they split a word (and how many of those splits were soft hyphens only),
+ * and up to 16 example positions as string indexes. The text itself is never stored.
  */
 export function inspectDefaultIgnorables(text: string) {
   let codePoints = 0;
@@ -16,6 +17,8 @@ export function inspectDefaultIgnorables(text: string) {
   let longestRun = 0;
   let run = 0;
   let asciiWordInterruptions = 0;
+  let softHyphenWordInterruptions = 0;
+  let onlySoftHyphens = true;
   let previousAsciiLetter = false;
   let utf16Index = 0;
   const characters = new Map<string, number>();
@@ -30,6 +33,7 @@ export function inspectDefaultIgnorables(text: string) {
     if (/\p{Default_Ignorable_Code_Point}/u.test(character)) {
       count++;
       run++;
+      onlySoftHyphens &&= character === '\u00ad';
       longestRun = Math.max(longestRun, run);
       const codePoint = `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`;
       characters.set(codePoint, (characters.get(codePoint) ?? 0) + 1);
@@ -39,13 +43,18 @@ export function inspectDefaultIgnorables(text: string) {
       if (examples.length < 16) examples.push({ utf16Index, codePoint });
     } else {
       const asciiLetter = /^[A-Za-z]$/.test(character);
-      if (run && previousAsciiLetter && asciiLetter) asciiWordInterruptions++;
+
+      if (run && previousAsciiLetter && asciiLetter) {
+        asciiWordInterruptions++;
+        if (onlySoftHyphens) softHyphenWordInterruptions++;
+      }
       previousAsciiLetter = asciiLetter;
       run = 0;
+      onlySoftHyphens = true;
     }
     utf16Index += character.length;
   }
 
-  return { unicodeVersion: process.versions.unicode, codePoints, count, longestRun, asciiWordInterruptions,
+  return { unicodeVersion: process.versions.unicode, codePoints, count, longestRun, asciiWordInterruptions, softHyphenWordInterruptions,
     characters: [...characters].map(([codePoint, count]) => ({ codePoint, count })), examples, examplesOmitted: count - examples.length };
 }

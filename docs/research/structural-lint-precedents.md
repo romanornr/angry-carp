@@ -130,3 +130,53 @@ reviewers confirmed that `paths` resolve against the process working directory,
 not the config directory. Vercel's `.github/` placement offers no additional
 checking capability. Its pinned manifest states a beta.9 dependency; that
 alone does not prove that every configured block behaves as intended.
+
+## Expanded checks, 2026-09-27
+
+The approved expansion adds adjacent-test presence, test imports, selected Node
+import restrictions, and relative library import restrictions. It follows
+[Konsistent's own sibling-test and narrow-exception rules](https://github.com/vercel-labs/konsistent/blob/90e7b31771fbfc2b2194479d11b2df3af0df5008/konsistent.json)
+and [Inbox Zero's import rules and test exclusions](https://github.com/elie222/inbox-zero/blob/62e7f0e31d691d78d20eb37a59ce7c64c5b36005/konsistent.json).
+The installed schema uses `importValuesFrom`; older upstream predicate names
+were not copied. The [AI SDK's reusable convention packs](https://github.com/vercel/ai/blob/18b2b32deeea8982bd252996b0616fd1d9730b83/tools/konsistent-provider/konsistent.json)
+remain unnecessary for this repository.
+
+The following existing modules are exempt from adjacent-test presence. These
+are approved exceptions, not claims that their behavior is fully tested. This
+change adds no tests for them.
+
+| Files under `lib/src/` | Reason |
+| --- | --- |
+| `email-analysis/findings.ts`, `observations.ts`, `routing.ts`, `reporting-candidates.ts`, `source-notes.ts` | Analysis helpers are exercised through the analysis workflow; separate helper tests are deferred. |
+| `brands/check-brand-directory.ts`, `node/load-brand-directory.ts` | Existing brand-directory helpers; separate test files are deferred. |
+| `javascript/inspect-html-script.ts` | Script extraction is used by HTML inspection; separate adapter tests are deferred. |
+| `lookups/request-json.ts` | Shared lookup transport; separate transport tests are deferred. |
+| `node/read-input.ts` | Existing file-input helper; separate tests are deferred. |
+| `reporting/render-channels.ts`, `node/write-channels.ts` | Existing channel generation helpers; separate test files are deferred. |
+| `url-privacy/recursive-unescape.ts` | Used by URL disclosure reduction; separate helper tests are deferred. |
+
+`lookups/rdap-bootstrap.test.ts` is exempt from importing its same-named module.
+It intentionally tests bootstrap caching, concurrent requests, expiry, failure,
+and cancellation through `rdap.ts` and `ip-rdap.ts`. `rdap.ts` re-exports
+`createRdapBootstrap`. Changing the import would not improve those integration
+tests.
+
+The Node-import rule has one exception: `email-analysis/analyze-email.ts` uses
+`node:net`'s `BlockList` to classify IP ranges, not to open sockets.
+
+The operator chose to move the two file-access modules to
+`node/load-brand-directory.ts` and `node/write-channels.ts`. Their callers,
+package export targets and maintenance command now use those paths. The two
+temporary Node-import exceptions are removed. Their approved adjacent-test
+exceptions remain under the new paths.
+
+These checks inspect static value imports. They do not cover global `fetch`,
+type-only imports, re-exports, or dynamic imports. The Node rule lists specific
+`node:` imports, not bare module spellings. The package-boundary rule lists two
+relative path depths, not every possible path or alias. Neither rule provides
+a network sandbox or proves that all imports respect ownership boundaries.
+Stronger enforcement is a separate decision.
+
+The existing structural-lint fixture now supplies matching source modules and
+imports in its synthetic test files so its valid baseline satisfies the new
+rules. Its deletion checks remain the same.

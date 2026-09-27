@@ -78,6 +78,9 @@ The carp's revenge is paperwork, addressed to the people who can pull the plug.
 - **Lookalike domains**, including letters borrowed from other alphabets and brand names hidden inside longer names.
 - **A logo from one site with a button to another.** Borrowed branding doesn't hide where the click goes.
 - **Registration dates** for the domains involved, so a lookalike registered last month stands out next to the brand's years-old domain.
+- **Hidden characters** that pad a subject or split words so filters and readers miss them, including inside a link's hostname.
+- **Traps inside genuine emails.** Attackers can abuse genuine service notifications that pass authenticity checks. Angry Carp notes sign-in links that select an organisation's sign-in setup or request mailbox access. These links alone do not raise a concern. Sign-in hints that imitate your address, such as `gmaiI.com` with a capital I, do.
+- **Hidden content and scripts:** text hidden with inline styles, and script code inside the email.
 - **Who to ask:** the registrar, DNS provider and sending service, with their abuse contacts where available.
 - **Planned: mailbox labels and cleanup.** Today, you decide what to delete.
 
@@ -294,7 +297,7 @@ npm --prefix agent run auth:login
 
 Run an assessment. Flue sends selected analysis fields, selectable evidence records and one text file that you prepare: the scam's own wording, with your data taken out. Keep the lure ("your wallet will be locked in 24 hours"). Remove what is yours or someone else's: your name and address, order numbers, tracking tokens in links, quoted earlier conversations, signatures.
 
-> [!IMPORTANT]
+> [!WARNING]
 > That file goes to the model exactly as you saved it. Nothing rewrites or redacts it for you.
 
 ```sh
@@ -343,6 +346,9 @@ DNS and RDAP run during evidence collection, before the assessment decision. The
 - A hostname looks like a reference or brand domain (Unicode skeleton match or label containment).
 - Images and action links live on different registrable domains.
 - A reported SPF, DKIM or DMARC fail, softfail or policy result.
+- Hidden characters padding a field or splitting a word, or hidden inside a link's hostname.
+- A sign-in hint that imitates a recipient's address.
+- Script code in the email's HTML.
 - A supplied note that disputes or supports abuse.
 - Unparsed sender identities or content that could not be read.
 - Important DNS or registration checks still incomplete after bounded recovery.
@@ -359,9 +365,11 @@ These are working algorithms and parsers, not tasks handed to a chatbot. The [`@
 **Parse**
 
 - **MIME:** splits the original into ordered headers and independently decoded parts, so one broken part does not hide the rest. Uses `@zone-eu/mailsplit`.
-- **Addresses:** reads From, Sender, Reply-To and Return-Path. Uses `email-addresses`.
+- **Addresses:** reads From, Sender, Reply-To and Return-Path. Also reads To, Cc, Delivered-To and X-Original-To, only to compare sign-in hints with the recipients. They are never looked up. Uses `email-addresses`.
 - **Authentication claims:** reads Authentication-Results and DKIM-Signature as claims someone made, not facts. Strict RFC 8601 reader with per-header isolation, RFC 6376 tag reader.
 - **Links and images:** records image sources, action destinations and which link wraps each image, so borrowed branding does not hide where the button points. Uses `parse5` and WHATWG URL.
+- **Subjects:** decodes `=?charset?...?=` pieces with libmime and keeps the readable part when one piece is broken.
+- **HTML text:** extracts the text in document order, ending words at tags such as `<p>` and `<br>` and joining them across `<b>`, as Rspamd does.
 - **Quoted replies:** marks `blockquote`, Gmail quote wrappers and `>` lines, so hosts in a quoted reply are not treated as current. A heuristic shared with Mailgun Talon.
 
 **Look up**
@@ -375,6 +383,9 @@ These are working algorithms and parsers, not tasks handed to a chatbot. The [`@
 
 - **Brand references:** matches hostnames and display names against a pinned snapshot of the 2FA Directory, crowdsourced service and domain associations.
 - **Lookalike domains:** Unicode UTS #39 skeletons, label containment, full-domain embedding, adjacent swaps and Latin folding. Containment catches `bifrostwalletapps.download` against `bifrostwallet.com`. Suffix-aware parsing keeps `paypal.com.attacker.net` from passing as a PayPal subdomain.
+- **Hidden characters:** counts Unicode's invisible "default-ignorable" characters in subjects, plain text, HTML text and link hostnames, before any processing removes them. Long runs and words split by them raise a concern. A word split only by soft hyphens is noted, because soft hyphens also mark normal line breaks.
+- **Sign-in links:** recognises Google single sign-on links, which load an organisation's sign-in setup, and Microsoft links asking a user to approve an app, including requests for mailbox access and `offline_access`. It compares a link's `login_hint` with the recipients and flags a lookalike such as `gmaiI.com`. It cannot see where the setup leads or who owns the app.
+- **Hidden content:** records inline styles that hide content (`display:none`, `visibility:hidden`, `opacity:0`), parsed with CSSTree. It notes them without claiming the content is hidden, because other styles can override them and newsletters hide preview text legitimately. Script elements, script links and event handlers raise a concern. Rspamd's list of suspicious script words is noted as a hint.
 - **Reused passages:** [Winnowing](docs/text-reuse.md#algorithm-and-returned-evidence) (Schleimer, Wilkerson and Aiken, 2003) finds shared text between two supplied messages, the way plagiarism checkers do. Five-word grams and windows of four give an eight-token detection threshold. Matches are verified against tokens, so a hash collision alone is not evidence of reuse.
 
 **Derive**
@@ -396,6 +407,9 @@ These are working algorithms and parsers, not tasks handed to a chatbot. The [`@
 - **Recovery:** rate limits and deterministic failures are not retried.
 - **Brand references:** incomplete and not a blocklist. No match means nothing.
 - **Lookalike domains:** Unicode 17 data. New swap and folding matches require operator references to raise concerns. No general edit distance. Invisible characters are escaped and their positions recorded.
+- **Hidden characters:** thresholds are starting guesses, not tuned on real mail. At most 16 example positions are kept per field. Counts cover the whole field.
+- **Sign-in links:** 512 links and eight `login_hint` values per link. Only the listed Google and Microsoft patterns. Requested permissions are not proof of granted access.
+- **Hidden content:** inline `style` attributes only, up to 16 KiB each. No style sheets or computed visibility. Scripts are read as text, never run.
 - **Reused passages:** 16,000 UTF-16 units per body, 10 matches. Two texts only, no corpus. Footers match legitimately. FNV-1a hashes.
 
 </details>
@@ -430,7 +444,7 @@ The specific standards each check relies on. This is not a claim of complete pro
 
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/paper-dark.svg" /><img src="assets/icons/paper.svg" width="22" height="22" alt="" /></picture> **[PILFER, WWW 2007](https://www.cs.cmu.edu/~tomasic/doc/2007/FetteSadehTomasicWWW2007.pdf):** Extract explicit email and URL features before classification. This informed the evidence-first approach; Angry Carp does not include PILFER’s trained classifier.
 
-- <img src="assets/icons/rspamd.png" width="22" height="22" alt="" /> **Rspamd:** Separate findings from recommended actions, order prerequisite checks explicitly, and retain image and link roles. Track checks that did not run as well as those that produced findings.
+- <img src="assets/icons/rspamd.png" width="22" height="22" alt="" /> **Rspamd:** Separate findings from recommended actions, order prerequisite checks explicitly, and retain image and link roles. Track checks that did not run as well as those that produced findings. Its HTML walk shaped where text extraction ends a word, and its list of suspicious script words is ported with its Apache-2.0 licence.
 
 - <img src="assets/icons/apache.svg" width="22" height="22" alt="" /> **Apache SpamAssassin:** Return results without rewriting the message, keep each analysis's state separate, and retain the HTML tag types behind URLs.
 
@@ -439,6 +453,8 @@ The specific standards each check relies on. This is not a claim of complete pro
 - <img src="assets/icons/mailgun.svg" width="22" height="22" alt="" /> **Mailgun Talon:** Use the `gmail_quote` marker to help identify quoted replies. Retain the quoted text and report which lookups covered it.
 
 - <img src="assets/icons/googlechrome.svg" width="22" height="22" alt="" /> **Chrome's IDN display policy:** Use published script and confusable-name checks as a reference for domain comparisons.
+
+- <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/paper-dark.svg" /><img src="assets/icons/paper.svg" width="22" height="22" alt="" /></picture> **Microsoft Sentinel:** Two published detection rules shaped the Microsoft sign-in check: which Microsoft links ask a user to approve an app, and which requested permissions are risky (mailbox access and `offline_access`, matched by exact name). Angry Carp checks the link itself, so it sees what an app asks for, not what was granted.
 
 - <a href="https://github.com/elceef/dnstwist"><img src="assets/icons/dnstwist.png" width="110" alt="dnstwist" /></a> **and combosquatting research:** Compare suspicious spellings and brand-plus-word names without waiting for a blocklist entry. Apply those comparisons to the domain supplied in the email.
 
@@ -521,6 +537,7 @@ Threat feeds (HaGeZi, OpenPhish, URLhaus) and the MetaMask phishing list were ev
 - The SQLite case store. Today the state is `evidence/emails/` plus the Flue conversation database.
 - Fresh SPF, DKIM or DMARC verification. Claims are read, not checked.
 - Attachment scanning, page scanning and official-site verification.
+- Seeing behind trusted sign-in links. Angry Carp notes recognised Google single sign-on and Microsoft app-approval links, but does not resolve the configured destination or verify who owns the app.
 - Campaign linking across stored mail. Eclat, MinHash and CUSUM are researched, not implemented.
 - ARF and IODEF export. The abuse-report formats ([RFC 5965](https://www.rfc-editor.org/rfc/rfc5965.html), [RFC 6650](https://www.rfc-editor.org/rfc/rfc6650.html), [RFC 6590](https://www.rfc-editor.org/rfc/rfc6590.html)) and incident formats ([RFC 7970](https://www.rfc-editor.org/rfc/rfc7970.html), with phishing extensions in [RFC 5901](https://www.rfc-editor.org/rfc/rfc5901.html)) are studied, not implemented.
 - A detection benchmark. The routing policy has not been calibrated against a real corpus.

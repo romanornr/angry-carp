@@ -64,12 +64,18 @@ export function observeMessage(message: ParsedMessage) {
   const text: { sourceId: string; context: HostObservation['context']; field: 'subject' | 'plain_body' | 'html_body'; unicode: ReturnType<typeof inspectDefaultIgnorables> }[] = [];
   const links: { id: string; context: HostObservation['context']; result: ReturnType<typeof inspectSignInLink> }[] = [];
   const recipients = new Map<string, { sourceId: string; address: string; domain: string }[]>();
+  const incompleteRecipients = new Set<string>();
 
   for (const observed of message.messages) {
     const entries: { sourceId: string; address: string; domain: string }[] = [];
 
     for (const field of observed.addresses) {
-      if (!['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field) || field.result.kind !== 'parsed') continue;
+      if (!['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field)) continue;
+
+      if (field.result.kind !== 'parsed') {
+        incompleteRecipients.add(observed.id);
+        continue;
+      }
 
       for (const mailbox of field.result.addresses) entries.push({ sourceId: `${observed.rootPartId}/header${field.headerIndex}`, address: mailbox.address, domain: mailbox.domain });
     }
@@ -93,6 +99,15 @@ export function observeMessage(message: ParsedMessage) {
     if (!url || !['https:', 'http:'].includes(url.protocol)) return;
     const result = inspectSignInLink({ original, url, referenceIdentities: recipients.get(observation.messageId) ?? [] });
     if (result.hintsOmitted) gaps.push({ sourceId: observation.id, reason: 'login_hint_limit' });
+    if (result.signIn.kind === 'microsoft_oauth' && result.signIn.scopesOmitted) gaps.push({ sourceId: observation.id, reason: 'oauth_scope_limit' });
+
+    if (observation.context === 'unmarked') {
+      if (result.recipientComparison === 'unavailable') gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_unavailable' });
+
+      if (result.recipientComparison === 'attempted' && incompleteRecipients.has(observation.messageId)) {
+        gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_incomplete' });
+      }
+    }
     links.push({ id: observation.id, context: observation.context, result });
   }
 
@@ -187,7 +202,13 @@ export function observeMessage(message: ParsedMessage) {
     for (const field of observed.addresses) {
       const sourceId = `${observed.rootPartId}/header${field.headerIndex}`;
       if (field.result.kind === 'null_reverse_path') continue;
-      if (field.result.kind !== 'parsed') { gaps.push({ sourceId, reason: field.result.reason }); continue; }
+
+      if (field.result.kind !== 'parsed') {
+        const recipient = ['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field);
+        gaps.push({ sourceId, reason: recipient ? 'recipient_address_unparsed' : field.result.reason });
+        continue;
+      }
+
       const role = v.safeParse(v.picklist(['from', 'sender', 'reply-to', 'return-path']), field.field);
       if (!role.success) continue;
       field.result.addresses.forEach((mailbox, index) => {

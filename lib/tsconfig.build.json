@@ -9,6 +9,6 @@
 	},
 	"exclude": [
 		"src/**/*.test.ts",
-		"src/reporting/write-channels.ts"
+		"src/node/write-channels.ts"
 	]
 }

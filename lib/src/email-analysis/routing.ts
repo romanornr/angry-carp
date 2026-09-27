@@ -28,6 +28,7 @@ export function routeAnalysis(evidence: AnalysisEvidence, findings: ReturnType<t
     'html_quote_boundaries_heuristic', 'plain_text_link_and_quote_boundaries_heuristic',
     'no_comparison_reference', 'registrar_contact_without_resource_concern',
     'unresolved_reference:cid:image', 'unresolved_reference:data:image',
+    'recipient_address_unparsed',
   ]);
 
   const gaps = evidence.coverage.filter(({ reason }) => !informative.has(reason));

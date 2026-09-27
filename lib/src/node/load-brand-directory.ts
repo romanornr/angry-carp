@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { buildBrandDirectory, type BrandDirectory } from './brand-directory.ts';
+import { buildBrandDirectory, type BrandDirectory } from '../brands/brand-directory.ts';
 
 /** Loads public snapshot files in Node. Call from trusted setup, never from a model tool. */
 export async function loadBrandDirectory(

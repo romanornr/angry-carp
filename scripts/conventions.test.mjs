@@ -21,9 +21,14 @@ test('structural lint accepts present files and rejects each missing guide or re
     ['lib/src/reporting/report-preparation.test.ts', 'boundary-regression-files'],
   ];
 
+  function contents(file) {
+    return file.endsWith('.test.ts') ? `import './${file.split('/').at(-1).replace('.test.ts', '.ts')}';\n` : '';
+  }
+
   for (const [file] of cases) {
     await mkdir(dirname(join(directory, file)), { recursive: true });
-    await writeFile(join(directory, file), '');
+    await writeFile(join(directory, file), contents(file));
+    if (file.endsWith('.test.ts')) await writeFile(join(directory, file.replace('.test.ts', '.ts')), 'export {};\n');
   }
 
   function check() {
@@ -43,6 +48,6 @@ test('structural lint accepts present files and rejects each missing guide or re
     assert.equal(result.status, 1, `${file}: ${result.stderr || result.stdout}`);
     const diagnostics = JSON.parse(result.stdout);
     assert.ok(diagnostics.some(item => item.conventionName === convention), result.stdout);
-    await writeFile(path, '');
+    await writeFile(path, contents(file));
   }
 });

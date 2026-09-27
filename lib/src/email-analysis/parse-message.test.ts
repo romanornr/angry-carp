@@ -5,6 +5,23 @@ import { parseMessage, MAX_MESSAGE_BYTES } from './parse-message.ts';
 const signal = new AbortController().signal;
 const encode = (text: string) => new TextEncoder().encode(text.replace(/\n/g, '\r\n'));
 
+test('invalid raw UTF-8 and malformed encoded words retain boundaries and readable subject spans', async () => {
+  const bytes = Buffer.concat([Buffer.from('Subject: =?UTF-8?Q?Goog=CD=8Fle?= '), Buffer.from([0xff]), Buffer.from(' rest\r\n\r\nNews')]);
+  const first = await parseMessage(bytes, signal);
+  const again = await parseMessage(bytes, signal);
+  assert.deepEqual(again, first);
+  if (first.kind !== 'parsed') assert.fail('Expected parse');
+  assert.deepEqual(first.message.messages[0].subjects, [{ headerIndex: 0, text: 'Goog\u034fle \uFFFD rest' }]);
+  assert.deepEqual(first.message.limitations, [{ sourceId: 'message/p0/header0', reason: 'subject_decoding_incomplete' }]);
+
+  for (const subject of ['=?UTF-8?Q?=ZZ?= =?UTF-8?Q?Goog=CD=8Fle?=', '=?UTF-8?Q?unterminated Goog\u034fle']) {
+    const result = await parseMessage(Buffer.from(`Subject: ${subject}\r\n\r\nNews`), signal);
+    if (result.kind !== 'parsed') assert.fail('Expected parse');
+    assert.match(result.message.messages[0].subjects[0].text, /Goog\u034fle/);
+    assert.deepEqual(result.message.limitations, [{ sourceId: 'message/p0/header0', reason: 'subject_decoding_incomplete' }]);
+  }
+});
+
 test('preserves alternatives, repeated headers and reported authentication without trusting them', async () => {
   const result = await parseMessage(encode(`From: "Wallet, Inc" <sender@example.com>
 Authentication-Results: mx.example; dkim=pass header.d=example.com header.s=resend

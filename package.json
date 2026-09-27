@@ -17,7 +17,7 @@
 		"check:types": "npm run build && npm run check:types --workspaces",
 		"lint": "npm run build && oxlint lib/src cli/src agent/src cli/build-resources.mjs scripts --deny-warnings --report-unused-disable-directives && npm run lint:structure",
 		"brands:check": "npm run build && npm run brands:check --workspace @angry-carp/checks",
-		"reporting:generate": "node lib/src/reporting/write-channels.ts",
+		"reporting:generate": "node lib/src/node/write-channels.ts",
 		"reporting:check": "node --test lib/src/reporting/channels.test.ts",
 		"analyze": "npm run build && node cli/dist/main.js analyze",
 		"extract:links": "npm run build && node cli/dist/main.js extract-links",

@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectDefaultIgnorables } from './inspect-default-ignorables.ts';
 
+test('distinguishes soft-hyphen-only interruptions without losing mixed or dense runs', () => {
+  assert.partialDeepStrictEqual(inspectDefaultIgnorables('hy\u00adphen'),
+    { count: 1, asciiWordInterruptions: 1, softHyphenWordInterruptions: 1 });
+  assert.partialDeepStrictEqual(inspectDefaultIgnorables('a\u00ad\u034fb'),
+    { count: 2, asciiWordInterruptions: 1, softHyphenWordInterruptions: 0 });
+  assert.partialDeepStrictEqual(inspectDefaultIgnorables('a' + '\u00ad'.repeat(100) + 'b'),
+    { count: 100, longestRun: 100, asciiWordInterruptions: 1, softHyphenWordInterruptions: 1 });
+});
+
 test('counts all characters after the evidence cap and keeps original UTF-16 offsets', () => {
   const result = inspectDefaultIgnorables('😀a\u034fb ' + '\u180e'.repeat(2000));
   assert.partialDeepStrictEqual(result, { codePoints: 2005, count: 2001, longestRun: 2000,

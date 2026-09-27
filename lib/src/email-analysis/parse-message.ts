@@ -127,18 +127,25 @@ export async function parseMessage(bytes: Uint8Array, signal: AbortSignal): Prom
           const sourceId = `${id}/header${headerIndex}`;
 
           try {
-            // Mailsplit hands over raw header bytes. Decode them as UTF-8 first, then the =?charset?...?= encoded parts.
-            // The encoded parts use libmime's decoder, already installed with Mailsplit: https://github.com/nodemailer/libmime/blob/75c3f3e9ac7303dd8def5c79bb4e4f823225943b/lib/libmime.js#L348-L382
-            const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(header.value, 'binary'));
+            // One broken piece should not stop us counting hidden characters in the rest of the subject.
+            // Each unreadable piece becomes a single "�" placeholder, as Python's email parser does.
+            // The placeholder keeps the text on either side from joining into a fake long run.
+            // https://github.com/python/cpython/blob/ebf955df7a89ed0c7968f79faec1de49f61ed7cb/Lib/email/_header_value_parser.py#L1106-L1172
+            const raw = new TextDecoder('utf-8').decode(Buffer.from(header.value, 'binary'));
+            const recoverableWords = raw.replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi, (word: string, charset: string, encoding: string, payload: string) => {
+              try { new TextDecoder(charset.split('*')[0]); }
+              catch { return '\uFFFD'; }
 
-            // libmime quietly guesses on bad input, so record a coverage gap whenever it would have to.
-            for (const word of raw.matchAll(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi)) {
-              new TextDecoder(word[1].split('*')[0], { fatal: true });
-              if (word[2].toLowerCase() === 'b' && !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(word[3])) throw new Error('Invalid encoded subject.');
-              if (word[2].toLowerCase() === 'q' && /=(?![0-9a-f]{2})/i.test(word[3])) throw new Error('Invalid encoded subject.');
-            }
+              if (encoding.toLowerCase() === 'b' && !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(payload)) return '\uFFFD';
+              if (encoding.toLowerCase() === 'q' && /=(?![0-9a-f]{2})/i.test(payload)) return '\uFFFD';
 
-            const text = libmime.decodeWords(raw.replace(/\r?\n[ \t]+/g, ' '));
+              return word;
+            });
+
+            // Decode neighbouring =?charset?...?= pieces together, because one accented letter can be split across two.
+            // libmime, already installed with Mailsplit, does this decoding.
+            // https://github.com/nodemailer/libmime/blob/75c3f3e9ac7303dd8def5c79bb4e4f823225943b/lib/libmime.js#L348-L382
+            const text = libmime.decodeWords(recoverableWords.replace(/\r?\n[ \t]+/g, ' '));
             if (text.includes('=?') || text.includes('\uFFFD')) message.limitations.push({ sourceId, reason: 'subject_decoding_incomplete' });
 
             return [{ headerIndex, text }];

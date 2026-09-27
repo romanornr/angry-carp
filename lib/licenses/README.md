@@ -64,3 +64,20 @@ No separate NOTICE file was found for this source in the reviewed checkout.
 The HTML adapter and CSS declaration collector are independent implementations.
 CSSTree 3.2.1 is used as an MIT-licensed dependency, not copied or translated.
 Its distributed package carries its license.
+
+## Microsoft Sentinel authorization-link checks
+
+`src/link-inspection/inspect-sign-in-link.ts` adapts the Microsoft OAuth host
+and tenant-path selection from Sentinel's email hunting query, and exact
+mailbox-scope membership from its consent audit rule. The implementation uses
+parsed URL components, preserves each occurrence, bounds scope evidence, and
+reports requested permissions rather than audit-confirmed grants. It does not
+translate Kusto term matching, table joins, audit ingestion, or scheduling.
+Google SAML recognition and email review policy are separate local decisions.
+
+- [Pinned email query](https://github.com/Azure/Azure-Sentinel/blob/f6cc4352c34b84d781735967808cfc953376e7f2/Solutions/Microsoft%20Defender%20XDR/Hunting%20Queries/Email%20and%20Collaboration%20Queries/Custom%20Detections/Potential%20OAuth%20phishing%20email%20delivered%20into%20Inbox.yaml)
+- [Pinned consent rule](https://github.com/Azure/Azure-Sentinel/blob/f6cc4352c34b84d781735967808cfc953376e7f2/Solutions/Microsoft%20Entra%20ID/Analytic%20Rules/EndUserConsentMailboxOfflineAccess.yaml)
+- [Microsoft copyright and MIT license](microsoft-sentinel-MIT.txt)
+
+Subject recovery uses libmime as a dependency. CPython's text-plus-defects
+contract informed the independent wrapper; no CPython parser code was copied.

@@ -189,7 +189,10 @@ The initial review policy raises a concern for a run of at least 100
 consecutive default-ignorable characters, or at least 100 such characters
 making up more than half of a field or HTML segment's code points. The denominator includes
 whitespace and is not a count of visible glyphs. A run between ASCII letters
-also raises a concern. This catches interrupted Latin spellings without
+also raises a concern unless it consists only of U+00AD soft hyphens. Those
+runs remain counted and produce `soft_hyphen_word` observations, because soft
+hyphens mark legitimate word-break opportunities. Stuffing thresholds still
+include them, and mixed runs are not exempt. This catches interrupted Latin spellings without
 claiming to identify a brand or an attacker-controlled template field.
 Embedded-message findings remain observations. Whole-body statistics do not
 separate inline plain-text quotations. Legitimate preview padding can require
@@ -198,16 +201,49 @@ review, and these thresholds have not been calibrated against a mail corpus.
 Subject decoding reuses libmime's RFC 2047 decoder, already a Mailsplit
 runtime dependency. Invalid raw UTF-8, unsupported decoder charsets, malformed
 encoded-word payloads, replacement characters, and remaining encoded-word
-markers produce coverage gaps. This is bounded, tolerant extraction rather
+markers produce coverage gaps. Invalid encoded-word spans become replacement
+boundaries before decoding, so readable words survive without joining across
+unreadable content. Valid adjacent encoded words are decoded together to
+preserve multibyte characters split between words. Findings label recovered
+subject counts as incomplete when decoding has a gap.
+This is bounded, tolerant extraction rather
 than full RFC conformance validation. Body decoding continues to use the
 existing MIME limits and unavailable-content records.
 
 For extracted HTTP links, inspection happens before discarding original URL
 spelling. Default-ignorable characters in the authority become evidence even
 if URL parsing removes them. The exact `google.com` and `www.google.com`
-`/accounts/samlredirect` endpoint with a nonempty `sso_profile` produces an
-observation, not a concern by itself. A profile identifier does not reveal its
-configured destination. Neither the link nor a redirect is fetched.
+`/accounts/samlredirect` endpoint with a nonempty `sso_profile` produces
+an observation. It does not require assessment on its own.
+A profile identifier does not reveal its configured destination. Repeated
+profile parameters cannot hide a nonempty value behind an empty first value.
+Neither the link nor a redirect is fetched.
+
+Microsoft authorization links are also observations. Recognition covers exact
+`login.microsoftonline.com` and `login.microsoftonline.us` hosts with
+`/{common|consumers|organizations}/oauth2/authorize` or
+`/{common|consumers|organizations}/oauth2/v2.0/authorize`, with an optional
+trailing slash. HTTP(S) default ports are supported. Tenant-specific paths,
+other identity providers, and other endpoint spellings are not recognized by
+this check. Token endpoints and host-name suffix lookalikes do not match.
+
+The generic result's `signIn` distinguishes `none`, `google_saml`, and
+`microsoft_oauth`. It replaces the former `googleSamlProfile` boolean.
+Microsoft scope evidence records exact `offline_access` and selected mailbox
+scope names, including their `https://graph.microsoft.com/` forms. It does not
+equate `Mail.ReadBasic` with `Mail.Read`. At most 64 distinct scope strings are
+retained internally. Omitted scope occurrences produce `oauth_scope_limit`.
+Repeated parameters contribute supplied evidence without predicting server
+precedence. Missing client or scope values do not suppress endpoint recognition.
+The supplied scope list does not prove what permissions were granted, and
+unrecognized scopes do not establish safety.
+
+SSO and OAuth recognition alone does not raise a concern, including when the
+link requests mailbox or offline access. Separate suspicious evidence, such as
+hidden-character stuffing or a recipient lookalike, still raises a concern.
+Incomplete applicable checks can also require assessment. This policy avoids
+flagging ordinary company sign-in emails solely for using these flows; it does
+not establish that a recognized link is safe.
 
 A `login_hint` mailbox is compared with up to 32 parsed To, Cc, Delivered-To, and X-Original-To addresses
 from the same message. A local part that matches ignoring case and a different domain with an
@@ -217,17 +253,30 @@ is a narrow comparison, not general mailbox similarity. Recipient headers
 are unverified and may not identify the actual account owner. Local parts,
 query values, and profile identifiers are omitted from generated findings.
 
+An unreadable recipient header is retained as `recipient_address_unparsed`,
+which alone does not request assessment. A usable mailbox hint without any
+parsed recipient produces `recipient_comparison_unavailable`. A hint compared
+against some parsed recipients while another recipient field failed produces
+`recipient_comparison_incomplete`. Both comparison gaps require assessment for
+unmarked current-message links. Quoted and embedded links do not require this
+comparison to the current recipient.
+Unusable sender headers keep their existing material-gap behavior. A hint that
+is not a mailbox address makes this narrow comparison inapplicable.
+
 Link inspection is limited to 512 occurrences and eight `login_hint` values
 per link. Existing extraction limits still apply. Exhausting either new
 limit, or the recipient comparison limit, creates a coverage gap. Hint
 domains do not become network lookup targets or reporting candidates. None
-of these new findings alone promotes a Google or hint-domain registrar for
-an abuse report.
+of these findings alone promotes a Google, Microsoft, or hint-domain registrar
+for an abuse report. Recognized authorization mechanisms alone also do not
+establish an abusive sending provider.
 
 The scanners use invocation-local state. Repeating analysis does not append
 observations from a prior run. No persistent cache, lock, or new command is
 needed. Source lineage, direct-port limitations, and upstream engineering
 references are in the [research review](research/invisible-unicode-detection-engineering.md).
+The [follow-up source review](research/detection-follow-up-precedents.md)
+documents partial decoding, recipient coverage, and the Microsoft adaptation.
 
 ### Reusable text and link inspection
 

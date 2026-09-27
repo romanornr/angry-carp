@@ -27,31 +27,51 @@ export function deriveFindings(evidence: AnalysisEvidence) {
 
     for (const [index, script] of html.result.scripts.entries()) {
       const kind = script.quoteContext === 'unmarked' && part?.messageId === 'message' ? 'concern' : 'observation';
+      const description = {
+        script_element: 'a script element',
+        external_script: 'a script element that references an external file',
+        event_handler_candidate: 'an attribute that may run code when an event occurs',
+        javascript_url: 'a link or action containing JavaScript',
+      }[script.construct.kind];
       findings.push({ kind, code: 'html_script_construct', evidenceIds: [`${html.sourceId}/script${index}`],
-        text: `HTML contains a ${script.construct.kind}. This is supplied syntax, not proof that a mail client executed it or that the message is phishing.` });
+        text: `HTML contains ${description}. This does not show whether the email app ran the code or whether the message is phishing.` });
 
       if (script.construct.indicators.length) findings.push({ kind: 'observation', code: 'script_keyword_indicators',
         evidenceIds: [`${html.sourceId}/script${index}`],
-        text: `Script syntax contains these fixed Rspamd keyword hints: ${script.construct.indicators.join(', ')}. Keywords can occur in comments or strings and do not prove obfuscation.` });
+        text: `The script contains words from Rspamd's checklist: ${script.construct.indicators.join(', ')}. They can also appear in comments or quoted text, so they do not prove that the code was disguised.` });
     }
 
     for (const [index, style] of html.result.styles.entries()) {
       if (style.result.kind !== 'inspected' || !style.result.declarations.length) continue;
       findings.push({ kind: 'observation', code: 'css_hiding_declaration', evidenceIds: [`${html.sourceId}/style${index}`],
-        text: `Inline CSS contains ${style.result.declarations.join(', ')}. Declarations may be overridden; final visibility is unresolved. Hidden preheaders are also used in legitimate mail.` });
+        text: `Inline styles contain ${style.result.declarations.join(', ')}. Other styles may override these settings, so we do not know whether the content is hidden. Legitimate emails also hide preview text from the message body.` });
     }
   }
 
   for (const item of evidence.observations.text) {
     const stats = item.unicode;
+    let field: string = { subject: 'Subject', plain_body: 'Plain-text body', html_body: 'HTML body' }[item.field];
+
+    if (item.field === 'subject' && evidence.coverage.some(gap => gap.sourceId === item.sourceId && gap.reason.startsWith('subject_decoding_'))) {
+      field = 'Readable part of the subject (some text could not be decoded)';
+    }
+
     // These thresholds are starting guesses, not tuned on real mail.
     const stuffing = stats.longestRun >= 100 || (stats.count >= 100 && stats.count * 2 > stats.codePoints);
     const kind = item.context === 'unmarked' ? 'concern' : 'observation';
 
     if (stuffing) findings.push({ kind, code: 'invisible_character_stuffing', evidenceIds: [item.sourceId],
-      text: `${item.field} contains ${stats.count} default-ignorable characters among ${stats.codePoints} code points; longest run ${stats.longestRun}. Unicode ${stats.unicodeVersion}. This is concealment evidence requiring review, not proof of phishing.` });
-    if (stats.asciiWordInterruptions) findings.push({ kind, code: 'invisible_ascii_word', evidenceIds: [item.sourceId],
-      text: `${item.field} contains ${stats.asciiWordInterruptions} default-ignorable runs between ASCII letters. Original spellings need review; no brand identity or attacker-controlled template field is established.` });
+      text: `${field} contains ${stats.count} hidden characters out of ${stats.codePoints} Unicode code points, with ${stats.longestRun} hidden characters in a row. Counts use Unicode ${stats.unicodeVersion}. This may hide text and needs review, but does not prove phishing.` });
+
+    // A soft hyphen (U+00AD) is a legitimate "may break the word here" mark, as in "infor­mation".
+    // A word split only by soft hyphens is noted, not flagged. Any other hidden character in the split is still flagged.
+    // Soft hyphens still count toward the padding check above.
+    // https://unicode.org/reports/tr14/#SoftHyphen
+    const interruptions = stats.asciiWordInterruptions - stats.softHyphenWordInterruptions;
+    if (interruptions) findings.push({ kind, code: 'invisible_ascii_word', evidenceIds: [item.sourceId],
+      text: `${field}: hidden characters split words in ${interruptions} ${interruptions === 1 ? 'place' : 'places'} between English letters, not counting splits made only of soft hyphens. Check the original spellings. This alone does not identify an impersonated brand or show that an attacker filled in part of a notification.` });
+    if (stats.softHyphenWordInterruptions) findings.push({ kind: 'observation', code: 'soft_hyphen_word', evidenceIds: [item.sourceId],
+      text: `${field}: soft hyphens split words in ${stats.softHyphenWordInterruptions} ${stats.softHyphenWordInterruptions === 1 ? 'place' : 'places'} between English letters. These characters also mark normal places to break a word across lines.` });
   }
 
   for (const link of evidence.observations.links) {
@@ -59,12 +79,20 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     const result = link.result;
 
     if (result.authorityUnicode.count) findings.push({ kind, code: 'invisible_url_authority', evidenceIds: [link.id],
-      text: `A link authority contains ${result.authorityUnicode.count} default-ignorable characters before URL normalization. Its normalized host alone does not preserve that spelling.` });
-    if (result.googleSamlProfile) findings.push({ kind: 'observation', code: 'google_saml_profile_redirect', evidenceIds: [link.id],
-      text: 'A Google SAML redirect link selects an SSO profile. The configured sign-in destination and its operator are unknown. Legitimate organizations also use this flow; the link was not visited.' });
+      text: `A link contains ${result.authorityUnicode.count} hidden characters in its address section (host, login details, or port). Processing the link can remove them, so the parsed host alone does not show the original spelling.` });
+    if (result.signIn.kind === 'google_saml') findings.push({ kind: 'observation', code: 'google_saml_profile_redirect', evidenceIds: [link.id],
+      text: 'A Google link selects an organization\'s sign-in setup (a SAML SSO profile). We do not know where that setup sends users or who runs the destination. Legitimate organizations also use these links. The link was not visited.' });
+
+    if (result.signIn.kind === 'microsoft_oauth') {
+      let details = '';
+      if (result.signIn.mailboxAccessRequested) details += ' The link requests access to a mailbox.';
+      if (result.signIn.offlineAccessRequested) details += ' The link requests offline_access, which can let an app keep access while the user is away.';
+      findings.push({ kind: 'observation', code: 'microsoft_oauth_authorization', evidenceIds: [link.id],
+        text: `A Microsoft link requests approval for an app's access (OAuth). We do not know who owns the app, whether anyone approved it, or what access it received. Legitimate apps also use these links.${details} The link was not visited.` });
+    }
     if (result.identityLookalikes.length) findings.push({ kind, code: 'login_hint_recipient_lookalike',
       evidenceIds: [link.id, ...new Set(result.identityLookalikes.map(({ referenceSourceId }) => referenceSourceId))],
-      text: 'A login_hint mailbox matches a supplied recipient local part ignoring case, but a different domain with the same Unicode confusable skeleton. This is a recipient lookalike, not evidence of destination ownership. Recipient headers are unverified; this comparison does not establish mailbox equivalence.' });
+      text: 'The suggested sign-in address (login_hint) matches a recipient address before the @, ignoring capital letters, but uses a different domain that looks similar under Unicode comparison rules. This does not show who owns the destination or mean the two addresses reach the same mailbox. The recipient addresses in the email have not been verified.' });
   }
 
   // Inspect every recorded occurrence independently of reference selection and comparison budgets.
@@ -193,8 +221,9 @@ export function deriveFindings(evidence: AnalysisEvidence) {
   // Reporting uses the full findings list before findings are capped at 128.
   const reportingCandidates = deriveReportingCandidates(evidence, {
     supportedHosts,
-    // Script mixing alone requests assessment, without attributing abuse to a reporting recipient.
-    hasConcern: findings.some(({ kind, code, evidenceIds }) => kind === 'concern' && code !== 'mixed_script_label' && evidenceIds.length > 0),
+    // Script mixing and recognized authorization flows request assessment without attributing abuse.
+    hasConcern: findings.some(({ kind, code, evidenceIds }) => kind === 'concern'
+      && !['mixed_script_label', 'google_saml_profile_redirect', 'microsoft_oauth_authorization'].includes(code) && evidenceIds.length > 0),
   });
 
   if (findings.length > 128) {

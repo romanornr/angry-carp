@@ -33,13 +33,17 @@ Oxlint's type-aware engine uses TypeScript Go, avoiding a second compiler
 installation solely for ESLint. Keep the existing typecheck command.
 
 [Konsistent](https://github.com/vercel-labs/konsistent) is a project-local
-dev dependency, pinned to `1.0.0-beta.9`. Its two conventions require the
+dev dependency, pinned to `1.0.0-beta.9`. Its presence conventions require the
 three workspace README files and the assessment-output and report-preparation
 regression test files. Builds and TypeScript already check the implementation
-files and their consumed exports. Oxlint owns import restrictions because
-Konsistent beta.9 misses re-exports and dynamic imports.
+files and their consumed exports. Four additional conventions require adjacent
+library tests, imports from the tested module, and restrictions on selected Node
+and relative library imports. Approved exceptions and limitations are recorded
+in [the structural-lint research](research/structural-lint-precedents.md#expanded-checks-2026-09-27).
+Konsistent misses global `fetch`, re-exports, and dynamic imports; its import
+checks supplement Oxlint and code review.
 
-These are presence checks, not checks of documentation or test quality.
+Presence and import checks do not establish documentation or test quality.
 One fixture test proves all five deletions fail while their parent directories
 remain. Missing parent directories match nothing in beta.9; workspace build
 and typecheck commands remain necessary.
@@ -172,6 +176,8 @@ The plugin is a development dependency. npm also resolves its ESLint peer depend
 
 ## Comments and JSDoc
 
+- Write comments for someone new to the code. Say what happens in everyday words,
+  then why. Use a technical term once, where the code needs it, with an example.
 - Use names, types, and control flow to explain the mechanics. Use comments
   to explain purpose, design history, and constraints those cannot express.
 - Open substantive modules with an orientation comment: the problem they
