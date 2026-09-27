@@ -362,7 +362,7 @@ A concern triggers interpretation. A reporting candidate identifies somewhere to
 
 These are working algorithms and parsers, not tasks handed to a chatbot. The [`@angry-carp/checks` library](lib/README.md) exposes them independently of Flue. They follow the stages in [How it works](#how-it-works).
 
-**Parse**
+**Parse:** read the email safely, one part at a time.
 
 - **MIME:** splits the original into ordered headers and independently decoded parts, so one broken part does not hide the rest. Uses `@zone-eu/mailsplit`.
 - **Addresses:** reads From, Sender, Reply-To and Return-Path. Also reads To, Cc, Delivered-To and X-Original-To, only to compare sign-in hints with the recipients. They are never looked up. Uses `email-addresses`.
@@ -372,26 +372,26 @@ These are working algorithms and parsers, not tasks handed to a chatbot. The [`@
 - **HTML text:** extracts the text in document order, ending words at tags such as `<p>` and `<br>` and joining them across `<b>`, as Rspamd does.
 - **Quoted replies:** marks `blockquote`, Gmail quote wrappers and `>` lines, so hosts in a quoted reply are not treated as current. A heuristic shared with Mailgun Talon.
 
-**Look up**
+**Look up:** ask public registries, never the suspicious site.
 
-- **DNS:** A, AAAA and NS for links and images, MX and TXT for mail identities, keeping returned CNAME records. Uses Cloudflare DNS over HTTPS.
+- **DNS:** finds where each link's domain points and who handles its mail, without visiting it. Uses Cloudflare DNS over HTTPS (A, AAAA, NS, MX and TXT records).
 - **Domain registration:** registrar, registration dates and available abuse contacts. RDAP with IANA bootstrap (RFC 9224), registrable domain from the Public Suffix List via `tldts`.
-- **IP registration:** network registration records for selected public addresses. IP RDAP with longest-prefix bootstrap.
+- **IP registration:** finds which network owns a server's address. Uses IP RDAP.
 - **Recovery:** retries transient failures, at most twice per check, inside a shared budget.
 
-**Compare**
+**Compare:** spot imitations, hidden tricks and reused text.
 
 - **Brand references:** matches hostnames and display names against a pinned snapshot of the 2FA Directory, crowdsourced service and domain associations.
-- **Lookalike domains:** Unicode UTS #39 skeletons, label containment, full-domain embedding, adjacent swaps and Latin folding. Containment catches `bifrostwalletapps.download` against `bifrostwallet.com`. Suffix-aware parsing keeps `paypal.com.attacker.net` from passing as a PayPal subdomain.
+- **Lookalike domains:** catches domains made to look like a real one: letters from other alphabets, swapped letters, or a brand name inside a longer name. Uses Unicode's confusable-character rules (UTS #39). Containment catches `wallet-apps.example` against `wallet.example`. Suffix-aware parsing keeps `paypal.com.attacker.net` from passing as a PayPal subdomain.
 - **Hidden characters:** counts Unicode's invisible "default-ignorable" characters in subjects, plain text, HTML text and link hostnames, before any processing removes them. Long runs and words split by them raise a concern. A word split only by soft hyphens is noted, because soft hyphens also mark normal line breaks.
 - **Sign-in links:** recognises Google single sign-on links, which load an organisation's sign-in setup, and Microsoft links asking a user to approve an app, including requests for mailbox access and `offline_access`. It compares a link's `login_hint` with the recipients and flags a lookalike such as `gmaiI.com`. It cannot see where the setup leads or who owns the app.
 - **Hidden content:** records inline styles that hide content (`display:none`, `visibility:hidden`, `opacity:0`), parsed with CSSTree. It notes them without claiming the content is hidden, because other styles can override them and newsletters hide preview text legitimately. Script elements, script links and event handlers raise a concern. Rspamd's list of suspicious script words is noted as a hint.
-- **Reused passages:** [Winnowing](docs/text-reuse.md#algorithm-and-returned-evidence) (Schleimer, Wilkerson and Aiken, 2003) finds shared text between two supplied messages, the way plagiarism checkers do. Five-word grams and windows of four give an eight-token detection threshold. Matches are verified against tokens, so a hash collision alone is not evidence of reuse.
+- **Reused passages:** finds text copied between two messages, the way plagiarism checkers do, which helps link emails from the same campaign. Uses [Winnowing](docs/text-reuse.md#algorithm-and-returned-evidence) (Schleimer, Wilkerson and Aiken, 2003). Shared runs of about eight words are reported, and every match is double-checked.
 
-**Derive**
+**Derive:** work out who can act, and prepare the paperwork.
 
-- **Reporting candidates:** works out who could receive a report and in what role: the registrar when that resource has a concern, Cloudflare nameservers, Amazon SES in a Received header, Resend's DKIM selector plus SES mail records. A candidate is somewhere to ask. It is not attribution and not permission to send.
-- **Report preparation:** checks SHA-256 bindings between analysis, preparation and draft records, an idea from in-toto. An optional receipt records reviewed file digests. It checks consistency and source policy. It does not verify the research and does not send.
+- **Reporting candidates:** finds who can take it down: the registrar of a suspicious domain, Cloudflare when it serves the domain, and the service that sent the email, such as Amazon SES or Resend. Each is somewhere to ask, not proof they are involved, and nothing is sent without you.
+- **Report preparation:** makes sure a report draft still matches the analysis it came from, so a report never cites evidence from a different email. Uses file fingerprints (SHA-256), an idea from in-toto. It checks consistency, not whether the research is true, and it never sends.
 
 <details>
 <summary><b>Limits of each check</b></summary>
@@ -403,14 +403,15 @@ These are working algorithms and parsers, not tasks handed to a chatbot. The [`@
 - **Quoted replies:** a heuristic. Skipped content is reported, not deleted.
 - **DNS:** 12 initial queries, plus bounded recovery. NXDOMAIN, empty, truncated, failed and never-attempted are five different outcomes.
 - **Domain registration:** 3 initial domains, plus bounded recovery. No WHOIS fallback, no redirects.
-- **IP registration:** 3 initial addresses, plus bounded recovery. Private ranges excluded. Network records do not identify origin hosting or a service product.
+- **IP registration:** longest-prefix bootstrap. 3 initial addresses, plus bounded recovery. Private ranges excluded. Network records do not identify origin hosting or a service product.
 - **Recovery:** rate limits and deterministic failures are not retried.
+- **Reporting candidates:** rules exist only for registrars (when that domain raised a concern), Cloudflare nameservers, Amazon SES in a Received header, and Resend's DKIM selector together with SES mail records. Other providers are recorded as gaps rather than guessed.
 - **Brand references:** incomplete and not a blocklist. No match means nothing.
-- **Lookalike domains:** Unicode 17 data. New swap and folding matches require operator references to raise concerns. No general edit distance. Invisible characters are escaped and their positions recorded.
+- **Lookalike domains:** methods are UTS #39 skeletons, label containment, full-domain embedding, adjacent swaps and Latin folding. Unicode 17 data. New swap and folding matches require operator references to raise concerns. No general edit distance. Invisible characters are escaped and their positions recorded.
 - **Hidden characters:** thresholds are starting guesses, not tuned on real mail. At most 16 example positions are kept per field. Counts cover the whole field.
 - **Sign-in links:** 512 links and eight `login_hint` values per link. Only the listed Google and Microsoft patterns. Requested permissions are not proof of granted access.
 - **Hidden content:** inline `style` attributes only, up to 16 KiB each. No style sheets or computed visibility. Scripts are read as text, never run.
-- **Reused passages:** 16,000 UTF-16 units per body, 10 matches. Two texts only, no corpus. Footers match legitimately. FNV-1a hashes.
+- **Reused passages:** five-word grams and windows of four, so shared runs of eight words or more are found. 16,000 UTF-16 units per body, 10 matches. Two texts only, no corpus. Footers match legitimately. FNV-1a hashes.
 
 </details>
 
