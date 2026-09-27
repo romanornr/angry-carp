@@ -30,3 +30,37 @@ The adjacent-swap and domain-embedding checks cite Chromium as an algorithmic
 precedent. The script-mixing check cites Chromium's policy and ICU's algorithm.
 Those implementations use local data structures and control flow; they are not
 copies of Chromium's full spoof checker or browser policy.
+
+## Rspamd HTML traversal precedent
+
+`src/email-links/extract-links.ts` independently extends its existing parse5
+traversal with text boundaries on entry and completion. Rspamd's
+`html_append_tag_content` informed the design. No Rspamd implementation was
+copied or translated in this increment, so this entry records provenance
+rather than claiming an Apache-licensed source adaptation.
+
+- [Pinned Rspamd function](https://github.com/rspamd/rspamd/blob/763b21fbd5691ffca33cadd4de5c4394910d6a03/src/libserver/html/html.cxx#L1975-L2245)
+- [Upstream source and Apache-2.0 notice](https://github.com/rspamd/rspamd/blob/763b21fbd5691ffca33cadd4de5c4394910d6a03/src/libserver/html/html.cxx#L1-L15)
+
+The collector uses parse5's decoded nodes and UTF-16 locations. It does not
+copy Rspamd's CSS visibility calculations, entity decoder, byte buffers, or
+URL processing. Any later source translation must include the applicable
+copyright, license, modification, and NOTICE material at that time.
+
+## Rspamd script indicators
+
+`src/javascript/rspamd-script-indicators.ts` translates `contains_word` and
+`scan_script`'s keyword selection from `src/lua/lua_svg.cxx`, copyright 2026
+Vsevolod Stakhov. The file retains the Apache-2.0 header and identifies the
+TypeScript modifications. The port uses local strings and fresh result arrays,
+ASCII folding, and upstream keyword order. It does not copy SVG parsing, task
+injection, or scoring. The thirteen unique keywords fit within upstream's
+default sixteen-indicator cap; the local function has no configurable cap.
+
+- [Pinned source](https://github.com/rspamd/rspamd/blob/763b21fbd5691ffca33cadd4de5c4394910d6a03/src/lua/lua_svg.cxx#L248-L289)
+- [Upstream Apache-2.0 license](rspamd-Apache-2.0.md)
+
+No separate NOTICE file was found for this source in the reviewed checkout.
+The HTML adapter and CSS declaration collector are independent implementations.
+CSSTree 3.2.1 is used as an MIT-licensed dependency, not copied or translated.
+Its distributed package carries its license.

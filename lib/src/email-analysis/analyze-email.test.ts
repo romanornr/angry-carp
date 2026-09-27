@@ -578,3 +578,159 @@ test('mixed-script concerns are independent of folded-match reference policy', a
     assert.deepEqual(result.reportingCandidates.map(({ provider }) => provider), source === 'operator' ? ['Example registrar'] : []);
   }
 });
+
+test('decoded Unicode concealment requires assessment even when every lookup succeeds', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const subject = Buffer.from('Goog\u034fle account ' + '\u180e'.repeat(1200)).toString('base64');
+  const input = new TextEncoder().encode(`From: sender@example.com\r\nSubject: =?UTF-8?B?${subject}?=\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nReview ${'\u180e'.repeat(2000)} account`);
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
+  assert.ok(result.findings.some(({ code }) => code === 'invisible_character_stuffing'));
+  assert.ok(result.findings.some(({ code }) => code === 'invisible_ascii_word'));
+  assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /Goog|\u180e|\u034f/);
+});
+
+test('SAML profile and recipient lookalike are recorded without fetching or disclosing the link', async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', fixtureFetch(calls));
+  const input = new TextEncoder().encode('From: sender@example.com\r\nTo: synthetic@gmail.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://goog\u034fle.com/accounts/samlredirect?sso_profile=private-test-profile&login_hint=synthetic%40gmaiI.com');
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
+  assert.ok(result.findings.some(({ code }) => code === 'google_saml_profile_redirect'));
+  assert.ok(result.findings.some(({ code }) => code === 'login_hint_recipient_lookalike'));
+  assert.ok(result.findings.some(({ code }) => code === 'invisible_url_authority'));
+  assert.equal(calls.some((url) => url.includes('samlredirect') || url.includes('private-test-profile') || url.includes('gmaii.com')), false);
+  assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /private-test-profile|synthetic|login_hint=|sso_profile=/);
+  assert.equal(result.reportingCandidates.some(({ resource }) => resource.kind === 'domain' && ['google.com', 'gmaii.com'].includes(resource.name)), false);
+});
+
+test('ordinary SSO and legitimate multilingual text do not become concerns', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const body = 'می\u200cروم ' + '👩\u200d💻 '.repeat(1100) + '\nhttps://google.com/accounts/samlredirect?sso_profile=example-profile&login_hint=synthetic%40gmail.com';
+  const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: synthetic@gmail.com\r\nSubject: =?UTF-8?Q?Caf=C3=A9?=\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}`);
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
+  assert.deepEqual(result.findings.map(({ code, kind }) => ({ code, kind })), [{ code: 'google_saml_profile_redirect', kind: 'observation' }]);
+  assert.equal(result.message.messages[0].subjects[0].text, 'Café');
+});
+
+test('raw UTF-8, folded encoded subjects, and HTML links retain independent concealment evidence', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
+  for (const subject of ['Goog\u034fle', '=?UTF-8?Q?Goog=CD=8F?=\r\n =?UTF-8?Q?le?=']) {
+    const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: synthetic@gmail.com\r\nSubject: ${subject}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://google.com/accounts/samlredirect?sso_profile=example-profile&amp;login_hint=synthetic%40gmaiI.com">Review</a>`);
+    const first = await analyzeEmail(input, { directory });
+    const second = await analyzeEmail(input, { directory });
+    if (first.kind !== 'analyzed' || second.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.deepEqual(first.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
+    assert.equal(first.message.messages[0].subjects[0].text, 'Goog\u034fle');
+    assert.deepEqual(first.findings.map(({ code }) => code), ['invisible_ascii_word', 'google_saml_profile_redirect', 'login_hint_recipient_lookalike']);
+    assert.deepEqual(second.findings, first.findings);
+    assert.deepEqual(second.observations, first.observations);
+  }
+});
+
+test('unreadable subjects remain coverage gaps rather than clean scans', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
+  for (const subject of ['=?UTF-8?B?!!!!?=', '=?unknown-charset?Q?hello?=', '=?UTF-8?Q?=FF?=']) {
+    const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nSubject: ${subject}\r\n\r\nOrdinary text`), { directory });
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.partialDeepStrictEqual(result.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
+    assert.ok(result.coverage.some(({ reason }) => reason.startsWith('subject_decoding_')));
+  }
+});
+
+test('formatting thresholds distinguish isolated joiners from sustained padding', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
+  for (const [length, expected] of [[99, 'no_concerns_detected'], [100, 'assessment_required']] satisfies [number, string][]) {
+    const input = new TextEncoder().encode(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nReview ${'\u180e'.repeat(length)} account`);
+    const result = await analyzeEmail(input, { directory });
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.equal(result.routing.kind, expected);
+    if (length === 100) assert.equal(result.findings[0].code, 'invisible_character_stuffing');
+  }
+});
+
+test('recipient and hint limits remain visible in routing', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const recipients = Array.from({ length: 33 }, (_, index) => `person${index}@gmail.com`).join(', ');
+  const query = new URLSearchParams(Array.from({ length: 9 }, (): [string, string] => ['login_hint', 'synthetic@gmail.com']));
+  const result = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nTo: ${recipients}\r\n\r\nhttps://google.com/?${query.toString()}`), { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.partialDeepStrictEqual(result.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
+  assert.deepEqual(result.coverage.filter(({ reason }) => ['recipient_comparison_limit', 'login_hint_limit'].includes(reason)).map(({ reason }) => reason), ['recipient_comparison_limit', 'login_hint_limit']);
+});
+
+test('transfer-decoded bodies are scanned while oversized text remains an explicit gap', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const body = Buffer.from('Review ' + '\u180e'.repeat(2000) + ' account').toString('base64');
+  const encoded = await analyzeEmail(new TextEncoder().encode(`From: sender@example.com\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${body}`), { directory });
+  if (encoded.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(encoded.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
+  assert.equal(encoded.observations.text[0].unicode.count, 2000);
+
+  const oversized = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\n\r\n' + 'a'.repeat(512 * 1024 + 1)), { directory });
+  if (oversized.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.partialDeepStrictEqual(oversized.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
+  assert.equal(oversized.message.parts[0].content.kind, 'unavailable');
+});
+
+test('delivery recipients and tolerant HTML URL spelling still produce local concerns', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
+  for (const field of ['Delivered-To', 'X-Original-To']) {
+    const input = new TextEncoder().encode(`From: sender@example.com\r\nTo: undisclosed-recipients:;\r\n${field}: synthetic@gmail.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=" https://goog\u034fle.com/accounts/samlredirect?sso_profile=example&amp;login_hint=Synthetic%40gmaiI.com ">Review</a>`);
+    const result = await analyzeEmail(input, { directory });
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.deepEqual(result.routing, { kind: 'assessment_required', reason: 'concerns_detected', gaps: [] });
+    assert.deepEqual(result.findings.map(({ code }) => code), ['invisible_url_authority', 'google_saml_profile_redirect', 'login_hint_recipient_lookalike']);
+  }
+});
+
+test('HTML Unicode evidence reaches assessment without disclosing body text', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const html = '<p>Private-body Goo<span>&#x34f;</span>gle</p><div>' + '&#x180e;'.repeat(120) + '</div>';
+  const input = new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + html);
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.equal(result.routing.kind, 'assessment_required');
+  assert.equal(result.findings.find(({ code }) => code === 'invisible_ascii_word')?.kind, 'concern');
+  assert.equal(result.findings.find(({ code }) => code === 'invisible_character_stuffing')?.kind, 'concern');
+  assert.match(result.findings.find(({ code }) => code === 'invisible_ascii_word')?.text ?? '', /html_body/);
+  assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /Private-body|Goo|\u180e|\u034f/);
+});
+
+test('HTML quotes remain observations and block boundaries do not invent interrupted words', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const html = '<div>A</div><div>&#x34f;B</div><blockquote>Goo<span>&#x34f;</span>gle</blockquote>'
+    + '<script>Goo\u034fgle</script><style>Goo\u034fgle</style><template>Goo\u034fgle</template>';
+  const input = new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + html);
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.findings.filter(({ code }) => code === 'invisible_ascii_word').map(({ kind }) => kind), ['observation']);
+});
+
+test('HTML script constructs trigger review while CSS declarations and keywords remain observations', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const html = '<div style="display:none">private-preheader</div><script>eval(atob("private-code"))</script>';
+  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.equal(result.routing.kind, 'assessment_required');
+  assert.equal(result.findings.find(({ code }) => code === 'html_script_construct')?.kind, 'concern');
+  assert.equal(result.findings.find(({ code }) => code === 'css_hiding_declaration')?.kind, 'observation');
+  assert.equal(result.findings.find(({ code }) => code === 'script_keyword_indicators')?.kind, 'observation');
+  assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /private-code|private-preheader/);
+});
+
+test('quoted scripts and ordinary hidden preheaders do not become current-message concerns', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const html = '<div style="opacity:0">preview</div><blockquote><script>eval(1)</script></blockquote>';
+  const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.findings.map(({ kind }) => kind), ['observation', 'observation', 'observation']);
+});

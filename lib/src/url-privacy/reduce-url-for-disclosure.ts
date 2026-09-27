@@ -13,6 +13,7 @@
  * Token detection is a heuristic, not a guarantee that all encoded identities are removed.
  * See docs/planning/netcraft/specs/url-privacy-check.md for the frozen first-build policy.
  */
+import { domainToUnicode } from 'node:url';
 import { parse } from 'tldts';
 import { recursiveUnescape } from './recursive-unescape.ts';
 
@@ -36,6 +37,12 @@ const HEX_MIN_LENGTH = 16;
 const DIGIT_RUN_MIN = 6;
 const hexToken = new RegExp(`^[a-f0-9]{${HEX_MIN_LENGTH},}$`, 'i');
 const digitRun = new RegExp(`[0-9]{${DIGIT_RUN_MIN},}`);
+// Role mailboxes name a function, not a person, and match ordinary words such as "information".
+// https://www.rfc-editor.org/rfc/rfc2142.html#section-3
+const roleMailboxes = new Set([
+  'info', 'marketing', 'sales', 'support', 'abuse', 'noc', 'security', 'postmaster',
+  'hostmaster', 'usenet', 'news', 'webmaster', 'www', 'uucp', 'ftp',
+]);
 
 /**
  * Recipients come from the caller's parsed message; redirect unwrapping must already be complete.
@@ -83,7 +90,8 @@ export function reduceUrlForDisclosure(input: string, recipients: readonly Recip
 
   if (domain && subdomain) {
     for (const label of subdomain.split('.')) {
-      const cause = cutCause(label, identifiers);
+      // WHATWG URL serializes IDN labels as punycode, which hides names written with accents.
+      const cause = cutCause(domainToUnicode(label) || label, identifiers);
       if (cause === null) continue;
       if (url.hostname.endsWith('.')) url.hostname = `${domain}.`;
       else url.hostname = domain;
@@ -105,7 +113,8 @@ export function reduceUrlForDisclosure(input: string, recipients: readonly Recip
     break;
   }
 
-  if (containsIdentifier(recursiveUnescape(url.href), identifiers)) {
+  if (containsIdentifier(recursiveUnescape(url.href), identifiers)
+    || containsIdentifier(domainToUnicode(url.hostname), identifiers)) {
     return { kind: 'withheld', reason: 'identifier_remains' };
   }
 
@@ -117,15 +126,20 @@ export function reduceUrlForDisclosure(input: string, recipients: readonly Recip
 // https://github.com/sublime-security/sublime-rules/blob/1f95e6d8e2f3153707b451812502741acbb4fe9b/detection-rules/link_url_with_recipient_targeting_and_special_characters.yml#L40-L48
 function recipientIdentifiers(recipients: readonly RecipientIdentity[]) {
   const literals = new Set<string>();
+  const usernames = new Set<string>();
   const fullNames = new Set<string>();
 
   for (const recipient of recipients) {
     const address = recursiveUnescape(recipient.address).toLowerCase();
     const at = address.lastIndexOf('@');
-    const username = address.slice(0, at);
+    const username = at < 0 ? '' : address.slice(0, at);
 
-    for (const identifier of [address, username]) {
-      if (identifier.length >= MIN_IDENTIFIER_LENGTH) literals.add(identifier);
+    if (address.length >= MIN_IDENTIFIER_LENGTH) literals.add(address);
+
+    // A username inside a longer word is usually coincidence, as with "jane" in "janetrading".
+    // Digits may adjoin it because lure paths often append numbers to a username.
+    if (username.length >= MIN_IDENTIFIER_LENGTH && !roleMailboxes.has(username)) {
+      usernames.add(`(?<!\\p{L})${RegExp.escape(username)}(?!\\p{L})`);
     }
 
     const words = recursiveUnescape(recipient.displayName ?? '').toLowerCase().trim().split(/\s+/u);
@@ -135,17 +149,20 @@ function recipientIdentifiers(recipients: readonly RecipientIdentity[]) {
     }
   }
 
-  return { literals: [...literals], fullNames: [...fullNames].map((pattern) => new RegExp(pattern, 'u')) };
+  return {
+    literals: [...literals],
+    patterns: [...usernames, ...fullNames].map((pattern) => new RegExp(pattern, 'u')),
+  };
 }
 
 // Sublime's strings.icontains is a literal, case-insensitive substring check.
-// Full-name separators are the only part of our policy that needs regular expressions.
+// Usernames and full names need regular expressions for word boundaries and separators.
 // https://github.com/sublime-security/sublime-rules/blob/1f95e6d8e2f3153707b451812502741acbb4fe9b/detection-rules/link_url_with_recipient_targeting_and_special_characters.yml#L40-L48
 function containsIdentifier(decoded: string, identifiers: ReturnType<typeof recipientIdentifiers>): boolean {
   const lower = decoded.toLowerCase();
 
   return identifiers.literals.some((identifier) => lower.includes(identifier))
-    || identifiers.fullNames.some((pattern) => pattern.test(lower));
+    || identifiers.patterns.some((pattern) => pattern.test(lower));
 }
 
 function cutCause(value: string, identifiers: ReturnType<typeof recipientIdentifiers>): 'identifier' | 'random' | null {

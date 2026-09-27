@@ -21,6 +21,8 @@ import addresses from 'email-addresses';
 import { extractEmailLinks, type EmailLinks } from '../email-links/extract-links.ts';
 import { domainSchema } from '../lookups/rdap.ts';
 import { ipAddressSchema } from '../lookups/ip-rdap.ts';
+import { inspectDefaultIgnorables } from '../unicode/inspect-default-ignorables.ts';
+import { inspectSignInLink } from '../link-inspection/inspect-sign-in-link.ts';
 import type { ParsedMessage } from './parse-message.ts';
 
 // IDNA conversion uses a URL host parser, which would otherwise discard a slash and its suffix.
@@ -59,6 +61,40 @@ export function observeMessage(message: ParsedMessage) {
   const html: { sourceId: string; result: EmailLinks }[] = [];
   const names: { sourceId: string; value: string; context: HostObservation['context'] }[] = [];
   const gaps: CoverageGap[] = [...message.limitations];
+  const text: { sourceId: string; context: HostObservation['context']; field: 'subject' | 'plain_body' | 'html_body'; unicode: ReturnType<typeof inspectDefaultIgnorables> }[] = [];
+  const links: { id: string; context: HostObservation['context']; result: ReturnType<typeof inspectSignInLink> }[] = [];
+  const recipients = new Map<string, { sourceId: string; address: string; domain: string }[]>();
+
+  for (const observed of message.messages) {
+    const entries: { sourceId: string; address: string; domain: string }[] = [];
+
+    for (const field of observed.addresses) {
+      if (!['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field) || field.result.kind !== 'parsed') continue;
+
+      for (const mailbox of field.result.addresses) entries.push({ sourceId: `${observed.rootPartId}/header${field.headerIndex}`, address: mailbox.address, domain: mailbox.domain });
+    }
+
+    if (entries.length > 32) gaps.push({ sourceId: observed.rootPartId, reason: 'recipient_comparison_limit' });
+    recipients.set(observed.id, entries.slice(0, 32));
+
+    for (const subject of observed.subjects) {
+      text.push({ sourceId: `${observed.rootPartId}/header${subject.headerIndex}`, field: 'subject',
+        context: observed.id === 'message' ? 'unmarked' : 'embedded_message', unicode: inspectDefaultIgnorables(subject.text) });
+    }
+  }
+
+  function inspectLink(original: string, observation: Pick<HostObservation, 'id' | 'context' | 'messageId'>) {
+    if (links.length >= 512) {
+      if (!gaps.some(({ reason }) => reason === 'link_inspection_limit')) gaps.push({ sourceId: 'message', reason: 'link_inspection_limit' });
+      return;
+    }
+
+    const url = URL.parse(original, original.trimStart().startsWith('//') ? 'https://relative.invalid' : undefined);
+    if (!url || !['https:', 'http:'].includes(url.protocol)) return;
+    const result = inspectSignInLink({ original, url, referenceIdentities: recipients.get(observation.messageId) ?? [] });
+    if (result.hintsOmitted) gaps.push({ sourceId: observation.id, reason: 'login_hint_limit' });
+    links.push({ id: observation.id, context: observation.context, result });
+  }
 
   function add(observation: Omit<HostObservation, 'host'>, host: string) {
     if (hosts.length >= 512) {
@@ -78,7 +114,19 @@ export function observeMessage(message: ParsedMessage) {
       catch { gaps.push({ sourceId: part.id, reason: 'html_extraction_failed_or_limited' }); continue; }
 
       html.push({ sourceId: part.id, result });
+
+      for (const [index, segment] of result.bodyText.entries()) {
+        text.push({ sourceId: `${part.id}/html-text${index}`, field: 'html_body',
+          context: part.messageId === 'message' ? segment.quoteContext : 'embedded_message',
+          unicode: inspectDefaultIgnorables(segment.text) });
+      }
+
       gaps.push({ sourceId: part.id, reason: 'html_quote_boundaries_heuristic' });
+
+      for (const style of result.styles) {
+        if (style.result.kind === 'unavailable') gaps.push({ sourceId: part.id, reason: style.result.reason });
+        else if (style.result.parseErrors) gaps.push({ sourceId: part.id, reason: 'css_parse_recovery' });
+      }
 
       for (const reason of result.coverage.limits) gaps.push({ sourceId: part.id, reason });
 
@@ -107,10 +155,12 @@ export function observeMessage(message: ParsedMessage) {
         if (occurrence.kind === 'image' && occurrence.alt) names.push({ sourceId: `${part.id}/html${occurrence.id}`, value: occurrence.alt, context });
         add({ id: `${part.id}/html${occurrence.id}`, sourceId: part.id, messageId: part.messageId,
           role, context, enclosingActionId }, reference.hostname);
+        if (reference.value !== null && role !== 'image') inspectLink(reference.value, { id: `${part.id}/html${occurrence.id}`, messageId: part.messageId, context });
       }
     } else {
       // Recognize literal HTTP(S) references only.
       // Punctuation, altered URLs, and forwarded prose can still make their boundaries ambiguous.
+      text.push({ sourceId: part.id, field: 'plain_body', context: part.messageId === 'message' ? 'unmarked' : 'embedded_message', unicode: inspectDefaultIgnorables(part.content.text) });
       let count = 0;
 
       for (const match of part.content.text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
@@ -123,6 +173,7 @@ export function observeMessage(message: ParsedMessage) {
         if (part.messageId !== 'message') context = 'embedded_message';
         add({ id: `${part.id}/text${match.index}`, sourceId: part.id, messageId: part.messageId,
           role: 'text-reference', context, enclosingActionId: null }, url.hostname);
+        inspectLink(match[0], { id: `${part.id}/text${match.index}`, messageId: part.messageId, context });
       }
 
       gaps.push({ sourceId: part.id, reason: 'plain_text_link_and_quote_boundaries_heuristic' });
@@ -177,7 +228,7 @@ export function observeMessage(message: ParsedMessage) {
     }
   }
 
-  return { hosts, html, names, gaps };
+  return { hosts, html, names, text, links, gaps };
 }
 
 // RFC 8601 property values are opaque until interpreted for a particular identity.

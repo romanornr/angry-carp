@@ -1,6 +1,6 @@
 # Repository instructions
 
-For authorized email analysis, use the installed `angry-carp instructions` workflow. Repository development instructions below do not replace that user workflow. Setup is documented in [the CLI guide](cli/README.md).
+For authorized email analysis in this checkout, run `./node_modules/.bin/angry-carp instructions`. Outside the checkout, use `angry-carp instructions`. If the executable is missing, follow [the CLI setup guide](cli/README.md). For connected Gmail, follow the workflow's acquisition steps before asking for an upload. Repository development instructions below do not replace that user workflow.
 
 ## Portable assessment instructions
 

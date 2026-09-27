@@ -63,7 +63,15 @@
 			"types": "./dist/reporting/report-preparation.d.ts",
 			"default": "./dist/reporting/report-preparation.js"
 		},
-		"./assessment-instructions": "./instructions/phishing-assessment.md"
+		"./assessment-instructions": "./instructions/phishing-assessment.md",
+		"./link-inspection": {
+			"types": "./dist/link-inspection/inspect-sign-in-link.d.ts",
+			"default": "./dist/link-inspection/inspect-sign-in-link.js"
+		},
+		"./unicode": {
+			"types": "./dist/unicode/inspect-default-ignorables.d.ts",
+			"default": "./dist/unicode/inspect-default-ignorables.js"
+		}
 	},
 	"files": [
 		"dist",
@@ -81,10 +89,16 @@
 	"dependencies": {
 		"@moderation-api/unicode-spoofing": "0.4.0",
 		"@zone-eu/mailsplit": "5.4.17",
+		"css-tree": "3.2.1",
 		"email-addresses": "5.0.0",
+		"libmime": "5.4.4",
 		"parse5": "8.0.1",
 		"tldts": "7.4.14",
 		"unicode-property-value-aliases-ecmascript": "2.2.1",
 		"valibot": "1.5.0"
+	},
+	"devDependencies": {
+		"@types/css-tree": "3.2.0",
+		"@types/libmime": "5.3.0"
 	}
 }

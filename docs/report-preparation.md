@@ -41,6 +41,11 @@ The new preparation contains a UUID, start time, the analysis-file digest and re
 
 ## Have the host research and draft
 
+For a Google delegation notification containing an SSO link, start with the
+[Google delegation and SSO abuse report template](report-templates/google-delegation-sso-abuse.md).
+Replace its placeholders with reviewed evidence. It does not replace channel
+verification or approval of the exact outgoing payload.
+
 Give the host `preparation.json` and [provider-abuse-reporting.md](../provider-abuse-reporting.md). Use these instructions:
 
 > Research the material allegation, the provider relationship needed for the requested action, and its current reporting channel for this preparation.

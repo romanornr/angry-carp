@@ -174,3 +174,95 @@ Relevant standards are [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322), [MIME
 The MIME adapter uses Node streams and `email-addresses`. It is separate from Flue but is not verified on Workers and is not a credential sandbox. A Workers caller would need a verified MIME adapter/runtime and its own acquisition/storage boundary. Existing pure checks and network owners remain independently callable.
 
 Standalone commands live in `cli/`; reusable output and disclosure functions live in `lib/src/email-analysis/analysis-output.ts`. Bounded file acquisition is the separate `@angry-carp/checks/node/read-input` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) records this dependency boundary. The [follow-up issues](planning/map.md#analyzer-follow-up) record known role, recipient-selection and display gaps.
+
+## Unicode concealment and sign-in links
+
+The analyzer inspects decoded subjects, plain-text MIME bodies, and extracted
+HTML body-text segments before normalization. It records `Default_Ignorable_Code_Point` counts, longest
+runs, counts by character, and at most 16 example UTF-16 offsets per field or
+HTML segment.
+Counts continue after the example limit. Each record includes the runtime
+Unicode version. Raw headers and decoded subjects remain in private full
+analysis; the model projection receives generated findings rather than text.
+
+The initial review policy raises a concern for a run of at least 100
+consecutive default-ignorable characters, or at least 100 such characters
+making up more than half of a field or HTML segment's code points. The denominator includes
+whitespace and is not a count of visible glyphs. A run between ASCII letters
+also raises a concern. This catches interrupted Latin spellings without
+claiming to identify a brand or an attacker-controlled template field.
+Embedded-message findings remain observations. Whole-body statistics do not
+separate inline plain-text quotations. Legitimate preview padding can require
+review, and these thresholds have not been calibrated against a mail corpus.
+
+Subject decoding reuses libmime's RFC 2047 decoder, already a Mailsplit
+runtime dependency. Invalid raw UTF-8, unsupported decoder charsets, malformed
+encoded-word payloads, replacement characters, and remaining encoded-word
+markers produce coverage gaps. This is bounded, tolerant extraction rather
+than full RFC conformance validation. Body decoding continues to use the
+existing MIME limits and unavailable-content records.
+
+For extracted HTTP links, inspection happens before discarding original URL
+spelling. Default-ignorable characters in the authority become evidence even
+if URL parsing removes them. The exact `google.com` and `www.google.com`
+`/accounts/samlredirect` endpoint with a nonempty `sso_profile` produces an
+observation, not a concern by itself. A profile identifier does not reveal its
+configured destination. Neither the link nor a redirect is fetched.
+
+A `login_hint` mailbox is compared with up to 32 parsed To, Cc, Delivered-To, and X-Original-To addresses
+from the same message. A local part that matches ignoring case and a different domain with an
+equal Unicode confusable skeleton produce a concern. Skeleton comparison
+preserves original domain case, so capital-I/l substitutions survive. This
+is a narrow comparison, not general mailbox similarity. Recipient headers
+are unverified and may not identify the actual account owner. Local parts,
+query values, and profile identifiers are omitted from generated findings.
+
+Link inspection is limited to 512 occurrences and eight `login_hint` values
+per link. Existing extraction limits still apply. Exhausting either new
+limit, or the recipient comparison limit, creates a coverage gap. Hint
+domains do not become network lookup targets or reporting candidates. None
+of these new findings alone promotes a Google or hint-domain registrar for
+an abuse report.
+
+The scanners use invocation-local state. Repeating analysis does not append
+observations from a prior run. No persistent cache, lock, or new command is
+needed. Source lineage, direct-port limitations, and upstream engineering
+references are in the [research review](research/invisible-unicode-detection-engineering.md).
+
+### Reusable text and link inspection
+
+HTML body text now feeds the same invisible-character checks as decoded
+subjects and plain text. Inline tag splits do not hide interrupted words.
+Quoted HTML produces observations rather than unquoted concerns. CSS-hidden
+text remains inspectable, but CSS visibility is not computed. A concealment
+finding requires assessment; it is not a definitive phishing verdict.
+
+Source-independent checks live outside `email-analysis`:
+
+- `@angry-carp/checks/unicode` exports `inspectDefaultIgnorables`.
+- `@angry-carp/checks/link-inspection` exports `inspectSignInLink`.
+
+The link inspector accepts an original spelling, its parsed URL, and optional
+`referenceIdentities`. The parsed URL must correspond to the original spelling.
+An identity has a source ID, mailbox address, and domain. A web, chat, or social
+message caller can supply identities from its own context or omit them. Results
+use `identityLookalikes` and `referenceSourceId`; they do not presume email
+recipients. No redirects are followed and no destination ownership is inferred.
+Email analysis selects recipient headers, assigns provenance and quote context,
+and turns these observations into email findings. The existing email finding
+code `login_hint_recipient_lookalike` is unchanged.
+
+### Script and CSS evidence
+
+An unquoted current-message script construct produces `html_script_construct`
+as a concern requiring assessment. Quoted and embedded-message constructs
+remain observations. Event-handler detection uses the `on*` attribute-name
+heuristic, so that construct is explicitly described as a candidate. Script
+syntax does not prove client execution or phishing. Fixed Rspamd keyword hints
+produce `script_keyword_indicators` observations, not an obfuscation verdict.
+
+Inline hiding declarations produce `css_hiding_declaration` observations.
+They do not turn an ordinary hidden preheader into a concern. Final visibility
+remains unresolved, and CSS failures and parser recovery remain coverage gaps.
+None of these findings promotes a new hosting or registrar reporting target.
+Generated findings disclose fixed labels, never script bodies or CSS values.

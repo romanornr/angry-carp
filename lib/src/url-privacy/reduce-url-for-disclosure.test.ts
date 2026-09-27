@@ -182,6 +182,35 @@ test('ignores short identifiers and a first name alone, retaining below-threshol
   });
 });
 
+test('matches usernames as whole words and ignores role mailboxes', () => {
+  for (const [input, recipient] of [
+    ['https://phish.example/information/login', { address: 'info@corp.example' }],
+    ['https://support-verify.example/', { address: 'support@corp.example' }],
+    ['https://phish.example/janetrading/', { address: 'jane@corp.example' }],
+    ['https://phish.example/login', { address: 'noatsign' }],
+  ] satisfies [string, RecipientIdentity][]) {
+    assert.deepEqual(reduceUrlForDisclosure(input, [recipient]), { kind: 'disclosable', url: input, cuts: [] });
+  }
+
+  for (const segment of ['jane', 'jane2024', 'hi-jane', 'JANE']) {
+    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${segment}/next`, [{ address: 'jane@corp.example' }]), {
+      kind: 'disclosable', url: 'https://phish.example/',
+      cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
+    });
+  }
+});
+
+test('checks internationalized host labels in their Unicode form', () => {
+  const recipient = [{ address: 'user@example.com', displayName: 'Élodie Martin' }];
+
+  assert.deepEqual(reduceUrlForDisclosure('https://élodie-martin.example/', recipient), {
+    kind: 'withheld', reason: 'identifier_remains',
+  });
+  assert.deepEqual(reduceUrlForDisclosure('https://élodie-martin.phish.example/login', recipient), {
+    kind: 'disclosable', url: 'https://phish.example/login', cuts: [{ kind: 'subdomain_removed', cause: 'identifier' }],
+  });
+});
+
 test('withholds malformed URLs and unsupported schemes without disclosing the input', () => {
   for (const input of ['', 'not a url', '/relative', 'https://', 'https://[broken]/', 'https://host:99999/']) {
     assert.deepEqual(reduceUrlForDisclosure(input, recipients), { kind: 'withheld', reason: 'invalid_url' });

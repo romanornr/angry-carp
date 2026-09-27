@@ -66,3 +66,68 @@ Only parse5's public `parse` function is called. No serializer, streaming, brows
 parse5 is pinned to `8.0.1`; entities is transitive and locked to `8.1.0`. Before updating, review exact release age, changes, advisories, dependencies, install hooks, archive integrity and available signatures. Update the recorded parser version with the package, run `npm test` and `npm run check:types`, and review malformed-HTML and disclosure behavior. No automatic updates run. [Artifact review](research/email-link-extraction.md#accepted-dependencies-and-implementation), [ADR 0010](adr/0010-extract-email-link-roles.md) and [scanner precedents](research/email-link-scanner-precedents.md) record the evidence and decisions.
 
 The standalone command belongs to `cli/` and consumes the `@angry-carp/checks/email-links` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) separates it from Flue; the public library owns both extraction and `summarizeEmailLinks`.
+
+## Body text for Unicode inspection
+
+The same traversal now returns `bodyText` segments alongside references. Text
+nodes are already entity-decoded by parse5. Inline elements preserve word
+continuity, while structural block elements and skipped subtrees separate
+segments. Each segment carries `quoteContext`. Head content, script, style,
+template, SVG, and foreign subtrees do not supply body text.
+
+These segments describe extracted text, not computed visibility. Text styled
+with CSS remains available for inspection, including hidden preheaders. The
+existing unsupported-style coverage gap remains. Image alternative text stays
+in image observations rather than being inserted into body text.
+
+Unicode example offsets address the individual decoded segment in UTF-16,
+not the original HTML or MIME bytes. Segment IDs in email analysis use
+`<part-id>/html-text<index>`. Their source is the corresponding HTML part.
+The host-only summary excludes body text. Node and occurrence limits still
+stop traversal and report partial coverage, including unexamined body text.
+The existing input-size bound limits retained text, and each call starts with
+fresh state.
+
+The traversal design cites Rspamd's pinned `html_append_tag_content` function
+in the code. This extension is independently implemented over parse5, not a
+translation of Rspamd's CSS-aware parser. See the
+[provenance notice](../lib/licenses/README.md#rspamd-html-traversal-precedent).
+
+## Script constructs and inline CSS declarations
+
+The existing traversal now collects `scripts` and `styles`. Both retain
+source spans into supplied HTML but no script payloads or raw style values.
+The host-only summary continues to select its fields explicitly.
+
+Script observations distinguish JavaScript script elements, external scripts,
+`on*` event-handler candidates, and JavaScript URLs in selected navigation
+attributes. HTML entities are decoded by parse5; URL parsing also recognizes
+ASCII tabs and newlines within a scheme. JSON data blocks are not classified
+as JavaScript. Unknown `on*` attributes are candidates rather than verified
+browser event handlers. External script bodies are not fetched.
+
+Rspamd's thirteen script keywords are matched with ASCII boundaries and case
+folding. Labels preserve upstream order and appear once per construct. This
+small matcher is a TypeScript translation with its Apache-2.0 notice. It does
+not parse JavaScript or unpack arbitrary obfuscation. Comments and strings can
+match; concatenated or escaped spellings can evade it. See the
+[source review](research/html-javascript-detection-precedents.md).
+
+For inline style attributes, CSSTree parses declaration lists, including CSS
+comments and escaped identifiers. Fixed observations identify `display:none`,
+`visibility:hidden`, `visibility:collapse`, and zero opacity. Duplicates are
+collapsed. Declarations remain evidence even if a later declaration overrides
+them. No cascade winner, inherited visibility, or browser rendering is inferred.
+CSS parsing never removes text from Unicode inspection.
+
+Each HTML extraction retains at most 200 script constructs and 200 inline
+style results. Further elements remain a coverage gap. A style attribute over
+16,384 UTF-16 code units is not parsed. CSS parse failures and parser recovery
+are recorded without copying parser messages that could disclose content.
+Existing node, link, and input limits still apply. All collector state belongs
+to one invocation; no locks, network resources, or task injections are needed.
+
+Unsupported script execution and CSS resolution remain explicit gaps. Skipped
+SVG, templates, and foreign subtrees are still unexamined. Stylesheets,
+selectors, custom properties, and computed visibility need a separate
+implementation. See the [CSS engineering review](research/css-visibility-engineering.md).

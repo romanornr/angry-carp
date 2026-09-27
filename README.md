@@ -32,7 +32,7 @@
 
 </div>
 
-An AI agent is optional. Today it is the easiest way to reach your Gmail, through the agent's own connector instead of Google's API setup. Without one, save the email as a file and check it from the terminal.
+An AI agent is optional. Today it is the easiest way to reach Gmail: Codex can fetch the original through its connector, with no Google API setup. Without one, save the email as a file and check it from the terminal.
 
 > [!TIP]
 > **Try it with Codex, Claude Code or another coding agent.** Paste this, using your existing account:
@@ -144,7 +144,7 @@ Do not open links from the emails.
 
 Your agent needs shell access and Node.js 24. Installation follows its usual approval process. You do not need Flue or an MCP server.
 
-<img src="assets/icons/gmail.svg" width="22" height="22" alt="" /> **Use your Codex or Claude Gmail connector.** Ask your agent to check a message or batch from Gmail through its existing connection. The checks need original messages, not just previews. If the connector cannot provide them, supply an original `.eml` file.
+<img src="assets/icons/gmail.svg" width="22" height="22" alt="" /> **Use Codex's Gmail connector.** Ask Codex to check a message from Gmail through its existing connection. It saves the original to a private file without reading it into the conversation. Other agents' connectors, including Claude's, would show the whole email to the model, so the workflow asks them for an original `.eml` file instead.
 
 **No shell access?** The [portable assessment playbook](phishing-triage.md) works in any AI chat, with nothing to install. Give it a redacted email and any lookup evidence you gathered yourself.
 
@@ -543,7 +543,7 @@ No. It prepares and checks reports to providers, and you send them. Mailbox chan
 Under a minute for the checks themselves. Parsing is instant, and DNS and registry lookups share a 45-second limit. The optional AI step adds the model's time.
 
 **Does it work with Outlook or other mail?**
-Yes, if your mail app can save the original message as an `.eml` file: Outlook on the web, Apple Mail, Thunderbird and Fastmail all can. Outlook desktop's `.msg` format is not supported. Gmail also works through your coding agent's connector.
+Yes, if your mail app can save the original message as an `.eml` file: Outlook on the web, Apple Mail, Thunderbird and Fastmail all can. Outlook desktop's `.msg` format is not supported. Gmail also works through Codex's connector.
 
 **Does it send anything anywhere?**
 Only what the checks need: domain names and IP addresses go to DNS and domain registries. If you use the optional AI step, the evidence you selected and the email text you cleaned up go to the model. See [what leaves your machine](#what-leaves-your-machine) for details, including other AI hosts.

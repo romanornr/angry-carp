@@ -17,12 +17,19 @@
  */
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import * as v from 'valibot';
+import { inspectHidingDeclarations } from '../css/inspect-hiding-declarations.ts';
+import { inspectHtmlScript } from '../javascript/inspect-html-script.ts';
 
 export const MAX_HTML_BYTES = 512 * 1024;
 const MAX_OCCURRENCES = 200;
 const MAX_NODES = 20_000;
 const MAX_REFERENCE_LENGTH = 4096;
 const MAX_TEXT_LENGTH = 256;
+// Tags that end a word, such as <p> and <br>. Inline tags such as <b> join text,
+// so "Pay<b>Pal</b>" stays one word. CSS is not evaluated.
+const TEXT_BOUNDARIES = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt',
+  'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header',
+  'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'td', 'th', 'tr', 'ul']);
 
 const htmlSchema = v.pipe(v.string(), v.maxLength(MAX_HTML_BYTES), v.check(
   (html) => new TextEncoder().encode(html).byteLength <= MAX_HTML_BYTES,
@@ -52,6 +59,7 @@ type Image = OccurrenceSource & {
 };
 
 type Occurrence = Anchor | Image;
+type BodyText = { quoteContext: OccurrenceSource['quoteContext']; text: string };
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
 
@@ -59,7 +67,18 @@ type Element = DefaultTreeAdapterMap['element'];
 export function extractEmailLinks(input: string) {
   const html = v.parse(htmlSchema, input);
   const occurrences: Occurrence[] = [];
-  const limits = new Set<'node_limit' | 'occurrence_limit' | 'reference_limit' | 'text_limit'>();
+  const bodyText: BodyText[] = [];
+  const styles: { elementSpan: Span | null; result: ReturnType<typeof inspectHidingDeclarations> }[] = [];
+  const scripts: { quoteContext: OccurrenceSource['quoteContext']; elementSpan: Span | null; construct: ReturnType<typeof inspectHtmlScript>[number] }[] = [];
+  let textChunks: string[] = [];
+  let textContext: BodyText['quoteContext'] = 'unmarked';
+
+  function flushBodyText() {
+    if (textChunks.length) bodyText.push({ quoteContext: textContext, text: textChunks.join('') });
+    textChunks = [];
+  }
+
+  const limits = new Set<'node_limit' | 'occurrence_limit' | 'reference_limit' | 'text_limit' | 'script_limit' | 'style_limit'>();
   const unsupported = {
     base: 0, srcset: 0, style: 0, svg: 0, form: 0, script: 0,
     template: 0, comment: 0, foreign: 0, otherUrlAttribute: 0,
@@ -74,13 +93,25 @@ export function extractEmailLinks(input: string) {
       parseErrors.set(error.code, (parseErrors.get(error.code) ?? 0) + 1);
     },
   });
+
   // Carry the enclosing link through one depth-first walk to avoid comparing every image with every link.
-  const stack: { node: Node; anchor: Anchor | null; quoted: boolean }[] = [{ node: document, anchor: null, quoted: false }];
+  // Rspamd, a spam filter, adds the same word breaks while walking HTML.
+  // Written from scratch on our parse5 walk, so no Rspamd code is copied.
+  // https://github.com/rspamd/rspamd/blob/763b21fbd5691ffca33cadd4de5c4394910d6a03/src/libserver/html/html.cxx#L1975-L2245
+  type Frame = { kind: 'node'; node: Node; anchor: Anchor | null; quoted: boolean; body: boolean }
+    | { kind: 'boundary' };
+
+  const stack: Frame[] = [{ kind: 'node', node: document, anchor: null, quoted: false, body: true }];
   let visitedNodes = 0;
 
   while (stack.length > 0) {
     const frame = stack.pop();
     if (!frame) break;
+
+    if (frame.kind === 'boundary') {
+      flushBodyText();
+      continue;
+    }
 
     if (++visitedNodes > MAX_NODES) {
       limits.add('node_limit');
@@ -90,6 +121,14 @@ export function extractEmailLinks(input: string) {
     const { node } = frame;
     let anchor = frame.anchor;
     let quoted = frame.quoted;
+    let body = frame.body;
+
+    if ('value' in node && body) {
+      const context = quoted ? 'marked_quote' : 'unmarked';
+      if (context !== textContext) flushBodyText();
+      textContext = context;
+      textChunks.push(node.value);
+    }
 
     if ('value' in node && anchor) {
       const text = anchor.text + node.value;
@@ -104,10 +143,30 @@ export function extractEmailLinks(input: string) {
 
     if ('tagName' in node) {
       const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
+      if (node.tagName === 'head') body = false;
+
+      if (TEXT_BOUNDARIES.has(node.tagName) || ['head', 'svg', 'template', 'script', 'style'].includes(node.tagName)
+          || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+        flushBodyText();
+        stack.push({ kind: 'boundary' });
+      }
       // gmail_quote is a client marker, not proof of authorship. Keep its contents as observations.
       // Talon's cut_gmail_quote: https://github.com/mailgun/talon/blob/9703f59b197846a624bc96ca3c0dbe00ccb51047/talon/html_quotations.py#L155-L165
       if (node.tagName === 'blockquote' || (node.tagName === 'div' &&
           attrs.get('class')?.split(/[\t\n\f\r ]+/).includes('gmail_quote'))) quoted = true;
+
+      if (scripts.length < MAX_OCCURRENCES) {
+        for (const construct of inspectHtmlScript(node, attrs)) {
+          if (scripts.length === MAX_OCCURRENCES) { limits.add('script_limit'); break; }
+          scripts.push({ quoteContext: quoted ? 'marked_quote' : 'unmarked', elementSpan: span(node.sourceCodeLocation), construct });
+        }
+      } else limits.add('script_limit');
+
+      if (attrs.has('style')) {
+        if (styles.length < MAX_OCCURRENCES) styles.push({ elementSpan: span(node.sourceCodeLocation), result: inspectHidingDeclarations(attrs.get('style') ?? '') });
+        else limits.add('style_limit');
+      }
+
       if (attrs.has('srcset')) unsupported.srcset++;
       if (attrs.has('style') || node.tagName === 'style') unsupported.style++;
       if (node.tagName === 'base') unsupported.base++;
@@ -169,12 +228,17 @@ export function extractEmailLinks(input: string) {
 
     if ('childNodes' in node) {
       for (let index = node.childNodes.length - 1; index >= 0; index--) {
-        stack.push({ node: node.childNodes[index], anchor, quoted });
+        stack.push({ kind: 'node', node: node.childNodes[index], anchor, quoted, body });
       }
     }
   }
 
+  flushBodyText();
+
   return {
+    bodyText,
+    scripts,
+    styles,
     parser: { name: 'parse5', version: '8.0.1', scriptingEnabled: false },
     source: { kind: 'supplied_html', offsetUnit: 'utf16', enclosure: 'recovered_tree' },
     embeddedResourceResolution: 'unavailable',

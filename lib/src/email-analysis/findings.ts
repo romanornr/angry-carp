@@ -22,6 +22,51 @@ type Finding = { kind: 'observation' | 'concern'; code: string; text: string; ev
 export function deriveFindings(evidence: AnalysisEvidence) {
   const findings: Finding[] = [];
 
+  for (const html of evidence.observations.html) {
+    const part = evidence.message.parts.find(({ id }) => id === html.sourceId);
+
+    for (const [index, script] of html.result.scripts.entries()) {
+      const kind = script.quoteContext === 'unmarked' && part?.messageId === 'message' ? 'concern' : 'observation';
+      findings.push({ kind, code: 'html_script_construct', evidenceIds: [`${html.sourceId}/script${index}`],
+        text: `HTML contains a ${script.construct.kind}. This is supplied syntax, not proof that a mail client executed it or that the message is phishing.` });
+
+      if (script.construct.indicators.length) findings.push({ kind: 'observation', code: 'script_keyword_indicators',
+        evidenceIds: [`${html.sourceId}/script${index}`],
+        text: `Script syntax contains these fixed Rspamd keyword hints: ${script.construct.indicators.join(', ')}. Keywords can occur in comments or strings and do not prove obfuscation.` });
+    }
+
+    for (const [index, style] of html.result.styles.entries()) {
+      if (style.result.kind !== 'inspected' || !style.result.declarations.length) continue;
+      findings.push({ kind: 'observation', code: 'css_hiding_declaration', evidenceIds: [`${html.sourceId}/style${index}`],
+        text: `Inline CSS contains ${style.result.declarations.join(', ')}. Declarations may be overridden; final visibility is unresolved. Hidden preheaders are also used in legitimate mail.` });
+    }
+  }
+
+  for (const item of evidence.observations.text) {
+    const stats = item.unicode;
+    // These thresholds are starting guesses, not tuned on real mail.
+    const stuffing = stats.longestRun >= 100 || (stats.count >= 100 && stats.count * 2 > stats.codePoints);
+    const kind = item.context === 'unmarked' ? 'concern' : 'observation';
+
+    if (stuffing) findings.push({ kind, code: 'invisible_character_stuffing', evidenceIds: [item.sourceId],
+      text: `${item.field} contains ${stats.count} default-ignorable characters among ${stats.codePoints} code points; longest run ${stats.longestRun}. Unicode ${stats.unicodeVersion}. This is concealment evidence requiring review, not proof of phishing.` });
+    if (stats.asciiWordInterruptions) findings.push({ kind, code: 'invisible_ascii_word', evidenceIds: [item.sourceId],
+      text: `${item.field} contains ${stats.asciiWordInterruptions} default-ignorable runs between ASCII letters. Original spellings need review; no brand identity or attacker-controlled template field is established.` });
+  }
+
+  for (const link of evidence.observations.links) {
+    const kind = link.context === 'unmarked' ? 'concern' : 'observation';
+    const result = link.result;
+
+    if (result.authorityUnicode.count) findings.push({ kind, code: 'invisible_url_authority', evidenceIds: [link.id],
+      text: `A link authority contains ${result.authorityUnicode.count} default-ignorable characters before URL normalization. Its normalized host alone does not preserve that spelling.` });
+    if (result.googleSamlProfile) findings.push({ kind: 'observation', code: 'google_saml_profile_redirect', evidenceIds: [link.id],
+      text: 'A Google SAML redirect link selects an SSO profile. The configured sign-in destination and its operator are unknown. Legitimate organizations also use this flow; the link was not visited.' });
+    if (result.identityLookalikes.length) findings.push({ kind, code: 'login_hint_recipient_lookalike',
+      evidenceIds: [link.id, ...new Set(result.identityLookalikes.map(({ referenceSourceId }) => referenceSourceId))],
+      text: 'A login_hint mailbox matches a supplied recipient local part ignoring case, but a different domain with the same Unicode confusable skeleton. This is a recipient lookalike, not evidence of destination ownership. Recipient headers are unverified; this comparison does not establish mailbox equivalence.' });
+  }
+
   // Inspect every recorded occurrence independently of reference selection and comparison budgets.
   // Chromium applies script checks per label, not across the full hostname:
   // https://github.com/chromium/chromium/blob/fcd1720dfbc767af07055b27f303207fab09c45d/components/url_formatter/url_formatter.cc#L325-L350

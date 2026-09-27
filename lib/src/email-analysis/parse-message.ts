@@ -17,6 +17,7 @@ import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Splitter, type SplitterChunk } from '@zone-eu/mailsplit';
 import addresses from 'email-addresses';
+import libmime from 'libmime';
 import { parseAuthenticationResults, parseDkimSignature } from './authentication-headers.ts';
 
 export const MAX_MESSAGE_BYTES = 10 * 1024 * 1024;
@@ -59,6 +60,7 @@ export type ParsedMessage = {
     id: string;
     rootPartId: string;
     addresses: AddressFields;
+    subjects: { headerIndex: number; text: string }[];
     authentication: { headerIndex: number; result: ReturnType<typeof parseAuthenticationResults> }[];
     signatures: { headerIndex: number; result: ReturnType<typeof parseDkimSignature> }[];
   }[];
@@ -120,6 +122,32 @@ export async function parseMessage(bytes: Uint8Array, signal: AbortSignal): Prom
       message.parts.push(part);
 
       if (node.root) message.messages.push({ id: messageId, rootPartId: id, addresses: readAddresses(headers),
+        subjects: headers.flatMap((header, headerIndex) => {
+          if (header.name !== 'subject') return [];
+          const sourceId = `${id}/header${headerIndex}`;
+
+          try {
+            // Mailsplit hands over raw header bytes. Decode them as UTF-8 first, then the =?charset?...?= encoded parts.
+            // The encoded parts use libmime's decoder, already installed with Mailsplit: https://github.com/nodemailer/libmime/blob/75c3f3e9ac7303dd8def5c79bb4e4f823225943b/lib/libmime.js#L348-L382
+            const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(header.value, 'binary'));
+
+            // libmime quietly guesses on bad input, so record a coverage gap whenever it would have to.
+            for (const word of raw.matchAll(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi)) {
+              new TextDecoder(word[1].split('*')[0], { fatal: true });
+              if (word[2].toLowerCase() === 'b' && !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(word[3])) throw new Error('Invalid encoded subject.');
+              if (word[2].toLowerCase() === 'q' && /=(?![0-9a-f]{2})/i.test(word[3])) throw new Error('Invalid encoded subject.');
+            }
+
+            const text = libmime.decodeWords(raw.replace(/\r?\n[ \t]+/g, ' '));
+            if (text.includes('=?') || text.includes('\uFFFD')) message.limitations.push({ sourceId, reason: 'subject_decoding_incomplete' });
+
+            return [{ headerIndex, text }];
+          } catch {
+            message.limitations.push({ sourceId, reason: 'subject_decoding_failed' });
+
+            return [];
+          }
+        }),
         authentication: headers.flatMap((header, headerIndex) => {
           if (header.name !== 'authentication-results') return [];
           return [{ headerIndex, result: parseAuthenticationResults(header.value) }];
@@ -215,7 +243,7 @@ export async function parseMessage(bytes: Uint8Array, signal: AbortSignal): Prom
 
 function readAddresses(headers: Header[]): AddressFields {
   return headers.flatMap((header, headerIndex): AddressFields => {
-    if (!['from', 'sender', 'reply-to', 'return-path'].includes(header.name)) return [];
+    if (!['from', 'sender', 'reply-to', 'return-path', 'to', 'cc', 'delivered-to', 'x-original-to'].includes(header.name)) return [];
 
     if (Buffer.byteLength(header.value) > 16 * 1024) {
       return [{ headerIndex, field: header.name, result: { kind: 'unparsed', reason: 'header_limit' } }];
@@ -229,6 +257,7 @@ function readAddresses(headers: Header[]): AddressFields {
       let parsed: ReturnType<typeof addresses.parseFrom>;
       if (header.name === 'from') parsed = addresses.parseFrom(header.value);
       else if (header.name === 'reply-to') parsed = addresses.parseReplyTo(header.value);
+      else if (['to', 'cc', 'delivered-to', 'x-original-to'].includes(header.name)) parsed = addresses.parseAddressList(header.value);
       else {
         const mailbox = addresses.parseSender(header.value);
         parsed = null;

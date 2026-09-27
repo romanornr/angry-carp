@@ -143,6 +143,8 @@ Use a courteous, factual, professional tone. Open with the concrete reason for r
 
 There is no minimum word count or required section layout. Let the evidence and the provider's submission requirements determine the length. Keep useful headings and identifiers; remove repetition rather than structure. Avoid repeating the same conclusion under separate summary and assessment headings. Internal labels such as "High confidence" do not explain the abuse. Omit generic policy appeals, dramatic accusations, speculative attacker motives, and requests the recipient cannot fulfill.
 
+Describe investigation limits in ordinary language, naming who checked what. For example, when accurate, write "I haven't followed the redirect, so I don't know which site it leads to" instead of "No link was visited; the final destination and its operator are unknown." Use first person only when it accurately represents the approved reporter's investigation. Preserve the uncertainty without adding boilerplate disclaimers or implying that a page was inspected.
+
 Read the draft as a busy recipient. Can they tell what is wrong, locate the exact resource, find the supporting evidence, and understand the request on the first read? Remove anything that makes those tasks harder. A shorter report is useful only if those answers remain clear.
 
 ### Initial registrar reports

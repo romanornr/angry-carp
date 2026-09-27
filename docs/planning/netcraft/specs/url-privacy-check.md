@@ -41,7 +41,7 @@ Neither result may contain any removed value or identifier; results may be logge
 Built from `recipients`, compared case-insensitively on percent-decoded text:
 
 - each address as given, lowercased, and its percent-encoded form;
-- the local part as a username;
+- the local part as a username, matched only where no letter adjoins it, so `jane` matches `jane2024` but not `janetrading`. An address without `@` has no username. RFC 2142 role mailboxes such as `info` and `support` are not usernames;
 - the full display name, when it has at least two words, matched with its words joined by nothing or by any of `.`, `-`, `_`, `+` or a space. A first name alone is not an identifier.
 
 Ignore identifiers shorter than `MIN_IDENTIFIER_LENGTH` (3). Base64, hex and hashed forms are not searched; the cutting rules remove them.
@@ -50,10 +50,10 @@ Ignore identifiers shorter than `MIN_IDENTIFIER_LENGTH` (3). Base64, hex and has
 
 1. Parse with the WHATWG `URL`. Withhold `invalid_url` if it throws, `unsupported_scheme` unless the scheme is `http:` or `https:`.
 2. Remove userinfo, the query and the fragment unconditionally, recording a cut for each that was present.
-3. Split the hostname into the registrable domain and the subdomain labels, using the Public Suffix List including private domains, so tenants such as `name.pages.dev` stay whole. IP literals and hosts without a registrable domain keep their hostname unchanged. If any subdomain label contains an identifier or is random-looking, remove all subdomain labels.
+3. Split the hostname into the registrable domain and the subdomain labels, using the Public Suffix List including private domains, so tenants such as `name.pages.dev` stay whole. IP literals and hosts without a registrable domain keep their hostname unchanged. If any subdomain label, compared in its Unicode form, contains an identifier or is random-looking, remove all subdomain labels.
 4. Walk the path segments, percent-decoding each repeatedly until stable for matching only. Cut the path before the first segment that contains an identifier or is random-looking; the result ends in `/`.
 5. Serialise with the WHATWG `URL`, keeping the scheme, host and port.
-6. Final gate: if any identifier still appears in the percent-decoded result, withhold `identifier_remains`.
+6. Final gate: if any identifier still appears in the percent-decoded result or in the Unicode form of its hostname, withhold `identifier_remains`.
 
 **Random-looking** (named constants, to be calibrated on sample URLs after the build): a decoded segment or label of at least `RANDOM_MIN_LENGTH` (8) characters drawn from `[A-Za-z0-9_\-=+/.~]` that contains both a letter and a digit, or at least `CASE_CHANGE_MIN` (2) lowercase-to-uppercase transitions; or hex of at least 16 characters; or a UUID; or a run of at least 6 digits. `index.html` and `wp-content` are not random-looking; `xICcxSqs`, base64 of an address and hex of an address are.
 

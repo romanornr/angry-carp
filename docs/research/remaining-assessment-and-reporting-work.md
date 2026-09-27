@@ -1,5 +1,8 @@
 # Domain relationships and reporting-time research
 
+Later case review: [delegation phishing workflow gaps](delegation-phishing-workflow-gaps.md)
+records the September 26 screening, attribution, privacy, and reporting failures.
+
 Research date: 2026-09-23. Baseline: `3d7d063`. Proposal only; neither ticket is implemented by this note.
 
 Implementation update: ticket 22 is implemented with two paired synthetic evaluations. The operator selected existing-host research for ticket 18. [ADR 0015](../adr/0015-attribute-host-report-research.md) and the [command guide](../report-preparation.md) describe the implementation; the proposals below preserve the research history.

@@ -10,6 +10,9 @@ const reporting = (await readFile(new URL('../provider-abuse-reporting.md', impo
 const preparation = (await readFile(new URL('../docs/report-preparation.md', import.meta.url), 'utf8'))
   .replaceAll('npm --silent run report --', 'angry-carp report')
   .replace('](../provider-abuse-reporting.md)', '](#provider-abuse-reporting)')
+  .replace('](report-templates/google-delegation-sso-abuse.md)', '](#google-delegation-and-sso-abuse-report-template)')
   .replace('[ADR 0015](adr/0015-attribute-host-report-research.md)', 'ADR 0015');
+const googleReportTemplate = (await readFile(new URL('../docs/report-templates/google-delegation-sso-abuse.md', import.meta.url), 'utf8'))
+  .replace('](../report-preparation.md)', '](#prepare-a-report-with-your-ai-host)');
 const triage = await readFile(new URL('../phishing-triage.md', import.meta.url), 'utf8');
-await writeFile(new URL('reporting.md', output), reporting + '\n' + preparation + '\n' + triage);
+await writeFile(new URL('reporting.md', output), reporting + '\n' + preparation + '\n' + googleReportTemplate + '\n' + triage);

@@ -112,3 +112,70 @@ test('model summary contains only selected hosts, roles, relationships and cover
   ]);
   assert.doesNotMatch(JSON.stringify(summary), /private-|[/?#@]/);
 });
+
+test('body text joins inline nodes, decodes once, and separates blocks and quote contexts', () => {
+  const html = '<title>excluded</title><p>Goo<span>&#x34f;</span>gle &amp;#x34f;</p>'
+    + '<div>A</div><div>&#x34f;B</div><blockquote>quoted<span> text</span></blockquote><p>tail</p>';
+  const result = extractEmailLinks(html);
+  const expected = [
+    { quoteContext: 'unmarked', text: 'Goo\u034fgle &#x34f;' },
+    { quoteContext: 'unmarked', text: 'A' },
+    { quoteContext: 'unmarked', text: '\u034fB' },
+    { quoteContext: 'marked_quote', text: 'quoted text' },
+    { quoteContext: 'unmarked', text: 'tail' },
+  ];
+  assert.deepEqual(result.bodyText, expected);
+  assert.deepEqual(extractEmailLinks(html).bodyText, expected);
+  assert.doesNotMatch(JSON.stringify(summarizeEmailLinks(result)), /quoted text|Goo|tail/);
+});
+
+test('body text preserves CSS-hidden evidence and excludes unexamined executable subtrees', () => {
+  const result = extractEmailLinks('<div style="display:none">hidden\u034ftext</div>'
+    + '<p>before<script>privateScript</script>after<style>privateStyle</style>end</p>'
+    + '<template>privateTemplate</template><svg><text>privateSvg</text></svg>');
+  assert.deepEqual(result.bodyText.map(({ text }) => text), ['hidden\u034ftext', 'before', 'after', 'end']);
+  assert.equal(result.coverage.unsupported.script, 1);
+  assert.equal(result.coverage.unsupported.style, 2);
+});
+
+test('body text reports partial traversal when link retention stops the walk', () => {
+  const result = extractEmailLinks('<p>examined</p>' + '<a href="https://example.com">x</a>'.repeat(201) + '<p>unexamined</p>');
+  assert.deepEqual(result.coverage.limits, ['occurrence_limit']);
+  assert.equal(result.bodyText[0].text, 'examined');
+  assert.equal(result.bodyText.map(({ text }) => text).join('').includes('unexamined'), false);
+});
+
+test('script collection distinguishes constructs from prose and data without retaining payloads', () => {
+  const html = '<p>javascript eval atob</p><script type="application/ld+json">{"eval":"private-json"}</script>'
+    + '<script>eval(atob("private-payload"))</script><script type="module" src="https://example.com/private-script"></script>'
+    + '<img onerror="String.fromCharCode(65)"><a href="java&#x09;script:eval(1)">click</a>'
+    + '<blockquote><script>fetch("private-url")</script></blockquote>';
+  const result = extractEmailLinks(html);
+  assert.deepEqual(result.scripts.map(({ quoteContext, construct }) => ({ quoteContext, construct })), [
+    { quoteContext: 'unmarked', construct: { kind: 'script_element', indicators: ['atob', 'eval'] } },
+    { quoteContext: 'unmarked', construct: { kind: 'external_script', indicators: [] } },
+    { quoteContext: 'unmarked', construct: { kind: 'event_handler_candidate', indicators: ['fromCharCode'] } },
+    { quoteContext: 'unmarked', construct: { kind: 'javascript_url', indicators: ['eval'] } },
+    { quoteContext: 'marked_quote', construct: { kind: 'script_element', indicators: ['fetch'] } },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result.scripts), /private-/);
+  assert.doesNotMatch(JSON.stringify(summarizeEmailLinks(result)), /private-/);
+});
+
+test('script and CSS result limits report partial coverage and CSS never suppresses text', () => {
+  const result = extractEmailLinks('<div style="display:&#110;one">hidden evidence</div>'
+    + '<script>eval(1)</script>'.repeat(201));
+  assert.deepEqual(result.bodyText, [{ quoteContext: 'unmarked', text: 'hidden evidence' }]);
+  assert.deepEqual(result.styles[0].result, { kind: 'inspected', declarations: ['display:none'], parseErrors: 0 });
+  assert.equal(result.scripts.length, 200);
+  assert.ok(result.coverage.limits.includes('script_limit'));
+  const styles = extractEmailLinks('<div style="opacity:0">text</div>'.repeat(201));
+  assert.equal(styles.styles.length, 200);
+  assert.ok(styles.coverage.limits.includes('style_limit'));
+});
+
+test('malformed HTML retains script constructs while escaped markup stays text', () => {
+  const result = extractEmailLinks('<p>&lt;script&gt;eval(1)&lt;/script&gt;<img onerror=eval(1)><script>atob("x")');
+  assert.deepEqual(result.scripts.map(({ construct }) => construct.kind), ['event_handler_candidate', 'script_element']);
+  assert.deepEqual(result.bodyText, [{ quoteContext: 'unmarked', text: '<script>eval(1)</script>' }]);
+});
