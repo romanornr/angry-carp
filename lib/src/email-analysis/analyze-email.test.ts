@@ -488,6 +488,7 @@ test('reporting leads use concerns beyond the recorded finding limit', async (t)
 
 test('mixed-script findings request assessment without references or reporting attribution', async (t) => {
   t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
   // Use the real directory with an unrelated sender, so no target brand is selected.
   const result = await analyzeEmail(new TextEncoder().encode(
     'From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://pаypäl.com/login">Open</a>'), { directory });
@@ -721,6 +722,7 @@ test('quoted and embedded authorization links do not require current-recipient c
     assert.deepEqual(result.findings.map(({ code, kind }) => ({ code, kind })),
       [{ code: 'microsoft_oauth_authorization', kind: 'observation' }]);
     assert.equal(result.coverage.some(({ reason }) => reason.startsWith('recipient_comparison_')), false);
+
     // Existing skipped-lookup policy still makes quoted and embedded hosts incomplete checks.
     assert.partialDeepStrictEqual(result.routing, { kind: 'assessment_required', reason: 'incomplete_checks' });
   }
@@ -842,4 +844,28 @@ test('quoted scripts and ordinary hidden preheaders do not become current-messag
   const result = await analyzeEmail(new TextEncoder().encode('From: sender@example.com\r\nContent-Type: text/html\r\n\r\n' + html), { directory });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.findings.map(({ kind }) => kind), ['observation', 'observation', 'observation']);
+});
+
+test('a Google parent host does not resemble its directory subdomains or produce registrar leads', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+  const input = Buffer.from('From: Google <delegation-noreply@google.com>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://google.com/accounts/samlredirect?sso_profile=x">Sign in</a>');
+  const result = await analyzeEmail(input, { directory });
+  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
+  assert.ok(result.comparisons.some(({ result }) => result.kind === 'compared'
+    && result.observed.ascii === 'google.com' && result.reference.ascii === 'chat.google.com'
+    && result.relationship === 'same_registrable_domain'));
+  assert.equal(result.findings.some(({ code }) => code === 'domain_resemblance'), false);
+  assert.equal(result.reportingCandidates.some(({ serviceRole }) => serviceRole === 'registrar'), false);
+});
+
+test('hidden link characters use singular and plural finding text', async (t) => {
+  t.mock.method(globalThis, 'fetch', fixtureFetch([]));
+
+  for (const [padding, expected] of [['\u034f', 'A link contains 1 hidden character in'], ['\u034f\u034f', 'A link contains 2 hidden characters in']]) {
+    const input = Buffer.from(`From: sender@example.com\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href="https://goo${padding}gle.com/">Example</a>`);
+    const result = await analyzeEmail(input, { directory });
+    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+    assert.equal(result.findings.find(({ code }) => code === 'invisible_url_authority')?.text.startsWith(expected), true);
+  }
 });

@@ -37,6 +37,7 @@ export function inspectDefaultIgnorables(text: string) {
       longestRun = Math.max(longestRun, run);
       const codePoint = `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')}`;
       characters.set(codePoint, (characters.get(codePoint) ?? 0) + 1);
+
       // Only stored examples stop at the cap, so counts still cover long runs.
       // VS Code stops scanning at its cap, which would undercount stuffing here.
       // https://github.com/microsoft/vscode/blob/949da6fcdcf06bfa017025df4200a17fbfcd86c7/src/vs/editor/common/services/unicodeTextModelHighlighter.ts#L69-L102

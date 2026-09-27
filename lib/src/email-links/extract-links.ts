@@ -25,6 +25,7 @@ const MAX_OCCURRENCES = 200;
 const MAX_NODES = 20_000;
 const MAX_REFERENCE_LENGTH = 4096;
 const MAX_TEXT_LENGTH = 256;
+
 // Tags that end a word, such as <p> and <br>. Inline tags such as <b> join text,
 // so "Pay<b>Pal</b>" stays one word. CSS is not evaluated.
 const TEXT_BOUNDARIES = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt',
@@ -84,6 +85,7 @@ export function extractEmailLinks(input: string) {
     template: 0, comment: 0, foreign: 0, otherUrlAttribute: 0,
   };
   const parseErrors = new Map<string, number>();
+
   // WHATWG tree construction recovers malformed HTML: https://html.spec.whatwg.org/multipage/parsing.html
   // Enclosure follows that tree, not lexical nesting or a particular mail client's rendering.
   const document = parse(html, {
@@ -150,6 +152,7 @@ export function extractEmailLinks(input: string) {
         flushBodyText();
         stack.push({ kind: 'boundary' });
       }
+
       // gmail_quote is a client marker, not proof of authorship. Keep its contents as observations.
       // Talon's cut_gmail_quote: https://github.com/mailgun/talon/blob/9703f59b197846a624bc96ca3c0dbe00ccb51047/talon/html_quotations.py#L155-L165
       if (node.tagName === 'blockquote' || (node.tagName === 'div' &&
@@ -176,6 +179,7 @@ export function extractEmailLinks(input: string) {
           (node.tagName === 'meta' && attrs.get('http-equiv')?.toLowerCase() === 'refresh')) {
         unsupported.otherUrlAttribute++;
       }
+
       // Skip subtrees outside the supported HTML content and record that they remain unexamined.
       if (node.tagName === 'svg') { unsupported.svg++; continue; }
       if (node.tagName === 'template') { unsupported.template++; continue; }

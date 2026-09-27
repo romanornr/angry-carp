@@ -53,11 +53,12 @@ test('embedding requires the whole reference domain and preserves genuine relati
   }
 });
 
-test('same-registration siblings and parents do not gain embedding observations', () => {
+test('same-registration siblings and parents skip resemblance', () => {
   for (const observedDomain of ['www.paypal.com', 'paypal.com']) {
     const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'images.paypal.com', observedDomain }));
-    if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different hostnames');
-    assert.deepEqual(result.resemblance, [{ kind: 'confusable_label' }]);
+    if (result.kind !== 'compared') assert.fail('Expected comparison');
+    assert.equal(result.relationship, 'same_registrable_domain');
+    assert.equal('resemblance' in result, false);
   }
 });
 
@@ -235,4 +236,27 @@ test('distinguishes character swaps and Latin/Greek/Cyrillic diacritics from bro
       assert.deepEqual(result.resemblance, expected, `${referenceDomain} / ${observedDomain}`);
     }
   }
+});
+
+test('parent hosts are related to their reference subdomains at dot boundaries', () => {
+  for (const referenceDomain of ['chat.google.com', 'deep.chat.google.com', 'CHAT.GOOGLE.COM.']) {
+    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain: 'google.com' }));
+    if (result.kind !== 'compared') assert.fail('Expected comparison');
+    assert.equal(result.relationship, 'same_registrable_domain');
+    assert.equal('resemblance' in result, false);
+  }
+
+  const unrelated = compareDomains(v.parse(domainComparisonSchema, {
+    referenceDomain: 'notgoogle.com', observedDomain: 'google.com',
+  }));
+  if (unrelated.kind !== 'compared') assert.fail('Expected comparison');
+  assert.equal(unrelated.relationship, 'different_domain');
+});
+
+test('private-suffix tenants remain distinct comparisons', () => {
+  const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'a.pages.dev', observedDomain: 'b.pages.dev' }));
+  if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected distinct tenants');
+  assert.equal(result.reference.registrableDomain, 'a.pages.dev');
+  assert.equal(result.observed.registrableDomain, 'b.pages.dev');
+  assert.deepEqual(result.resemblance, []);
 });

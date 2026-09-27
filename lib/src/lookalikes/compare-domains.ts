@@ -6,7 +6,7 @@
  * Steps:
  * 1. Record invisible input characters before IDNA conversion can remove them.
  * 2. Convert the names and use tldts to find identifying labels, including private suffixes.
- * 3. Distinguish exact-host and child-host relationships from other names.
+ * 3. Distinguish exact hosts, child hosts, and shared registrable domains from other names.
  * 4. Compare labels and embedded domains using unicode-spoofing's confusable skeletons.
  *
  * Implementation choices:
@@ -50,7 +50,7 @@ type DomainInspection = ReturnType<typeof inspectInput> & (
 );
 
 type ParsedDomain = Extract<DomainInspection, { kind: 'parsed' }>;
-type Relationship = 'same_domain' | 'subdomain_of_reference' | 'different_domain';
+type Relationship = 'same_domain' | 'subdomain_of_reference' | 'same_registrable_domain' | 'different_domain';
 
 type Resemblance =
   | { kind: 'confusable_label' }
@@ -66,7 +66,7 @@ type DomainComparison = { confusablesUnicodeVersion: string } & (
     reference: ParsedDomain;
     observed: ParsedDomain;
   } & (
-    | { relationship: 'same_domain' | 'subdomain_of_reference' }
+    | { relationship: Exclude<Relationship, 'different_domain'> }
     | { relationship: 'different_domain'; resemblance: Resemblance[] }
   )
 );
@@ -83,6 +83,12 @@ export function compareDomains(input: v.InferOutput<typeof domainComparisonSchem
   let relationship: Relationship = 'different_domain';
   if (observed.ascii === reference.ascii) relationship = 'same_domain';
   else if (observed.ascii.endsWith(`.${reference.ascii}`)) relationship = 'subdomain_of_reference';
+
+  // Chrome computes lookalike skeletons from registrable domains (eTLD+1), not full hosts:
+  // https://github.com/chromium/chromium/blob/fcd1720dfbc767af07055b27f303207fab09c45d/components/lookalikes/core/lookalike_url_util.cc#L818-L837
+  // Reuse tldts's private-suffix-aware domains so parents and siblings skip resemblance,
+  // while separate hosted tenants remain distinct. Chrome's private-registry policy differs.
+  else if (observed.registrableDomain === reference.registrableDomain) relationship = 'same_registrable_domain';
 
   const comparison = { reference, observed, confusablesUnicodeVersion: UNICODE_VERSION };
   if (relationship !== 'different_domain') return { ...comparison, kind: 'compared', relationship };
@@ -190,9 +196,11 @@ export function inspectDomain(input: v.InferOutput<typeof domainNameSchema>): Do
     unicode,
     changedByIdna: given !== ascii && given !== unicode,
     registrableDomain: parts.domain,
+
     // Convert the full domain because node:url can interpret a standalone numeric label as an IPv4 address.
     label: domainToUnicode(parts.domain).split('.')[0],
     scriptUnicodeVersion: versions.unicode ?? null,
+
     // Primary scripts are an inventory, not the UTS #39 resolved script set or a risk flag.
     labels: unicode.split('.').map((text) => ({
       text,

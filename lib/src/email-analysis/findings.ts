@@ -61,7 +61,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     const kind = item.context === 'unmarked' ? 'concern' : 'observation';
 
     if (stuffing) findings.push({ kind, code: 'invisible_character_stuffing', evidenceIds: [item.sourceId],
-      text: `${field} contains ${stats.count} hidden characters out of ${stats.codePoints} Unicode code points, with ${stats.longestRun} hidden characters in a row. Counts use Unicode ${stats.unicodeVersion}. This may hide text and needs review, but does not prove phishing.` });
+      text: `${field} contains ${stats.count} hidden characters out of ${stats.codePoints} Unicode code points, with ${stats.longestRun} hidden ${stats.longestRun === 1 ? 'character' : 'characters'} in a row. Counts use Unicode ${stats.unicodeVersion}. This may hide text and needs review, but does not prove phishing.` });
 
     // A soft hyphen (U+00AD) is a legitimate "may break the word here" mark, as in "infor­mation".
     // A word split only by soft hyphens is noted, not flagged. Any other hidden character in the split is still flagged.
@@ -79,7 +79,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     const result = link.result;
 
     if (result.authorityUnicode.count) findings.push({ kind, code: 'invisible_url_authority', evidenceIds: [link.id],
-      text: `A link contains ${result.authorityUnicode.count} hidden characters in its address section (host, login details, or port). Processing the link can remove them, so the parsed host alone does not show the original spelling.` });
+      text: `A link contains ${result.authorityUnicode.count} hidden ${result.authorityUnicode.count === 1 ? 'character' : 'characters'} in its address section (host, login details, or port). Processing the link can remove them, so the parsed host alone does not show the original spelling.` });
     if (result.signIn.kind === 'google_saml') findings.push({ kind: 'observation', code: 'google_saml_profile_redirect', evidenceIds: [link.id],
       text: 'A Google link selects an organization\'s sign-in setup (a SAML SSO profile). We do not know where that setup sends users or who runs the destination. Legitimate organizations also use these links. The link was not visited.' });
 
@@ -153,6 +153,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
     if (result.resemblance.length > 0) {
       const subject = comparison.sourceIds[0];
       let kind: Finding['kind'] = 'observation';
+
       // Only operator references turn swap or diacritic-folded matches into concerns on their own.
       // Target-selection precedent, not the full Sublime policy: https://github.com/sublime-security/sublime-rules/blob/3f2b9a7f670ad1782575aca0516e91ec0ee155fc/detection-rules/lookalike_sender_domain.yml#L7-L13
       if (comparison.referenceSource === 'operator' || result.resemblance.some((match) =>
@@ -221,6 +222,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
   // Reporting uses the full findings list before findings are capped at 128.
   const reportingCandidates = deriveReportingCandidates(evidence, {
     supportedHosts,
+
     // Script mixing and recognized authorization flows request assessment without attributing abuse.
     hasConcern: findings.some(({ kind, code, evidenceIds }) => kind === 'concern'
       && !['mixed_script_label', 'google_saml_profile_redirect', 'microsoft_oauth_authorization'].includes(code) && evidenceIds.length > 0),

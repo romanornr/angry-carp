@@ -284,6 +284,7 @@ async function runWithRecovery<T extends { id: string; result: LookupResult }>(
         check.result = attempt.previousResult;
       }
       retries.push(attempt);
+
       // A budget-skipped check has not had its first request yet. A failed retry never gets a third attempt.
       // GET recovery follows RFC 9110 section 9.2.2: https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2
       if (attempt.previousResult.kind === 'skipped' && needsRecovery(check.result)) pending.push(check);

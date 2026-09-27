@@ -49,6 +49,7 @@ export function inspectSignInLink({ original, url, referenceIdentities = [] }: {
       const referenceDomain = domainToASCII(identity.domain).toLowerCase();
       if (!referenceDomain || ascii === referenceDomain) continue;
       if (local.toLowerCase() !== identity.address.slice(0, at).toLowerCase()) continue;
+
       // Retain original-case UTS 39 skeletons: lowercasing first loses the capital-I/l distinction.
       // Dependency implementation:
       // https://github.com/moderation-api/unicode-spoofing/blob/df35416fd20a2011d1e9fa59f4d2a864e11449a2/src/confusables.ts#L23-L35

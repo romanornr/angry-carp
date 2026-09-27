@@ -145,6 +145,7 @@ function fingerprints(tokens: Token[]) {
 
   for (let start = 0; start + algorithm.gramTokens <= tokens.length; start++) {
     const gram = tokens.slice(start, start + algorithm.gramTokens).map((token) => token.value).join(' ');
+
     // FNV-1a over UTF-16 units gives a stable ordering for fingerprint selection.
     let hash = 2166136261;
 

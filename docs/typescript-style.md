@@ -143,10 +143,11 @@ function decodeParts(parts: Uint8Array[]) {
 
 ## Enforced blank-line boundaries
 
-Oxlint loads pinned `@stylistic/eslint-plugin` 5.10.0 through its JavaScript-plugin API. Only `padding-line-between-statements` and `no-multiple-empty-lines` are enabled. The [upstream padding implementation](https://github.com/eslint-stylistic/eslint-stylistic/blob/efbb1bc0e5aaedc4695c44a03f46f4fcbbe58712/packages/eslint-plugin/rules/padding-line-between-statements/padding-line-between-statements.ts) matches adjacent statements and preserves comment attachment when fixing. No local parser or formatting rule is maintained.
+Oxlint loads pinned `@stylistic/eslint-plugin` 5.10.0 through its JavaScript-plugin API. `padding-line-between-statements`, `lines-around-comment`, and `no-multiple-empty-lines` are enabled. The [upstream padding implementation](https://github.com/eslint-stylistic/eslint-stylistic/blob/efbb1bc0e5aaedc4695c44a03f46f4fcbbe58712/packages/eslint-plugin/rules/padding-line-between-statements/padding-line-between-statements.ts) matches adjacent statements and preserves comment attachment when fixing. No local parser or formatting rule is maintained.
 
 The configuration requires a blank line:
 
+- Before standalone line or block comments, including comments between `else if` branches. Comment groups stay together and attached to the following code. Comments at the start of a file or directly inside a block, object, array, class or TypeScript declaration need no preceding blank line. Inline comments and standard lint directives keep their existing placement.
 - Before and after function declarations, including exported functions.
 - Around multiline type aliases and interface declarations. Related one-line aliases can stay together.
 - Before and after loops, `try` statements, and `switch` statements.
@@ -157,7 +158,9 @@ At most one empty line is allowed between code sections. The rules leave related
 
 These rules never wrap an expression because of its length. Long calls, object literals, arrays, signatures, type aliases, and return expressions remain allowed. A line can still need separation because it contains two distinct statements across a configured boundary, regardless of its length. The separate instruction about multiple statements inside a conditional remains a review rule, not a line-length limit.
 
-`npm test` runs `scripts/style.test.mjs` against the real Oxlint executable and repository configuration. Fixtures prove that missing separators fail, spacing fixes are idempotent, leading comments remain attached, and long expressions and template-literal content remain byte-for-byte unchanged. The normal `npm run lint` command enforces the same configuration across library, CLI, agent, and checked scripts.
+`npm test` runs `scripts/style.test.mjs` against the real Oxlint executable and repository configuration. Fixtures prove that missing separators fail, spacing fixes settle within two passes and remain unchanged on a third, leading comments remain attached, and long expressions and template-literal content remain byte-for-byte unchanged. The normal `npm run lint` command enforces the same configuration across library, CLI, agent, and checked scripts.
+
+When both comment spacing and statement spacing insert at the same boundary, Oxlint can leave two blank lines after one `--fix` pass. Run a second pass to normalize them, then run lint without `--fix` to check the result. The fixtures cover this overlap.
 
 The plugin is a development dependency. npm also resolves its ESLint peer dependency, but Oxlint remains the lint runner. No runtime workspace depends on this tooling. Changing parser or plugin versions requires rerunning the spacing fixtures because Oxlint's JavaScript-plugin API is still marked alpha.
 

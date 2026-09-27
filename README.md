@@ -6,7 +6,7 @@
 
 <strong>They cast the bait. The carp snaps the rod.</strong>
 
-<p>Find signs of phishing in your inbox. Get the evidence to decide what to delete, or go further and help dismantle the operation behind it.</p>
+<p>Checks suspicious emails without opening their links, shows you the evidence, and finds who can take the scam down.</p>
 <p><b>Free. The checks need no AI.</b> Run them in your terminal, or let Claude Code, Codex or Flue run them for you.</p>
 
 <p>
@@ -17,9 +17,9 @@
 
 <br />
 
-<a href="#use-it-from-codex-or-claude-code"><b>Use your existing agent</b></a> &nbsp;•&nbsp;
-<a href="#quick-start">Terminal quick start</a> &nbsp;•&nbsp;
-<a href="#what-it-looks-like">See it in action</a> &nbsp;•&nbsp;
+<a href="#what-it-catches">What it catches</a> &nbsp;•&nbsp;
+<a href="#see-it-in-action">See it in action</a> &nbsp;•&nbsp;
+<a href="#try-it"><b>Try it</b></a> &nbsp;•&nbsp;
 <a href="#checks-and-algorithms">Under the hood</a> &nbsp;•&nbsp;
 <a href="#reporting">Reporting</a> &nbsp;•&nbsp;
 <a href="#faq">FAQ</a>
@@ -32,46 +32,7 @@
 
 </div>
 
-An AI agent is optional. Today it is the easiest way to reach Gmail: Codex can fetch the original through its connector, with no Google API setup. Without one, save the email as a file and check it from the terminal.
-
-> [!TIP]
-> **Try it with Codex, Claude Code or another coding agent.** Paste this, using your existing account:
->
-> ```text
-> Set up Angry Carp from https://github.com/romanornr/angry-carp.
-> Follow cli/README.md to install the CLI and skill for this host.
-> Then ask which emails I want checked and follow the bundled workflow.
-> Do not open links from the emails.
-> ```
-
----
-
-**Phishers never let a crisis go to waste.**
-
-You're waiting for the exchange to tell you whether your money is safe. The hack is all over the news, and they've promised an email.
-
-The phishing email looks like the update you've been waiting for. It knows your name, mentions the incident and asks you to sign in to secure your account. The link opens a convincing copy of the exchange's login page. You're trying to protect your money while the page collects your credentials.
-
-The breach is real. The login page is fake.
-
-<details>
-<summary>Real attacks behind this example</summary>
-
-- [Coinbase's May 2025 disclosure](https://www.coinbase.com/blog/protecting-our-customers-standing-up-to-extortionists) describes stolen customer information used to impersonate support and trick customers into transfers.
-- [Binance's phishing-email examples](https://www.binance.com/en-GB/support/faq/examples-of-phishing-emails-360020817051) show verification links leading to fake login pages that collect passwords and 2FA backup keys. A separate example delivers malware disguised as a PDF.
-
-</details>
-
-Recognizing the trap is one thing. Getting the operation investigated means inspecting email headers, tracing domains and finding the providers who can act on your evidence.
-
-- **Check your mail.** Let your connected agent work through the messages you authorize, or check one from the terminal. Get findings to help decide what to keep, delete or report. You don't have to spot the suspicious message first.
-- **Help dismantle the campaign.** Trace the domains, hosting and email services involved. Prepare evidence-backed reports for the providers who can remove pages, suspend domains and disable abusive accounts. The aim is to interrupt the operation and make phishers rebuild.
-
-The checks need no AI account and never open the suspicious site. They apply published standards and research instead of a model's guess: Unicode confusable detection for lookalike spelling, RDAP for registration records and, when you supply two messages, Winnowing text fingerprints. [See the algorithms and their limits](#checks-and-algorithms).
-
-[AI assessment](#what-wakes-the-model-up) and [report preparation](#reporting) come afterwards, when needed.
-
-The carp's revenge is paperwork, addressed to the people who can pull the plug.
+**The breach is real. The login page is fake.** Phishing arrives when you are already expecting an email: after a hack in the news, a delivery or a password reset. Angry Carp checks it for you without opening a single link. [Why this exists](#why-this-exists).
 
 ## What it catches
 
@@ -84,7 +45,9 @@ The carp's revenge is paperwork, addressed to the people who can pull the plug.
 - **Who to ask:** the registrar, DNS provider and sending service, with their abuse contacts where available.
 - **Planned: mailbox labels and cleanup.** Today, you decide what to delete.
 
-## What it looks like
+## See it in action
+
+### Case 1: a lookalike download button
 
 An email promoted a crypto-wallet app. In the mail client it looked like the brand's own newsletter: the real logo, and headers reporting SPF and DKIM passes. The analysis, with no AI, found:
 
@@ -92,7 +55,8 @@ An email promoted a crypto-wallet app. In the mail client it looked like the bra
 - **The lookalike is new.** It was registered in August 2026. The real brand's domain dates from 2021.
 - **There is someone to ask.** The lookalike's registrar, its DNS provider and the services that sent the email can each be asked to investigate.
 
-Here is an excerpt of that analysis, with hostnames replaced by reserved example names. The installer was never downloaded or examined.
+<details>
+<summary><b>Show the terminal output</b> (example hostnames, installer never downloaded)</summary>
 
 ```text
 $ npm --silent run analyze -- evidence/emails/example.eml
@@ -101,8 +65,9 @@ AI assessment required: concerns_detected.
 
 - Image host wallet.example and action host wallet-apps.example use different
   registration domains. This does not establish ownership or deception.
-- wallet-apps.example resembles or contains the identifying label of wallet.example.
-  Reference source: message_image.
+- wallet-apps.example resembles wallet.example: reference label inside a longer
+  label. Reference source: message_image. This does not establish ownership or
+  deception.
 - DKIM=pass (header.i domain=newsletters.example) is a supplied header claim. Receiver
   provenance is unknown; fresh verification was not performed.
 - SPF=pass (smtp.mailfrom domain=send.newsletters.example) is a supplied header claim.
@@ -129,8 +94,58 @@ Coverage:
 - Text reuse comparison skipped: no second message supplied.
 ```
 
+</details>
+
 One email, several leads: the borrowed branding, the lookalike download, registration dates and provider roles. Lookup records retain source URLs and retrieval times; local findings point to their recorded observations. The terminal does not print the body or raw headers.
 
+
+### Case 2: a real Google email with a trap inside
+
+This one came from Google itself. It was a genuine Gmail delegation notice, sent by `delegation-noreply@google.com`, and its headers reported SPF, DKIM and DMARC passes for `google.com`. Every standard check says "clean". The analysis, with no AI, still found:
+
+- **The subject was padded with more than 600 invisible characters**, a known trick to hide the real subject and slip past filters.
+- **The sign-in link hid an invisible character inside `google.com`.** Browsers remove it, so the link still opens Google, but its spelling was altered.
+- **The link pre-filled a sign-in address that imitated the recipient's**, with `gmaiI.com` (capital I) in place of `gmail.com`.
+- **The link loaded someone else's sign-in setup** through Google's single sign-on. Only Google can see where that setup leads, so this is noted rather than flagged on its own.
+
+Where it led: the case was reported to Google, Netcraft, Spamhaus and APWG. The parked lookalike domain `gmaii.com` was checked and cleared: it cannot receive mail, and nothing links it to the phishing page.
+
+## Try it
+
+> [!TIP]
+> **Try it with Codex, Claude Code or another coding agent.** Paste this, using your existing account:
+>
+> ```text
+> Set up Angry Carp from https://github.com/romanornr/angry-carp.
+> Follow cli/README.md to install the CLI and skill for this host.
+> Then ask which emails I want checked and follow the bundled workflow.
+> Do not open links from the emails.
+> ```
+
+A check takes under a minute. The email is read on your machine: only domain names and IP addresses are looked up, and no link is ever opened. [What leaves your machine](#what-leaves-your-machine) has the details.
+
+An AI agent is optional. Today it is the easiest way to reach Gmail: Codex can fetch the original through its connector, with no Google API setup. Without one, save the email as a file and use the [terminal quick start](#quick-start). The [Flue agent](#use-it-with-the-flue-agent) is a third option.
+
+## Why this exists
+
+**Phishers never let a crisis go to waste.** You're waiting for the exchange to tell you whether your money is safe. The hack is all over the news, and they've promised an email. The phishing email looks like that update: it knows your name, mentions the incident and asks you to sign in. The link opens a convincing copy of the login page, which collects your credentials while you try to protect your money.
+
+<details>
+<summary>Real attacks behind this example</summary>
+
+- [Coinbase's May 2025 disclosure](https://www.coinbase.com/blog/protecting-our-customers-standing-up-to-extortionists) describes stolen customer information used to impersonate support and trick customers into transfers.
+- [Binance's phishing-email examples](https://www.binance.com/en-GB/support/faq/examples-of-phishing-emails-360020817051) show verification links leading to fake login pages that collect passwords and 2FA backup keys. A separate example delivers malware disguised as a PDF.
+
+</details>
+
+Recognising the trap is one thing. Getting the operation investigated means inspecting headers, tracing domains and finding the providers who can act on your evidence. Angry Carp does both jobs:
+
+- **Check your mail.** Let your connected agent work through the messages you authorize, or check one from the terminal. Get findings to help decide what to keep, delete or report. You don't have to spot the suspicious message first.
+- **Help dismantle the campaign.** Trace the domains, hosting and email services involved. Prepare evidence-backed reports for the providers who can remove pages, suspend domains and disable abusive accounts. The aim is to interrupt the operation and make phishers rebuild.
+
+The checks apply published standards and research instead of a model's guess: Unicode confusable detection for lookalike spelling, RDAP for registration records and, when you supply two messages, Winnowing text fingerprints. [See the algorithms and their limits](#checks-and-algorithms).
+
+The carp's revenge is paperwork, addressed to the people who can pull the plug.
 
 ## Use it from Codex or Claude Code
 
@@ -633,5 +648,5 @@ TypeScript follows the [style guide](docs/typescript-style.md). [AGENTS.md](AGEN
 ---
 
 <div align="center">
-<em>The carp is not done. Bring it an email.</em>
+<em>The carp is not done. <a href="#try-it">Bring it an email.</a></em>
 </div>

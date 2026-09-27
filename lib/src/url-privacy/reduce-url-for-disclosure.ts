@@ -37,6 +37,7 @@ const HEX_MIN_LENGTH = 16;
 const DIGIT_RUN_MIN = 6;
 const hexToken = new RegExp(`^[a-f0-9]{${HEX_MIN_LENGTH},}$`, 'i');
 const digitRun = new RegExp(`[0-9]{${DIGIT_RUN_MIN},}`);
+
 // Role mailboxes name a function, not a person, and match ordinary words such as "information".
 // https://www.rfc-editor.org/rfc/rfc2142.html#section-3
 const roleMailboxes = new Set([
@@ -82,6 +83,7 @@ export function reduceUrlForDisclosure(input: string, recipients: readonly Recip
   url.hash = '';
 
   const identifiers = recipientIdentifiers(recipients);
+
   // Use tldts's PSL lookup, including PRIVATE rules, so removing subdomains preserves tenants.
   // Its parse API returns a fresh result rather than the shared object used by its shortcuts.
   // https://github.com/remusao/tldts/blob/637f6f397789e2c7b4deda669fccae278f3124c1/packages/tldts/index.ts#L11-L19
@@ -105,6 +107,7 @@ export function reduceUrlForDisclosure(input: string, recipients: readonly Recip
   for (const [segmentIndex, segment] of segments.entries()) {
     const cause = cutCause(segment, identifiers);
     if (cause === null) continue;
+
     // Safe Browsing uses slash-terminated path prefixes as lookup expressions.
     // We retain one such prefix; this does not assert equivalent matching in Netcraft.
     // https://github.com/google/safebrowsing/blob/bbf0d20d26b32d99fd21664677fe31ee9f0f66e3/urls.go#L469-L502
@@ -176,6 +179,7 @@ function isRandomLooking(value: string): boolean {
   if (hexToken.test(value) || digitRun.test(value) || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) return true;
   if (value.length < RANDOM_MIN_LENGTH || !/^[A-Za-z0-9_\-=+/.~]+$/.test(value)) return false;
   if (/[a-z]/i.test(value) && /[0-9]/.test(value)) return true;
+
   // Evilginx's GenRandomString uses letters alone, so digit mixing misses its lure paths.
   // https://github.com/kgretzky/evilginx2/blob/4c0988a1d9db4d172a185e979a38bfd0efdb5830/core/utils.go#L23-L32
   // The case-transition threshold is project policy. detect-secrets uses Shannon entropy,

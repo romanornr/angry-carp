@@ -112,6 +112,7 @@ export async function lookupRdap(queriedDomain: Domain, options: RdapOptions = {
     .map((registrar) => ({
       name: cardValues(registrar, 'fn')[0] ?? null,
       ianaId: registrar.publicIds.find((id) => id.type === 'IANA Registrar ID')?.identifier ?? null,
+
       // Keep contacts attached to this registrar because top-level abuse contacts may belong to someone else.
       abuseEmails: registrar.entities
         .filter((entity) => entity.roles.includes('abuse'))

@@ -129,6 +129,7 @@ export function parseAuthenticationResults(value: string): AuthenticationResults
 /** Reads RFC 6376 §3.2 tag syntax. Required tags, tag semantics and signature verification are separate. */
 export function parseDkimSignature(value: string): DkimTags {
   if (exceedsHeaderLimit(value)) return { kind: 'unparsed', reason: 'header_limit' };
+
   // RFC 6376 §3.2 excludes semicolons from tag values and makes names case-sensitive.
   // https://www.rfc-editor.org/rfc/rfc6376#section-3.2
   const unfolded = value.replace(/\r\n(?=[ \t])/g, '');
@@ -233,6 +234,7 @@ class HeaderReader {
       decoded = this.take(/^[!#$%&'*+\-.0-9A-Z^_`a-z{|}~]+/);
     }
     if (!address) return decoded;
+
     // Keep quoted local parts, comments, and whitespace for the parser that interprets this identity.
     // RFC 8601 pvalue includes RFC 5322 local-part extended by RFC 6531 (SMTPUTF8).
     const end = this.offset;

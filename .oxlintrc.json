@@ -6,6 +6,20 @@
   "options": { "typeAware": true },
   "ignorePatterns": ["**/dist/**", "**/node_modules/**"],
   "rules": {
+    "@stylistic/lines-around-comment": ["error", {
+      "beforeLineComment": true,
+      "beforeBlockComment": true,
+      "afterLineComment": false,
+      "afterBlockComment": false,
+      "allowBlockStart": true,
+      "allowObjectStart": true,
+      "allowArrayStart": true,
+      "allowClassStart": true,
+      "allowEnumStart": true,
+      "allowInterfaceStart": true,
+      "allowModuleStart": true,
+      "allowTypeStart": true
+    }],
     "@stylistic/padding-line-between-statements": ["error",
       { "blankLine": "always", "prev": "*", "next": ["function", { "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration'], ExportDefaultDeclaration[declaration.type='FunctionDeclaration']" }] },
       { "blankLine": "always", "prev": ["function", { "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration'], ExportDefaultDeclaration[declaration.type='FunctionDeclaration']" }], "next": "*" },

@@ -38,6 +38,7 @@ export function createRdapBootstrap(ownerSignal: AbortSignal) {
       return response;
     });
     entries.set(url, pending);
+
     // Remove failed downloads even if no caller is still waiting for them.
     void pending.then((response) => {
       if (response.kind !== 'received' && entries.get(url) === pending) entries.delete(url);
