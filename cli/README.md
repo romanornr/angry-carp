@@ -23,6 +23,18 @@ angry-carp instructions assessment
 angry-carp assess /private/new-packet.json /private/selection.json
 ```
 
+Text output starts with the number of recorded warning signs. It shows up to three
+warning signs and three notes, with incomplete checks called out separately.
+A count is not a phishing verdict. With no warning signs or material gaps, it
+prints "No warning signs found. This is not a safety verdict." and gives no advice.
+
+Use `angry-carp analyze /private/original.eml --details` to show every retained
+finding with its evidence IDs, reporting leads, registrations and check limitations.
+This changes presentation only; it does not run more checks or send reports.
+Text wraps to the terminal width, up to 100 columns. Pipes use 80 columns and no
+color. A nonempty `NO_COLOR` or `NODE_DISABLE_COLORS`, or `TERM=dumb`, also disables
+color, even with `FORCE_COLOR` set. An unavailable terminal width falls back to 80.
+
 `--format json` writes one version 2 packet to stdout. It contains `analysis` from the existing reduced assessment projection and `assessmentEvidence` with selectable IDs. Domain comparisons use named `resemblance` observations instead of the version 1 comparison fields. Diagnostics stay on stderr. `--output` optionally saves this same packet with mode `0600` and refuses overwrite. `--json` remains the separate full private analysis export, also version 2. Neither file is created by default.
 
 `assess` accepts saved version 1 and version 2 packets and renders their recorded evidence without rerunning detection. It does not reinterpret old comparisons or migrate stored files. Other packet versions are rejected.

@@ -36,8 +36,6 @@
 
 <p align="center">
 <img src="assets/demo/demo.gif" alt="Terminal recording: angry-carp analyze on a synthetic email reports 150 hidden characters in the subject, a hidden character inside a google.com link, a Google single sign-on link, and a sign-in hint imitating the recipient's address." width="900" />
-<br />
-<sub>A synthetic email recreating <a href="#case-2-a-real-google-email-with-a-trap-inside">Case 2</a>. No link was opened. Regenerate it with <code>vhs assets/demo/demo.tape</code>.</sub>
 </p>
 
 ## What it catches
@@ -53,7 +51,10 @@
 
 ## See it in action
 
-### Case 1: a lookalike download button
+Two real cases, told in full. Hostnames are replaced by example names where they would identify anyone.
+
+<details>
+<summary><b>Case 1: a lookalike download button.</b> A crypto-wallet newsletter with the real logo, but a download button on a recently registered lookalike domain.</summary>
 
 An email promoted a crypto-wallet app. In the mail client it looked like the brand's own newsletter: the real logo, and headers reporting SPF and DKIM passes. The analysis, with no AI, found:
 
@@ -104,8 +105,10 @@ Coverage:
 
 One email, several leads: the borrowed branding, the lookalike download, registration dates and provider roles. Lookup records retain source URLs and retrieval times; local findings point to their recorded observations. The terminal does not print the body or raw headers.
 
+</details>
 
-### Case 2: a real Google email with a trap inside
+<details>
+<summary><b>Case 2: a real Google email with a trap inside.</b> Sent by Google itself and passing every authenticity check, yet carrying hidden characters and a sign-in address imitating the recipient's.</summary>
 
 This one came from Google itself. It was a genuine Gmail delegation notice, sent by `delegation-noreply@google.com`, and its headers reported SPF, DKIM and DMARC passes for `google.com`. Every standard check says "clean". The analysis, with no AI, still found:
 
@@ -115,6 +118,8 @@ This one came from Google itself. It was a genuine Gmail delegation notice, sent
 - **The link loaded someone else's sign-in setup** through Google's single sign-on. Only Google can see where that setup leads, so this is noted rather than flagged on its own.
 
 Where it led: the case was reported to Google, Netcraft, Spamhaus and APWG. The parked lookalike domain `gmaii.com` was checked and cleared: it cannot receive mail, and nothing links it to the phishing page.
+
+</details>
 
 ## Try it
 

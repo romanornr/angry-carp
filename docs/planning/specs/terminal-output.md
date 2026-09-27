@@ -1,14 +1,15 @@
 ---
-status: draft
+status: implemented
 updated: 2026-09-27
 ---
 
 # Clear terminal output for email analysis
 
 Romano approved the summary wording, advice policy and shared visual style on
-2026-09-27. These decisions are recorded below. Detailed layout parameters remain
-a draft. No detection threshold, finding classification or machine-output format
-changes are proposed.
+2026-09-27. The first implementation uses the three-item caps, ordering, width
+and color policy below, as authorized when implementation started. These settings
+remain subject to usability review. Detection thresholds, finding classification
+and machine-output formats are unchanged.
 
 Read the [source review](../../research/terminal-output-source-review.md) for
 pinned implementations, licensing and reuse judgments. The earlier
@@ -40,7 +41,7 @@ Change only human formatting and its CLI options. Preserve:
   raw headers, recipient addresses, profile/client identifiers or extracted URL
   paths. Existing reviewed-source disclosures are not expanded.
 
-The draft keeps `formatAnalysis` as the public entry point, with optional
+The implementation keeps `formatAnalysis` as the public entry point, with optional
 presentation settings. CLI adapters determine stdout capabilities and pass
 plain values such as detail mode, width and color eligibility. Rendering stays
 synchronous and free of file/network access. There is no new state store,
@@ -50,14 +51,14 @@ human renderers. Model-assessment output shares headings, spacing and typography
 but retains its own content and explicit AI attribution. Evidence selection,
 validation and stored text remain unchanged.
 
-## Layout proposal
+## Layout
 
 1. A neutral count such as `3 warning signs found`, followed by a short scope
    statement. With zero concerns and material gaps, lead with `Some checks could
    not finish`. Show limitations near the summary, not only under `--details`.
 2. `WARNING SIGNS`: a short headline and one plain explanatory sentence for
-   each displayed concern. Proposed initial cap: three recorded findings.
-3. `WORTH KNOWING`: observations in a separate list, with a proposed cap of
+   each displayed concern. Initial cap: three recorded findings.
+3. `WORTH KNOWING`: observations in a separate list, with a cap of
    three. Avoid burying a contextual sign-in note beneath repeated auth claims.
 4. A `WHAT TO DO` line only when warning signs or material incomplete checks
    exist. Completed runs with no concerns receive no advice.
@@ -65,19 +66,19 @@ validation and stored text remain unchanged.
    contacts, registrations, network records and technical coverage codes belong
    in `--details`. A lead is not an accusation or permission to send.
 
-The caps are draft layout parameters, not measured usability thresholds.
+The caps are presentation settings, not measured usability thresholds.
 `--details` adds all retained findings and their original text/evidence IDs,
 reporting candidates, registrations, network records and coverage records. It
 removes presentation caps, not upstream analysis limits. Do not call its output
 complete when analysis omitted work.
 
-Proposed ordering is a small, explicit presentation order, stable within each
+The ordering is a small, explicit presentation order, stable within each
 finding code: identity/domain discrepancies, concealment, active HTML constructs,
 reported authentication problems, supplied-source discrepancies. Notes put
 recognized sign-in flows first, then authentication claims and remaining
 observations. This order is editorial, not a risk score; it never changes
 `result.findings` or model evidence numbering. The source renderer's ordinal is
-the final tie-breaker. Validate the ordering in a user review before implementing.
+the final tie-breaker. The first implementation uses this order.
 
 Count recorded concerns, not independent attacks or probabilities. Show the
 full retained count even when only three are displayed, followed by `and N more
@@ -98,12 +99,14 @@ part of the snapshot contract.
 These findings need review. They do not prove phishing. No email link was opened.
 
 WARNING SIGNS
+  ! A sign-in address resembles a recipient's address
+    The suggested address uses a different, similar-looking domain; we have not
+    verified the email's recipient address.
   ! Hidden characters pad the subject
     The subject contains 150 hidden characters, including a run of 150.
   ! A link contains hidden characters
-    The link contains 1 invisible character that browsers may remove.
-  ! A sign-in address resembles a recipient's address
-    The suggested address uses a different, similar-looking domain; we have not verified the email's recipient address.
+    The link's address section contains 1 invisible character that browsers may
+    remove.
 
 WORTH KNOWING
   - A Google link selects a sign-in setup
@@ -176,15 +179,15 @@ schema migration is needed for a presentation-only change.
 
 ## Terminal capabilities and safe formatting
 
-Proposed default: ASCII `!` for warnings and `-` for notes, with text section
+Default: ASCII `!` for warnings and `-` for notes, with text section
 names. Optional Unicode symbols require capability tests; TTY alone does not
 prove font support. Color is supplementary, and the same content and ordering
 appear when piped or colorless.
 
-Proposed capability policy: no ANSI when stdout is non-TTY, `TERM=dumb`, or a
+Capability policy: no ANSI when stdout is non-TTY, `TERM=dumb`, or a
 nonempty `NO_COLOR`/`NODE_DISABLE_COLORS` is present. Do not let a color library's
 automatic CI/Windows detection color pipes. `NO_COLOR=0` still disables color;
-`NO_COLOR=''` does not. For this draft, these explicit restrictions win over
+`NO_COLOR=''` does not. In this implementation, these explicit restrictions win over
 `FORCE_COLOR`; adding an explicit color override flag would be a separate
 interface choice. This precedence is local policy, not what every library does.
 
@@ -195,7 +198,7 @@ implementation or copy of Node internals is proposed. Picocolors is a reasonable
 alternative with an explicit `createColors(enabled)` call, not its process-global
 automatic default. The source review records the existing dependency situation.
 
-Draft wrapping: pass the actual stdout column count, fall back to 80 when absent,
+Wrapping: pass the actual stdout column count, fall back to 80 when absent,
 and cap explanatory prose at 100 columns for readability. Subtract indentation
 before wrapping. For very narrow terminals reduce indentation; never pass zero
 or a negative width to the wrapper. Piped text uses a deterministic width of 80.
@@ -213,7 +216,7 @@ must be tested explicitly. Never create terminal hyperlinks to email URLs.
 
 ## Tests and acceptance criteria
 
-No tests are added in this research job. Implementation should include:
+The renderer and CLI tests cover these contracts:
 
 - Literal text snapshots for the synthetic demo email and a no-concerns email.
   Analyze with deterministic DNS/RDAP responses, not live networking. Freeze
@@ -252,9 +255,9 @@ its dependencies and its license notices in a later implementation review.
 | Advice | Show an applicable next step only for warning signs or incomplete checks. For warning signs, advise opening the service independently before signing in. For incomplete checks, explain what needs checking or fixing; do not imply the message is malicious solely because a lookup failed. No advice for a completed zero-concern result. | npm and Snyk use context-dependent next steps. Repeated generic advice is unnecessary for every completed result. |
 | Flue assessment | Share typography, headings and spacing with deterministic output, but keep separate content and explicit AI attribution. Preserve the AI's hypothesis, concern/confidence fields, selected evidence IDs/roles and validation rules. Do not present model concern as a deterministic verdict. | Presentation can be shared without changing the underlying evidence contract. |
 
-The example's three-item caps, ordering, width and color settings remain draft
-layout parameters. They are not calibrated thresholds or established standards.
-The three product choices above are settled; implementation must preserve them.
+The first implementation uses three-item caps and the ordering, width and color
+settings described above. They are not calibrated thresholds or established
+standards. The three product choices above remain unchanged.
 
 ## Source links for proposed implementation comments
 
@@ -276,3 +279,16 @@ The [source review](../../research/terminal-output-source-review.md#cli-guidance
 contains pinned Node, picocolors and wrap-ansi implementation links, local
 versions and license details. Use a dependency's public API instead of copying
 its color or wrapping internals.
+
+## Implementation notes
+
+The renderer uses `wrap-ansi@10.0.2` through its public API for grapheme-aware
+wrapping and Node's `styleText` for headings. No upstream renderer was copied or
+translated. The npm brief/detail split informed the layout; wrapping and color
+internals remain in their maintained implementations. wrap-ansi normalizes
+display text to NFC. Recorded strings and machine exports stay unchanged.
+
+Tests include the synthetic demo, no-concerns and incomplete runs, presentation
+caps, retained evidence IDs, Unicode widths, hostile terminal controls, actual
+PTY and pipe color behavior, file-save failures and Flue assessment failures.
+The GIF is a separate follow-up owned by Claude.

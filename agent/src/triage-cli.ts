@@ -18,16 +18,16 @@ import { cleanupSessionResources } from '@earendil-works/pi-ai';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/checks/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
 import { readInput } from '@angry-carp/checks/node/read-input';
-import { analysisForModel, assessmentEvidence, formatAnalysis, formatAssessment } from '@angry-carp/checks/email-analysis/output';
+import { analysisForModel, assessmentEvidence, formatAnalysis, formatAssessment, terminalOptions } from '@angry-carp/checks/email-analysis/output';
 
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-    'reference-domain': { type: 'string', multiple: true }, 'reviewed-text': { type: 'string' }, 'source-notes': { type: 'string' }, json: { type: 'string' },
+    details: { type: 'boolean' }, 'reference-domain': { type: 'string', multiple: true }, 'reviewed-text': { type: 'string' }, 'source-notes': { type: 'string' }, json: { type: 'string' },
   } });
   const [filePath] = positionals;
 
   if (!filePath || positionals.length !== 1) {
-    process.stderr.write('Usage: npm run triage -- <original.eml> [--reviewed-text <reviewed-email.txt>] [--source-notes <reviewed-notes.json>] [--json <private-output.json>] [--reference-domain <domain>]...\n');
+    process.stderr.write('Usage: npm run triage -- <original.eml> [--details] [--reviewed-text <reviewed-email.txt>] [--source-notes <reviewed-notes.json>] [--json <private-output.json>] [--reference-domain <domain>]...\n');
     process.exitCode = 2;
     return;
   }
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   if (values['source-notes']) sourceNotes = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readInput(values['source-notes'], 128 * 1024)));
   process.stderr.write('Analyzing email…\n');
   const analysis = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, sourceNotes, referenceDomains: values['reference-domain'] });
-  process.stdout.write(formatAnalysis(analysis));
+  process.stdout.write(formatAnalysis(analysis, { ...terminalOptions(process.stdout, process.env), details: values.details }));
   if (values.json) await writeFile(values.json, JSON.stringify(analysis, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   if (analysis.kind === 'analyzed' && analysis.routing.kind === 'no_concerns_detected') return;
   if (analysis.kind === 'input_failure') process.exitCode = 1;
@@ -84,14 +84,14 @@ async function main(): Promise<void> {
 
   try {
     if (!selections || selections.length !== 1) throw new Error('No single structured assessment returned.');
-    assessment = formatAssessment(selections[0], evidence);
+    assessment = formatAssessment(selections[0], evidence, terminalOptions(process.stdout, process.env));
   } catch {
     process.stderr.write('AI assessment unavailable: missing or invalid structured result.\n');
     process.exitCode = 1;
     return;
   }
 
-  process.stdout.write(`\nAI assessment\n${assessment}`);
+  process.stdout.write(`\n${assessment}`);
 }
 
 // main's async disposal finishes first. This standalone command owns every Pi session in the process.

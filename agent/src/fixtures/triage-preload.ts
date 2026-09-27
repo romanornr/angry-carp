@@ -126,7 +126,7 @@ Object.defineProperty(globalThis, 'WebSocket', { value: FakeWebSocket });
 if (process.env.ANGRY_CARP_TEST_FAILURE === 'output') {
   const write = process.stdout.write.bind(process.stdout);
   Object.defineProperty(process.stdout, 'write', { value(chunk: string) {
-    if (chunk.startsWith('\nAI assessment')) throw new Error('Synthetic output failure.');
+    if (chunk.startsWith('\nAI ASSESSMENT')) throw new Error('Synthetic output failure.');
     return write(chunk);
   } });
 }

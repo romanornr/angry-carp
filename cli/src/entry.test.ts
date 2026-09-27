@@ -43,7 +43,7 @@ test('JSON entry discloses selected evidence and offline assessment reuses the s
   const render = () => run(process.execPath, ['--import', denyNetwork, entry, 'assess', packetPath, selection], { cwd: folder });
   const rendered = await render();
   assert.match(rendered.stdout, /Concern: medium; confidence: low/);
-  assert.ok(rendered.stdout.includes(record.text));
+  assert.ok(rendered.stdout.replaceAll('\n', ' ').includes(record.text));
   assert.equal(rendered.stderr, '');
   assert.deepEqual(await render(), rendered);
   await writeFile(packetPath, JSON.stringify({ ...packet, version: 1 }));

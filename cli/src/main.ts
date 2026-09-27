@@ -11,7 +11,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { readInput } from '@angry-carp/checks/node/read-input';
-import { formatSavedAssessment } from '@angry-carp/checks/email-analysis/output';
+import { formatSavedAssessment, terminalOptions } from '@angry-carp/checks/email-analysis/output';
 import { runAnalyze, analyzeHelp } from './analyze.ts';
 import { runReport } from './report.ts';
 import { runExtractLinks } from './extract-links.ts';
@@ -49,7 +49,7 @@ async function main() {
       const decoder = new TextDecoder('utf-8', { fatal: true });
       const input: unknown = JSON.parse(decoder.decode(await readInput(packet, 4 * 1024 * 1024)));
       const conclusion: unknown = JSON.parse(decoder.decode(await readInput(selection, 16 * 1024)));
-      process.stdout.write(formatSavedAssessment(input, conclusion));
+      process.stdout.write(formatSavedAssessment(input, conclusion, terminalOptions(process.stdout, process.env)));
       return;
     }
     case 'instructions': {

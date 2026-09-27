@@ -1,5 +1,5 @@
 /**
- * Prepares analysis for a model and renders assessments from recorded evidence.
+ * Summarizes recorded email checks for terminals and prepares evidence for model assessment.
  * This replaced free-text explanations after they introduced unsupported factual claims.
  *
  * Steps:
@@ -14,11 +14,21 @@
  *
  * See docs/adr/0016-render-recorded-assessment-evidence.md for the design history.
  */
+import { styleText } from 'node:util';
+import wrapAnsi from 'wrap-ansi';
 import * as v from 'valibot';
 import { domainSchema } from '../lookups/rdap.ts';
 import { ipAddressSchema } from '../lookups/ip-rdap.ts';
 import type { EmailAnalysis } from './analyze-email.ts';
 import { prioritizeHosts } from './observations.ts';
+
+export type TerminalOptions = { details?: boolean; width?: number; color?: boolean };
+
+/** Resolves stdout capabilities; explicit color suppression also wins over FORCE_COLOR. */
+export function terminalOptions(stream: { isTTY?: boolean; columns?: number }, env: Record<string, string | undefined>): TerminalOptions {
+  return { width: stream.isTTY ? stream.columns : 80,
+    color: Boolean(stream.isTTY && env.TERM !== 'dumb' && !env.NO_COLOR && !env.NODE_DISABLE_COLORS) };
+}
 
 export const assessmentSchema = v.strictObject({
   concern: v.picklist(['high', 'medium', 'low']),
@@ -55,13 +65,13 @@ export function assessmentEvidence(result: EmailAnalysis) {
 }
 
 /** Renders recorded evidence for a validated selection. Unknown IDs and extra fields are rejected. */
-export function formatAssessment(value: unknown, evidence: ReturnType<typeof assessmentEvidence>): string {
+export function formatAssessment(value: unknown, evidence: ReturnType<typeof assessmentEvidence>, options: TerminalOptions = {}): string {
   const parsed = v.safeParse(assessmentSchema, value);
   if (!parsed.success) throw new Error('Invalid structured assessment.');
   const assessment = parsed.output;
   const records = new Map(evidence.map((record) => [record.id, record.text]));
-  const lines = [`Concern: ${assessment.concern}; confidence: ${assessment.confidence}.`,
-    `AI hypothesis: ${assessment.hypothesis.replaceAll('_', ' ')}.`, 'Selected evidence:'];
+  const lines = ['AI ASSESSMENT', `Concern: ${assessment.concern}; confidence: ${assessment.confidence}.`,
+    `AI hypothesis: ${assessment.hypothesis.replaceAll('_', ' ')}.`, '', 'SELECTED EVIDENCE'];
 
   for (const selection of assessment.evidence) {
     const text = records.get(selection.id);
@@ -71,7 +81,7 @@ export function formatAssessment(value: unknown, evidence: ReturnType<typeof ass
 
   lines.push('The AI selected the conclusion and evidence. Refer to the recorded findings and coverage for the complete analysis.');
 
-  return terminalLines(lines);
+  return terminalLines(lines, options);
 }
 
 /**
@@ -173,24 +183,74 @@ const savedAssessmentSchema = v.object({
 });
 
 /** Renders a selection against saved records without authenticating the file or repeating lookups. */
-export function formatSavedAssessment(packet: unknown, selection: unknown): string {
+export function formatSavedAssessment(packet: unknown, selection: unknown, options: TerminalOptions = {}): string {
   const parsed = v.safeParse(savedAssessmentSchema, packet);
   if (!parsed.success) throw new Error('Invalid packet or assessment not required.');
-  return formatAssessment(selection, parsed.output.assessmentEvidence);
+  return formatAssessment(selection, parsed.output.assessmentEvidence, options);
 }
 
-export function formatAnalysis(result: EmailAnalysis): string {
-  if (result.kind === 'input_failure') return `Input failure: ${result.reason}\n`;
-  const lines = ['Deterministic email analysis', ''];
-  if (result.routing.kind === 'no_concerns_detected') lines.push('No concerns detected within completed applicable checks. No AI assessment required. This is not a safety verdict.', '');
-  else lines.push(`AI assessment required: ${result.routing.reason}.`, '');
+/** Renders recorded findings without changing their order, evidence IDs, or assessment routing. */
+export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions = {}): string {
+  if (result.kind === 'input_failure') {
+    const reasons: Record<string, string> = { input_limit: 'The file is empty or exceeds the message size limit.',
+      cancelled: 'Analysis was cancelled.', malformed_message: 'The message could not be parsed.',
+      invalid_source_notes: 'The supplied source notes are invalid.' };
+    return terminalLines(['The message could not be analyzed.', reasons[result.reason] ?? 'Input failure: ' + result.reason], options);
+  }
 
-  const deferred = result.observations.hosts.filter(({ context }) => context !== 'unmarked').length;
-  if (deferred) lines.push(`${deferred} hosts in quoted or embedded content were not examined; assessment is required.`, '');
+  const concerns = result.findings.filter(({ kind }) => kind === 'concern');
+  const notes = result.findings.filter(({ kind }) => kind === 'observation');
+  const gaps = result.routing.kind === 'assessment_required' ? result.routing.gaps : [];
+  const lines: string[] = [];
+  if (concerns.length) lines.push(`${concerns.length} warning ${concerns.length === 1 ? 'sign' : 'signs'} found`,
+    'These findings need review. They do not prove phishing. No email link was opened.');
+  else if (!gaps.length) lines.push('No warning signs found. This is not a safety verdict.', 'No email link was opened.');
+  if (gaps.length) lines.push('Some checks could not finish',
+    'Parts of the message or its domains remain unchecked. Missing checks do not prove phishing.');
 
-  for (const finding of result.findings) lines.push(`- ${finding.text}`);
+  const lookupIds = new Set([...result.dns, ...result.rdap, ...result.ipRdap].map(check => check.id));
+  const lookupGap = gaps.some(({ sourceId }) => lookupIds.has(sourceId));
+  const contentGap = gaps.some(({ sourceId }) => !lookupIds.has(sourceId));
+  if (lookupGap) lines.push('Some DNS or registration lookups did not finish.');
+  if (contentGap) lines.push('Some content or comparison checks were limited; see --details for the affected records.');
+  if (gaps.some(({ reason }) => reason === 'finding_limit')) lines.push('The count includes only recorded findings; the analysis reached its finding limit.');
 
-  if (!result.findings.length) lines.push('No findings from the completed checks. This is not a safety verdict.');
+  // Borrow npm's brief/detail split, with a separate count for observations and no severity score.
+  // https://github.com/npm/npm-audit-report/blob/2354f8cfe5b8fd46a41de94b802042b37facd2d1/lib/reporters/install.js#L3-L75
+  for (const [heading, findings, noun] of [['WARNING SIGNS', concerns, 'warning signs'], ['WORTH KNOWING', notes, 'notes']] as const) {
+    if (!findings.length) continue;
+    lines.push('', heading);
+    const ordered = findings.toSorted((a, b) => findingOrder(a.code, a.kind) - findingOrder(b.code, b.kind));
+    const shown = options.details ? ordered : ordered.slice(0, 3);
+
+    for (const finding of shown) {
+      const [headline, explanation] = describeFinding(result, finding);
+      lines.push(`  ${finding.kind === 'concern' ? '!' : '-'} ${headline}`, `    ${explanation}`);
+    }
+
+    const omitted = findings.length - shown.length;
+    if (omitted) lines.push(`  and ${omitted} more ${omitted === 1 ? noun.slice(0, -1) : noun}; use --details`);
+  }
+
+  if (concerns.length || gaps.length) {
+    lines.push('', 'WHAT TO DO');
+    if (concerns.length) lines.push('  Open the service independently before signing in.');
+    if (lookupGap) lines.push('  Check the failed lookups in --details and resolve them before relying on this result.');
+    if (contentGap) lines.push('  Review the affected original content and check limitations in --details.');
+  }
+  lines.push('', result.reportingCandidates.length
+    ? `${result.reportingCandidates.length} possible reporting ${result.reportingCandidates.length === 1 ? 'lead' : 'leads'}; verify responsibility before reporting. No reports sent.`
+    : 'No supported reporting lead was found in this run.');
+
+  if (!options.details) {
+    lines.push('Use --details for recorded evidence, registrations and check limitations.');
+    return terminalLines(lines, options);
+  }
+  lines.push('', 'RECORDED EVIDENCE');
+
+  for (const [index, finding] of result.findings.entries()) lines.push(`- [finding${index}] ${finding.kind} / ${finding.code}: ${finding.text}`,
+    `  Evidence: ${finding.evidenceIds.join(', ') || 'none'}.`);
+
   lines.push('', 'Reporting candidates (no reports sent):');
   if (!result.reportingCandidates.length) lines.push('- No supported candidate found within this run.');
 
@@ -268,19 +328,123 @@ export function formatAnalysis(result: EmailAnalysis): string {
     lines.push(`- ${id}: ${detail}`);
   }
 
+  for (const gap of [...result.coverage, ...gaps.filter(gap => !result.coverage.some(item => item.sourceId === gap.sourceId && item.reason === gap.reason))]) lines.push(`- ${gap.sourceId}: ${gap.reason}`);
+
   for (const [reason, count] of counts) lines.push(`- ${reason} (${count})`);
 
   lines.push('- Fresh authentication verification, payload scanning and official-site verification were not performed.',
     '- Text reuse comparison skipped: no second message supplied.');
 
-  return terminalLines(lines);
+  return terminalLines(lines, options);
 }
 
-// Escape control characters so untrusted text cannot alter the terminal or insert output lines.
-function terminalLines(lines: string[]): string {
-  return lines.map((line) => line.replace(/[\x00-\x1f\x7f-\x9f\p{Cf}]/gu, (char) => {
-    const codePoint = char.codePointAt(0);
+// Escape untrusted controls before inserting layout newlines or renderer-owned ANSI styles.
+function terminalLines(lines: string[], options: TerminalOptions): string {
+  const width = Number.isFinite(options.width) && (options.width ?? 0) > 0 ? Math.max(1, Math.min(100, Math.floor(options.width ?? 80))) : 80;
 
-    return `\\u{${codePoint?.toString(16)}}`;
-  })).join('\n') + '\n';
+  return lines.map((line) => {
+    const escaped = line.replace(/[\x00-\x1f\x7f-\x9f\p{Cf}]/gu, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
+    const leading = escaped.match(/^ */)?.[0].length ?? 0;
+    const indent = ' '.repeat(width < 40 ? Math.min(leading, 2, width - 1) : leading);
+
+    // wrap-ansi measures grapheme widths and normalizes display text to NFC; stored evidence stays unchanged.
+    // https://github.com/chalk/wrap-ansi/blob/4e44ec236852ac3ca28a554dbc3b5fc396346f1d/index.js#L643-L663
+    const wrapped = wrapAnsi(escaped.slice(leading), Math.max(1, width - indent.length), { hard: true, trim: true })
+      .split('\n').map(part => indent + part).join('\n');
+
+    if (options.color && ['WARNING SIGNS', 'WORTH KNOWING', 'WHAT TO DO', 'AI ASSESSMENT', 'SELECTED EVIDENCE', 'RECORDED EVIDENCE'].includes(line)) {
+      return styleText('bold', wrapped, { validateStream: false });
+    }
+
+    return wrapped;
+  }).join('\n') + '\n';
+}
+
+function findingOrder(code: string, kind: 'concern' | 'observation'): number {
+  const order = kind === 'concern'
+    ? ['domain_resemblance', 'login_hint_recipient_lookalike', 'image_action_domain_difference', 'mixed_script_label',
+      'invisible_character_stuffing', 'invisible_ascii_word', 'invisible_url_authority', 'html_script_construct',
+      'reported_authentication', 'supplied_source_requires_assessment']
+    : ['google_saml_profile_redirect', 'microsoft_oauth_authorization', 'reported_authentication'];
+  const index = order.indexOf(code);
+
+  return index < 0 ? order.length : index;
+}
+
+function describeFinding(result: Extract<EmailAnalysis, { kind: 'analyzed' }>, finding: Extract<EmailAnalysis, { kind: 'analyzed' }>['findings'][number]): [string, string] {
+  const text = result.observations.text.find(item => finding.evidenceIds.includes(item.sourceId));
+  const link = result.observations.links.find(item => finding.evidenceIds.includes(item.id));
+  let context = text?.context ?? link?.context ?? result.observations.hosts.find(item => finding.evidenceIds.includes(item.id))?.context;
+  const descriptions: Record<string, [string, string]> = {
+    invisible_character_stuffing: ['Hidden characters pad the text', 'Hidden characters appear in long runs or make up much of the text.'],
+    invisible_ascii_word: ['Hidden characters split words', 'Check the original spellings for hidden characters between letters.'],
+    soft_hyphen_word: ['Words contain optional line breaks', 'Soft hyphens can mark normal places to wrap a word across lines.'],
+    invisible_url_authority: ['A link contains hidden characters', 'The address section contains hidden characters that browsers may remove.'],
+    google_saml_profile_redirect: ['A Google link selects a sign-in setup', "The link selects an organisation's sign-in setup. We haven't checked where it leads."],
+    microsoft_oauth_authorization: ['A Microsoft link requests app access', 'The app and any access granted to it have not been verified.'],
+    login_hint_recipient_lookalike: ["A sign-in address resembles a recipient's address", "The suggested address uses a different, similar-looking domain; we have not verified the email's recipient address."],
+    mixed_script_label: ['A domain mixes writing systems', 'This combination needs inspection; it does not identify an impersonated brand.'],
+    image_action_domain_difference: ['An image and link use different domains', 'Their registration domains differ. This alone does not show deception or who is responsible.'],
+    domain_resemblance: ['A domain resembles a reference domain', 'Similar spelling needs review; it does not prove impersonation.'],
+    html_script_construct: ['The email contains script-related HTML', 'Execution was not tested; the email app may block this code.'],
+    script_keyword_indicators: ['Script text contains review hints', 'These keywords also occur in comments and quoted strings; they do not prove obfuscation.'],
+    css_hiding_declaration: ['Styles may hide email content', 'Other styles may override these settings. Legitimate emails also hide preview text.'],
+    reported_authentication: ['The email reports an authentication result', 'This is a supplied header claim. Fresh verification was not performed.'],
+    supplied_source_requires_assessment: ['A supplied source needs review', 'Its authority and relevance to the message date have not been independently verified.'],
+  };
+  let [headline, explanation] = (Object.hasOwn(descriptions, finding.code) ? descriptions[finding.code] : undefined) ?? [finding.kind === 'concern' ? 'Another finding needs review' : 'Another observation was recorded',
+    'Use --details to read the recorded finding and its evidence.'];
+
+  if (text && finding.code === 'invisible_character_stuffing') {
+    const field = text.field === 'subject' ? 'subject' : 'body';
+    headline = `Hidden characters pad the ${field}`;
+    explanation = `The ${field} contains ${text.unicode.count} hidden characters, including a run of ${text.unicode.longestRun}.`;
+    if (result.coverage.some(gap => gap.sourceId === text.sourceId && gap.reason.startsWith('subject_decoding_'))) explanation += ' Only the readable part was counted.';
+  }
+
+  if (text && finding.code === 'invisible_ascii_word') {
+    const count = text.unicode.asciiWordInterruptions - text.unicode.softHyphenWordInterruptions;
+    explanation = `Hidden characters interrupt English letters in ${count} ${count === 1 ? 'place' : 'places'}, excluding optional line breaks.`;
+  }
+
+  if (link && finding.code === 'invisible_url_authority') {
+    const count = link.result.authorityUnicode.count;
+    explanation = `The link's address section contains ${count} invisible ${count === 1 ? 'character' : 'characters'} that browsers may remove.`;
+  }
+
+  if (link?.result.signIn.kind === 'microsoft_oauth' && finding.code === 'microsoft_oauth_authorization') {
+    const signIn = link.result.signIn;
+    if (signIn.mailboxAccessRequested) explanation = 'Mailbox access is requested. ' + explanation;
+    if (signIn.offlineAccessRequested) explanation = 'Continued access while you are away is requested. ' + explanation;
+  }
+
+  if (finding.code === 'domain_resemblance') {
+    const comparison = result.comparisons.find(item => finding.evidenceIds.includes(item.id));
+
+    if (comparison?.result.kind === 'compared' && comparison.result.relationship === 'different_domain') {
+      const source = { operator: 'your chosen reference', directory_candidate: 'a directory candidate, not a verified brand', message_image: 'an image domain in this email' }[comparison.referenceSource];
+      const methods = comparison.result.resemblance.map(match => ({ character_swap: 'swapped adjacent letters', confusable_label: 'lookalike Unicode letters', folded_label: 'matching letters after accents are removed', label_contained: 'a reference name inside a longer name', registrable_domain_embedded: 'a reference domain inside the hostname' })[match.kind]);
+      explanation = `The spelling resembles ${source}: ${[...new Set(methods)].join('; ')}. This alone does not prove impersonation.`;
+    }
+  }
+
+  if (finding.code === 'html_script_construct') {
+    for (const html of result.observations.html) {
+      const script = html.result.scripts.find((_, index) => finding.evidenceIds.includes(`${html.sourceId}/script${index}`));
+      if (!script) continue;
+      const construct = { script_element: 'a script element', external_script: 'an external script reference',
+        event_handler_candidate: 'a possible event handler', javascript_url: 'a JavaScript link or action' }[script.construct.kind];
+      explanation = `The HTML contains ${construct}. Execution was not tested.`;
+      context = script.quoteContext;
+      if (result.message.parts.find(part => part.id === html.sourceId)?.messageId !== 'message') context = 'embedded_message';
+    }
+  }
+
+  if (finding.code === 'supplied_source_requires_assessment') {
+    const note = result.sourceNotes.find(item => finding.evidenceIds.includes(item.id));
+    if (note) explanation = `The source ${note.relation === 'supports_concern' ? 'supports' : 'disputes'} the concern. Relevance to the message date: ${note.messageDateApplicability.replaceAll('_', ' ')}. Its authority is unverified.`;
+  }
+  if (context === 'marked_quote') explanation = 'In quoted content: ' + explanation;
+  if (context === 'embedded_message') explanation = 'In an embedded message: ' + explanation;
+  return [headline, explanation];
 }

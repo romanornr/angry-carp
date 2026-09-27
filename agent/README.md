@@ -10,7 +10,7 @@ From the repository root:
 npm --silent run analyze -- evidence/emails/example.eml
 ```
 
-DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal prints findings, reporting candidates and coverage, without the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
+DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal summarizes findings and incomplete checks; `--details` adds reporting candidates and coverage records. Neither view prints the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
 
 ## Assess analyzed email evidence
 
@@ -33,6 +33,12 @@ The model follows [the local assessment instructions](../lib/instructions/phishi
 The model interprets deception evidence; the runtime separately renders provider roles, reporting routes, their conditions and source provenance. The model does not receive the automatic provider-candidate or IP network records. Full investigation guidance remains available in standalone `phishing-triage.md`. [ADR 0014](../docs/adr/0014-keep-provider-routing-outside-ai-assessment.md) explains the split.
 
 High concern, reporting readiness and permission to send are separate. Use `--source-notes <reviewed-notes.json>` to make separately reviewed external claims individually citable in the rendered assessment, following [the source-note contract](../docs/email-analysis.md#supply-reviewed-source-notes). No web browser or search is installed. Research is mandatory during future report preparation, not routine analysis; [ADR 0013](../docs/adr/0013-route-assessment-by-concerns-and-coverage.md) records this policy.
+
+Terminal output uses the same warning counts, notes and incomplete-check notices as
+the standalone CLI. Pass `--details` to show all retained deterministic evidence
+and lookup records. Any subsequent model result has an `AI ASSESSMENT` heading
+and retains its concern, confidence, hypothesis and selected evidence records.
+The terminal style does not change what the model receives.
 
 ## Sign in and disconnect
 

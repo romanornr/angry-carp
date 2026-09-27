@@ -23,7 +23,7 @@ test('CLI displays findings without content, writes only on request, and refuses
   const args = ['--import', new URL('./fixtures/analysis-preload.ts', import.meta.url).href,
     fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'analyze', input];
   const displayed = await run(process.execPath, args, { timeout: 10_000 });
-  assert.match(displayed.stdout, /Image host image\.example\.org and action host action\.example\.com/);
+  assert.match(displayed.stdout, /An image and link use different domains/);
   assert.doesNotMatch(displayed.stdout + displayed.stderr, /private-/);
   assert.deepEqual(await readdir(folder), ['original.eml']);
   await run(process.execPath, [...args, '--json', output], { timeout: 10_000 });
@@ -48,4 +48,49 @@ test('CLI displays findings without content, writes only on request, and refuses
   assert.equal(noted.sourceNotes[0].claim, 'Reviewed source claim.');
   assert.equal(noted.sourceNotes[0].acquisition, 'caller_supplied_note');
   assert.equal(noted.sourceNotes[0].verification, 'not_performed');
+});
+
+test('pipe and PTY output obey stdout color policy, even when FORCE_COLOR conflicts', async () => {
+  const args = ['--import', new URL('./fixtures/analysis-preload.ts', import.meta.url).href,
+    fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'analyze', fileURLToPath(new URL('../../assets/demo/demo.eml', import.meta.url))];
+  const command = [process.execPath, ...args].map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(' ');
+
+  for (const variables of [{}, { NO_COLOR: '' }, { NO_COLOR: '0' }, { NODE_DISABLE_COLORS: '1' }, { TERM: 'dumb' }]) {
+    const env = { ...process.env, TERM: 'xterm-256color', NO_COLOR: '', NODE_DISABLE_COLORS: '', FORCE_COLOR: '1', ...variables };
+    const piped = await run(process.execPath, args, { env, timeout: 10_000 });
+    assert.ok(piped.stdout.startsWith('3 warning signs found\n'));
+    assert.ok(!piped.stdout.includes('\x1b'));
+    const tty = await run('script', ['-qefc', command, '/dev/null'], { env, timeout: 10_000 });
+    if (env.NO_COLOR || env.NODE_DISABLE_COLORS || env.TERM === 'dumb') assert.ok(!tty.stdout.includes('\x1b'));
+    else assert.ok(tty.stdout.includes('\x1b[1mWARNING SIGNS\x1b[22m'));
+  }
+});
+
+test('details retains records; JSON and private exports do not depend on presentation', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-output-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const input = join(folder, 'sample.eml');
+  await writeFile(input, 'Subject: Hello\r\n\r\nOrdinary private body');
+  const args = ['--import', new URL('./fixtures/analysis-preload.ts', import.meta.url).href,
+    fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'analyze', input];
+  const plain = await run(process.execPath, [...args, '--format', 'json', '--output', join(folder, 'packet.json'), '--json', join(folder, 'full.json')]);
+  const detailed = await run(process.execPath, [...args, '--details', '--format', 'json', '--output', join(folder, 'packet-details.json'), '--json', join(folder, 'full-details.json')]);
+  assert.equal(detailed.stdout, plain.stdout);
+  assert.equal(await readFile(join(folder, 'packet.json'), 'utf8'), plain.stdout);
+  assert.equal(await readFile(join(folder, 'packet-details.json'), 'utf8'), plain.stdout);
+  assert.equal(await readFile(join(folder, 'full.json'), 'utf8'), await readFile(join(folder, 'full-details.json'), 'utf8'));
+  await writeFile(input, original);
+  const text = await run(process.execPath, [...args, '--details']);
+  assert.match(text.stdout, /RECORDED EVIDENCE/);
+  assert.match(text.stdout, /Image host\s+image\.example\.org/);
+  assert.match(text.stdout, /http_error\/503/);
+  assert.doesNotMatch(text.stdout, /private-/);
+  await assert.rejects(run(process.execPath, [...args, '--output', join(folder, 'missing', 'packet.json')]), (error: unknown) => {
+    assert.ok(error instanceof Error && 'code' in error && 'stdout' in error && 'stderr' in error);
+    assert.equal(error.code, 4);
+    assert.match(String(error.stdout), /An image and link use different domains/);
+    assert.match(String(error.stderr), /saving failed/);
+
+    return true;
+  });
 });
