@@ -5,9 +5,10 @@ updated: 2026-09-27
 
 # Clear terminal output for email analysis
 
-This is a proposal for review, not an implementation decision. The summary
-wording, advice policy and Flue assessment layout remain open. No detection
-threshold, finding classification or machine-output format changes are proposed.
+Romano approved the summary wording, advice policy and shared visual style on
+2026-09-27. These decisions are recorded below. Detailed layout parameters remain
+a draft. No detection threshold, finding classification or machine-output format
+changes are proposed.
 
 Read the [source review](../../research/terminal-output-source-review.md) for
 pinned implementations, licensing and reuse judgments. The earlier
@@ -45,19 +46,21 @@ plain values such as detail mode, width and color eligibility. Rendering stays
 synchronous and free of file/network access. There is no new state store,
 background worker, shared cache, lock or renderer class hierarchy. Replace the
 old text path and migrate its callers together; do not maintain two competing
-human renderers. Model-assessment rendering remains unchanged unless decision 3
-below authorizes it.
+human renderers. Model-assessment output shares headings, spacing and typography,
+but retains its own content and explicit AI attribution. Evidence selection,
+validation and stored text remain unchanged.
 
 ## Layout proposal
 
-1. A single summary line, followed by a short scope statement. Wording depends
-   on open decision 1. Show completed-check limitations near the summary, not
-   only under `--details`.
+1. A neutral count such as `3 warning signs found`, followed by a short scope
+   statement. With zero concerns and material gaps, lead with `Some checks could
+   not finish`. Show limitations near the summary, not only under `--details`.
 2. `WARNING SIGNS`: a short headline and one plain explanatory sentence for
    each displayed concern. Proposed initial cap: three recorded findings.
 3. `WORTH KNOWING`: observations in a separate list, with a proposed cap of
    three. Avoid burying a contextual sign-in note beneath repeated auth claims.
-4. A `WHAT TO DO` line if decision 2 enables advice for this state.
+4. A `WHAT TO DO` line only when warning signs or material incomplete checks
+   exist. Completed runs with no concerns receive no advice.
 5. A details hint, plus an indication of whether reporting leads exist. Actual
    contacts, registrations, network records and technical coverage codes belong
    in `--details`. A lead is not an accusation or permission to send.
@@ -84,9 +87,9 @@ recorded findings and show that analysis was limited. Do not silently deduplicat
 across evidence IDs or describe repeated occurrences as distinct attack methods.
 Any later grouping policy must define its count semantics first.
 
-### Example layout, not an approved verdict
+### Example layout
 
-This example uses the neutral wording option solely to show spacing. The
+This example uses the approved neutral count, not a phishing verdict. The
 synthetic `assets/demo/demo.eml` supplies the counts; live lookup details are not
 part of the snapshot contract.
 
@@ -98,15 +101,15 @@ WARNING SIGNS
   ! Hidden characters pad the subject
     The subject contains 150 hidden characters, including a run of 150.
   ! A link contains hidden characters
-    The link's address section contains 1 hidden character before URL processing.
+    The link contains 1 invisible character that browsers may remove.
   ! A sign-in address resembles a recipient's address
-    The suggested address uses a different, similar-looking domain; the recipient header is unverified.
+    The suggested address uses a different, similar-looking domain; we have not verified the email's recipient address.
 
 WORTH KNOWING
   - A Google link selects a sign-in setup
-    The link names an SSO profile; its destination and operator were not checked.
+    The link selects an organisation's sign-in setup. We haven't checked where it leads.
 
-WHAT TO DO [optional; decision 2]
+WHAT TO DO
   Open the service independently before signing in.
 
 No supported reporting lead was found in this run.
@@ -122,9 +125,9 @@ not proof of account access or destination ownership.
 
 | Analysis state | Required information, independent of label choice |
 | --- | --- |
-| No concerns, completed applicable checks | Zero recorded concerns, plus a short statement that the checks cannot establish safety. No green checkmark promising safety. |
-| No concerns, material gaps | Checks incomplete, a plain description of the missing work, and any retained observations. Never present the zero count alone. |
-| Concerns and material gaps | Warning count plus an adjacent incomplete-check notice. Keep available evidence visible. |
+| No concerns, completed applicable checks | `No warning signs found. This is not a safety verdict.` No advice or green checkmark promising safety. |
+| No concerns, material gaps | Lead with `Some checks could not finish`, explain the missing work, retain observations and give an applicable next step. Never present the zero count alone. |
+| Concerns and material gaps | Neutral warning count plus `Some checks could not finish`. Keep available evidence visible and give an applicable next step. |
 | Input failure | The message could not be analyzed, with the known input reason. No empty success layout or invented findings. |
 | Save failure after analysis | Keep the analysis already printed, explain the failed save on stderr, retain exit 4. |
 | Model failure after analysis | Keep deterministic results, explain assessment failure using the existing error path. Do not downgrade uncertainty. |
@@ -219,7 +222,7 @@ No tests are added in this research job. Implementation should include:
   auth pass observations cannot cancel concerns or manufacture a safe label.
 - An incomplete-check example with zero concerns, an input failure, and concerns
   plus incomplete checks. These must be distinct from completed zero-concern
-  output even if decision 1 retains neutral labels.
+  output under the approved neutral wording.
 - Caps at 0, 1, 3 and 4 findings/notes; exact `and N more` counts; singular/plural
   text; analysis-level finding limits versus presentation omissions; unknown
   codes and missing referenced evidence. A fallback must remain visible.
@@ -241,17 +244,17 @@ No renderer code is adopted merely because it is short. Use the pinned sources
 below as design citations; copy code only after selecting a specific function,
 its dependencies and its license notices in a later implementation review.
 
-## Open decisions for Romano
+## Approved decisions, 2026-09-27
 
-| Decision | Options and evidence | Still undecided |
+| Decision | Approved behavior | Basis |
 | --- | --- | --- |
-| 1. Top wording and levels | Verbal levels such as “Needs your attention” or “Suspicious” are concise but imply a classification policy we do not yet have. Neutral counts such as “3 warning signs found” describe observations, though the word “warning” still needs careful scope. Keeping the current no-verdict policy with clearer status wording avoids a new classifier but may be less direct. Source renderers illustrate labels and counts; none calibrates Angry Carp's phishing likelihood. | The vocabulary, number of levels, mapping to routing, and whether any output is called a verdict. No percentages or severity inferred from finding count. |
-| 2. Advice | Advice on every level gives a consistent next step but can be irrelevant or falsely reassuring. Advice only for concerns/incomplete checks is more contextual but leaves a clean run without an instruction. A generic independent-verification reminder avoids tailored claims but can become repetitive. | Which states receive advice and its wording. The example's advice is not approved behavior. |
-| 3. Flue assessment | Reusing section layout offers consistency, but deterministic findings and a model-selected hypothesis need distinct labels. Keeping the existing evidence-selection layout preserves provenance but gives two visual styles. Sharing typography while retaining separate content contracts is a third option. | Whether `formatAssessment`/saved assessment output changes. JSON, evidence validation and model selection semantics stay unchanged in every option. |
+| Top wording | Use neutral counts: `1 warning sign found` / `N warning signs found`. No “Suspicious” or “Dangerous” level and no percentage. With zero concerns and complete applicable checks, use `No warning signs found. This is not a safety verdict.` With zero concerns and material gaps, lead with `Some checks could not finish`. | Counts describe recorded findings; severity levels would require a separately justified policy and benchmark. Trivy and osv-scanner distinguish missing checks from an empty result. |
+| Advice | Show an applicable next step only for warning signs or incomplete checks. For warning signs, advise opening the service independently before signing in. For incomplete checks, explain what needs checking or fixing; do not imply the message is malicious solely because a lookup failed. No advice for a completed zero-concern result. | npm and Snyk use context-dependent next steps. Repeated generic advice is unnecessary for every completed result. |
+| Flue assessment | Share typography, headings and spacing with deterministic output, but keep separate content and explicit AI attribution. Preserve the AI's hypothesis, concern/confidence fields, selected evidence IDs/roles and validation rules. Do not present model concern as a deterministic verdict. | Presentation can be shared without changing the underlying evidence contract. |
 
-Implementation should wait for these product choices. The caps, ordering, width
-and color rules above are concrete draft proposals for review, not silent changes
-to the approved detection policy.
+The example's three-item caps, ordering, width and color settings remain draft
+layout parameters. They are not calibrated thresholds or established standards.
+The three product choices above are settled; implementation must preserve them.
 
 ## Source links for proposed implementation comments
 
