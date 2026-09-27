@@ -58,7 +58,7 @@ test('pipe and PTY output obey stdout color policy, even when FORCE_COLOR confli
   for (const variables of [{}, { NO_COLOR: '' }, { NO_COLOR: '0' }, { NODE_DISABLE_COLORS: '1' }, { TERM: 'dumb' }]) {
     const env = { ...process.env, TERM: 'xterm-256color', NO_COLOR: '', NODE_DISABLE_COLORS: '', FORCE_COLOR: '1', ...variables };
     const piped = await run(process.execPath, args, { env, timeout: 10_000 });
-    assert.ok(piped.stdout.startsWith('WARNING: Likely phishing\n'));
+    assert.ok(piped.stdout.includes('\nWARNING: Likely phishing\n'));
     assert.ok(!piped.stdout.includes('\x1b'));
     const tty = await run('script', ['-qefc', command, '/dev/null'], { env, timeout: 10_000 });
     if (env.NO_COLOR || env.NODE_DISABLE_COLORS || env.TERM === 'dumb') assert.ok(!tty.stdout.includes('\x1b'));
@@ -84,7 +84,9 @@ test('default output retains records; JSON and private exports do not depend on 
   const summary = await run(process.execPath, [...args, '--summary']);
   assert.doesNotMatch(summary.stdout, /RECORDED EVIDENCE|Registrations|Network registrations|Coverage:/);
   assert.match(summary.stdout, /An image and link use different domains/);
-  assert.match(text.stdout, /RECORDED EVIDENCE/);
+  assert.ok(text.stdout.startsWith('RECORDED EVIDENCE\n'));
+  assert.ok(text.stdout.indexOf('Network registrations') < text.stdout.indexOf('WARNING: Suspicious email'));
+  assert.ok(summary.stdout.startsWith('WARNING: Suspicious email\n'));
   assert.match(text.stdout, /Coverage:/);
   assert.match(text.stdout, /Reporting candidates/);
   assert.match(text.stdout, /Registrations/);

@@ -12,7 +12,7 @@ From the repository root, with Node.js 24 and the workspaces installed. Relative
 npm --silent run analyze -- evidence/emails/example.eml
 ```
 
-The terminal shows a plain-language explanation followed by full evidence. Domain comparisons name the actual hosts. The default output includes original finding text, authentication claims, possible reporting recipients and contacts, registration dates, network records and exact coverage. Use `--summary` for a shorter view. Neither view prints the email body, raw headers or attachment contents. No output file is created by default.
+The terminal shows full evidence followed by the plain-language explanation. Domain comparisons name the actual hosts. The default output includes original finding text, authentication claims, possible reporting recipients and contacts, registration dates, network records and exact coverage. Use `--summary` for a shorter view. Neither view prints the email body, raw headers or attachment contents. No output file is created by default.
 
 To retain the complete **private** result:
 

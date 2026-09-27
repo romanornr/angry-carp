@@ -267,7 +267,7 @@ test('incomplete checks, input failures, caps, unknown codes and finding limits 
   assert.match(formatAnalysis(limited), /count includes only recorded findings/);
   assert.match(formatAnalysis(limited), /Some checks could not finish/);
   const incomplete: typeof result = { ...limited, findings: [], routing: { kind: 'assessment_required', reason: 'incomplete_checks', gaps: [{ sourceId: 'message', reason: 'finding_limit' }] } };
-  assert.ok(formatAnalysis(incomplete).startsWith('Some checks could not finish\n'));
+  assert.ok(formatAnalysis(incomplete).includes('\nSome checks could not finish\n'));
   assert.match(formatAnalysis(incomplete), /Some content or comparison checks were limited/);
   assert.doesNotMatch(formatAnalysis(incomplete), /WHAT TO DO/);
   assert.doesNotMatch(formatAnalysis(incomplete), /No warning signs found|signing in/);
@@ -325,7 +325,7 @@ test('domain evidence remains visible and style does not depend on the finding w
   const result = await analyzeEmail(new TextEncoder().encode(original), { directory: await loadBrandDirectory() });
   if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   const plain = formatAnalysis(result);
-  assert.ok(plain.startsWith('WARNING: Suspicious email\n'));
+  assert.ok(plain.includes('\nWARNING: Suspicious email\n'));
   assert.match(plain, /image\.example\.org/);
   assert.match(plain, /action\.example\.com/);
   assert.doesNotMatch(plain, /WHAT TO DO|signing in|private-/);

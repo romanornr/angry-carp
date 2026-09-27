@@ -8,8 +8,7 @@
 		"triage": "node src/triage-cli.ts",
 		"check:codex": "node src/check-codex.ts",
 		"check:types": "tsc --noEmit",
-		"test": "node --test",
-		"pretriage": "npm run build --workspace @angry-carp/checks"
+		"test": "node --test"
 	},
 	"dependencies": {
 		"@angry-carp/checks": "0.1.0",

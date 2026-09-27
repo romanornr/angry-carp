@@ -19,9 +19,9 @@
 		"brands:check": "npm run build && npm run brands:check --workspace @angry-carp/checks",
 		"reporting:generate": "node lib/src/node/write-channels.ts",
 		"reporting:check": "node --test lib/src/reporting/channels.test.ts",
-		"analyze": "npm run build && node cli/dist/main.js analyze",
-		"extract:links": "npm run build && node cli/dist/main.js extract-links",
-		"report": "npm run build && node cli/dist/main.js report",
+		"analyze": "node cli/dist/main.js analyze",
+		"extract:links": "node cli/dist/main.js extract-links",
+		"report": "node cli/dist/main.js report",
 		"lint:structure": "konsistent validate && konsistent check --error-on-warnings"
 	},
 	"devDependencies": {

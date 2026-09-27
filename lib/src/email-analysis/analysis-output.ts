@@ -223,7 +223,7 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
   const lookupGap = gaps.some(({ sourceId }) => lookupIds.has(sourceId));
   const contentGap = gaps.some(({ sourceId }) => !lookupIds.has(sourceId));
   if (lookupGap) lines.push('Some DNS or registration lookups did not finish.');
-  if (contentGap) lines.push('Some content or comparison checks were limited; Affected records appear in the full output.');
+  if (contentGap) lines.push('Some content or comparison checks were limited. Affected records appear in the full output.');
 
   // Borrow npm's brief/detail split, with a separate count for observations and no severity score.
   // https://github.com/npm/npm-audit-report/blob/2354f8cfe5b8fd46a41de94b802042b37facd2d1/lib/reporters/install.js#L3-L75
@@ -250,7 +250,9 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
     lines.push({ text: 'Omit --summary for recorded evidence, registrations and check limitations.', style: 'dim' });
     return terminalLines(lines, options);
   }
-  lines.push('', { text: 'RECORDED EVIDENCE', style: 'bold' });
+
+  const summary = lines.splice(0);
+  lines.push({ text: 'RECORDED EVIDENCE', style: 'bold' });
 
   for (const [index, finding] of result.findings.entries()) lines.push(`- [finding${index}] ${finding.kind} / ${finding.code}: ${finding.text}`,
     `  Evidence: ${finding.evidenceIds.join(', ') || 'none'}.`);
@@ -339,7 +341,7 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
       `  Source: ${sourceUrl}; retrieved ${retrievedAt}.`);
   }
 
-  return terminalLines(lines, options);
+  return terminalLines([...lines, '', ...summary], options);
 }
 
 // Escape untrusted controls before inserting layout newlines or renderer-owned ANSI styles.

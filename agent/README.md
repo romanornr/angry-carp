@@ -10,7 +10,7 @@ From the repository root:
 npm --silent run analyze -- evidence/emails/example.eml
 ```
 
-DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal shows a plain-language explanation followed by full evidence, reporting candidates and coverage records. Use `--summary` for a shorter view. Neither view prints the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
+DNS and RDAP run automatically within fixed budgets. No candidate website is visited. The terminal shows full evidence, reporting candidates and coverage records, then the plain-language explanation. Use `--summary` for a shorter view. Neither view prints the body or raw headers. Nothing is saved unless you supply `--json <unused-output-path>`; that private output is created with mode `0600`.
 
 ## Assess analyzed email evidence
 
@@ -39,6 +39,9 @@ the standalone CLI. All retained deterministic evidence
 and lookup records appear by default. Pass `--summary` for a shorter view. Any subsequent model result has an `AI ASSESSMENT` heading
 and retains its concern, confidence, hypothesis and selected evidence records.
 The terminal style does not change what the model receives.
+
+Run `npm run build` at the repository root after source changes and before triage.
+Triage uses the existing library build and does not compile on each run.
 
 ## Sign in and disconnect
 

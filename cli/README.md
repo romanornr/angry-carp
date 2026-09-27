@@ -12,6 +12,11 @@ angry-carp --help
 ```
 
 The executable works from other directories. Paths to message and output files resolve against your current directory. It uses the existing build; run `npm run build` after source changes.
+The root `analyze`, `extract:links` and `report` scripts also run this build directly.
+For example, `npm run --silent analyze -- assets/demo/demo.eml` runs the demo
+without recompiling or printing npm script headings. `npm ci` builds during setup;
+if you install with `--ignore-scripts`, run `npm run build` once before use.
+See the upstream comparison.
 
 Save the output of `angry-carp instructions skill` as `SKILL.md` inside the chosen host's `angry-carp` skill directory. Codex uses `~/.agents/skills/angry-carp/`; Claude Code uses `~/.claude/skills/angry-carp/`. Review an existing file before replacing it. The short skill loads its workflow from the installed executable, so detailed instructions are not copied into each host. Installing the skill alone does not install the executable. See the [source-backed discovery comparison](../docs/research/agent-entry-points.md#discovery-across-hosts).
 
@@ -23,7 +28,8 @@ angry-carp instructions assessment
 angry-carp assess /private/new-packet.json /private/selection.json
 ```
 
-Text output starts with a warning when concerns exist. A named rule for a concealed
+Full text output ends with the plain-language summary, after evidence and lookup
+records. The short `--summary` view starts with the warning when concerns exist. A named rule for a concealed
 Google SAML link with a recipient-lookalike sign-in address produces "WARNING:
 Likely phishing". Other concerns produce "WARNING: Suspicious email". The count
 does not select the verdict. The display shows all retained contributing signs
@@ -31,7 +37,7 @@ and context notes, with incomplete checks called out separately. With no
 concerns or material gaps it prints "No warning signs found. This is not a safety
 verdict." There is no generic sign-in advice.
 
-Full evidence follows the plain-language explanation by default, including
+Full evidence precedes the plain-language explanation by default, including
 finding IDs, reporting leads, registrations and check limitations.
 Use `angry-carp analyze /private/original.eml --summary` for a shorter view with
 at most three warning signs and three context notes. The former `--details` flag

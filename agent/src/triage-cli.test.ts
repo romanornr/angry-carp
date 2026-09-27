@@ -56,7 +56,7 @@ for (const { failure, code, stderr } of [
         assert.equal(error.stderr, expectedStderr);
 
         if (['output', 'unstructured', 'unknown-reference'].includes(failure)) {
-          assert.match(String(error.stdout), /^(WARNING: Suspicious email|Some checks could not finish)/);
+          assert.match(String(error.stdout), /(WARNING: Suspicious email|Some checks could not finish)/);
           assert.doesNotMatch(String(error.stdout), /\nAI ASSESSMENT\n/);
         }
         else assert.match(String(error.stdout), /AI ASSESSMENT\nConcern: high; confidence: moderate\./);
