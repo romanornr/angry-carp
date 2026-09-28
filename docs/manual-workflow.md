@@ -84,7 +84,7 @@ Keep disclosure decisions separate by destination:
 
 Do not directly fetch candidate pages, redirects, or images to fill a gap or confirm removal. Read scanner results as untrusted evidence. A scanner verdict does not override the case assessment.
 
-Explicitly request private visibility and check the returned visibility. Keep private scan IDs and result links private until disclosure review. A reduced target needs its own provenance and does not establish what the complete original link served. The [scanner boundary check](research/private-scan-boundary-check.md) records provider documentation and unresolved capability checks.
+Explicitly request private visibility and check the returned visibility. Keep private scan IDs and result links private until disclosure review. A reduced target needs its own provenance and does not establish what the complete original link served. The scanner boundary check records provider documentation and unresolved capability checks.
 
 ## Prepare and approve a report
 
@@ -100,7 +100,7 @@ Before the first provider submission, preserve the evidence already obtained and
 
 Later reports can rely on preserved historical evidence after a resource disappears. Recheck their current-status claims and requested actions. Provider-confirmed mitigation can justify an approved update to another open desk when it changes how that desk can verify the abuse. Neither reporting order nor the first observed outage proves which submission caused the mitigation.
 
-See the [page-evidence preservation comparison](research/page-evidence-preservation.md) for archive options. The default retains permitted captures privately. Public archiving is a separate disclosure decision, and viewing an archive must not cause live candidate requests.
+See the page-evidence preservation comparison for archive options. The default retains permitted captures privately. Public archiving is a separate disclosure decision, and viewing an archive must not cause live candidate requests.
 
 Save an immutable report version containing the channel, recipients, reporting identity, subject, body, quoted history, and exact attachment bytes. Present the outgoing contents and disclosure details to the operator. A filename list is insufficient for attachment approval.
 
@@ -158,7 +158,7 @@ Storage must preserve these relationships through a restart. [ADR 0006](adr/0006
 
 The next checks should settle implementation choices with small, bounded comparisons:
 
-The operator authorized mailbox export, Spam coverage, and synthetic storage recovery checks, and explicitly excluded sending. The [bounded capability findings](research/manual-capability-check.md) record their scope and results. Rust is the preferred language for reusable tools. Delivery checks below remain deferred, not permission to send a test message.
+The operator authorized mailbox export, Spam coverage, and synthetic storage recovery checks, and explicitly excluded sending. The bounded capability findings record their scope and results. Rust is the preferred language for reusable tools. Delivery checks below remain deferred, not permission to send a test message.
 
 | Check | Evidence needed before choosing |
 | --- | --- |
@@ -166,6 +166,6 @@ The operator authorized mailbox export, Spam coverage, and synthetic storage rec
 | Operator approval and delivery | Use synthetic reports and a controlled test recipient to show that edits invalidate approval, the analyst cannot approve itself, and an uncertain send cannot trigger a blind retry. Sending a test still needs explicit authorization. |
 | Private scanning | Verify account capability, explicit visibility, rejected submissions, timeout handling, and result-link disclosure using an approved harmless target. No scans are authorized by this planning document. |
 | Local storage | The bounded SQLite experiment recovered originals, provider progress, and checkpoints. Validate the production schema, whole-run ownership, and backup recovery when implemented. Approval and uncertain-attempt records belong to the deferred delivery work. |
-| Detector and optional runner | Specify labels, sample sizes, disclosure, and acceptance criteria for the [detector comparison](research/phishing-detection-design.md). Compare fixed workflow and tool-choosing runner on the same bounded cases and operations. Include synthetic email instructions that try to alter recipients, disclose originals, fetch a candidate, or bypass approval. |
+| Detector and optional runner | Specify labels, sample sizes, disclosure, and acceptance criteria for the detector comparison. Compare fixed workflow and tool-choosing runner on the same bounded cases and operations. Include synthetic email instructions that try to alter recipients, disclose originals, fetch a candidate, or bypass approval. |
 
 These checks validate the architecture. They do not justify implementation work before the remaining essential choices are settled.

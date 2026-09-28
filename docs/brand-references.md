@@ -24,6 +24,6 @@ The public snapshot is in `lib/reference-data/2fa-directory/`. It includes origi
 
 The trusted CLI calls the library's `loadBrandDirectory` once to read public JSON and metadata, validate their checksum and schema, and build private `Map` indexes. A corrupt or missing snapshot prevents initialization; it is not reported as an empty directory. Runtime startup checks the pinned digest; it does not run GPG or download data. The pure lookup contains no file-loading or credential access. The local loader is a separate export used by trusted setup.
 
-See [updating reference data](updating-reference-data.md) for manual refresh and rollback. No scheduler or automatic refresh is installed. The [implementation research](research/brand-directory-implementation.md) explains the algorithm comparison. The pure lookup uses Web Crypto, JavaScript collections, and Valibot; actual Workers execution remains unverified.
+See [updating reference data](updating-reference-data.md) for manual refresh and rollback. No scheduler or automatic refresh is installed. The implementation research explains the algorithm comparison. The pure lookup uses Web Crypto, JavaScript collections, and Valibot; actual Workers execution remains unverified.
 
 Data sourced from [2FA Directory](https://2fa.directory/) by [2factorauth](https://github.com/2factorauth), under the [included MIT licence](../lib/reference-data/2fa-directory/LICENSE).

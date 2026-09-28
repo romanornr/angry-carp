@@ -202,7 +202,7 @@ Once the operator chooses report preparation, [provider reporting](../provider-a
 
 The `gmail_quote` marker also appears in [Mailgun Talon's quotation handling](https://github.com/mailgun/talon/blob/master/talon/html_quotations.py), inspected on 2026-09-22. We record the marker and retain its contents instead of deleting text. Talon also handles cases where a wrapper contains the current body. Our marker is a heuristic, not an RFC rule or proof that the contents belong to an earlier sender; skipped marked content stays visible in coverage.
 
-[ADR 0011](adr/0011-analyze-email-before-assessment.md) records the ownership change and alternatives. The implementation reuses the [MIME review](research/mime-parser-contract.md), [header-reader inspection](research/model-independent-email-analysis.md), [scanner precedents](research/email-analysis-precedents.md), [address-parser review](research/email-address-parser-review.md), [HTML extraction](email-links.md) and [reporting catalogue](reporting-catalogue.md).
+[ADR 0011](adr/0011-analyze-email-before-assessment.md) records the ownership change and alternatives. The implementation reuses the MIME review, header-reader inspection, scanner precedents, address-parser review, [HTML extraction](email-links.md) and [reporting catalogue](reporting-catalogue.md).
 
 Relevant standards are [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322), [MIME RFC 2045](https://www.rfc-editor.org/rfc/rfc2045), [RFC 2046](https://www.rfc-editor.org/rfc/rfc2046), [Authentication-Results RFC 8601](https://www.rfc-editor.org/rfc/rfc8601), [DKIM tag syntax](https://www.rfc-editor.org/rfc/rfc6376#section-3.2), and [RDAP bootstrap RFC 9224](https://www.rfc-editor.org/rfc/rfc9224). They define individual syntax and lookup contracts, not this coordinator or a phishing score.
 
@@ -328,8 +328,8 @@ establish an abusive sending provider.
 The scanners use invocation-local state. Repeating analysis does not append
 observations from a prior run. No persistent cache, lock, or new command is
 needed. Source lineage, direct-port limitations, and upstream engineering
-references are in the [research review](research/invisible-unicode-detection-engineering.md).
-The [follow-up source review](research/detection-follow-up-precedents.md)
+references are in the research review.
+The follow-up source review
 documents partial decoding, recipient coverage, and the Microsoft adaptation.
 
 ### Reusable text and link inspection

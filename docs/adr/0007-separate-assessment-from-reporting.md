@@ -6,7 +6,7 @@ status: accepted
 
 Decision date: 2026-09-22. The channel-loading choice below is updated by [ADR 0009](0009-maintain-reporting-channels-as-data.md); the assessment and reporting boundaries remain in force.
 
-This implements the earlier planning decisions on evidence and campaign claims and report evidence and approval. The existing [report-format research](../research/email-report-templates-and-standards.md) and [provider comparison](../research/reporting-requirements-comparison.md) remain the source analysis. This decision does not reopen those reporting policies.
+This implements the earlier planning decisions on evidence and campaign claims and report evidence and approval. The existing report-format research and provider comparison remain the source analysis. This decision does not reopen those reporting policies.
 
 The local agent assesses prepared evidence. At acceptance, it loaded `phishing-triage.md` and a compact `reporting-channels.md` reference for recipient-specific readiness. ADR 0009 replaces that reference load with an offline lookup. Reporting procedures, protocol references, and project history remain outside its initial prompt. Loading the full workflow introduced irrelevant mailbox and submission tasks, while linking High concern to report preparation confused evidence strength with missing reporting details.
 

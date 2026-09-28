@@ -63,7 +63,7 @@ The function validates its input and performs no I/O. File loading and model pro
 
 Only parse5's public `parse` function is called. No serializer, streaming, browser or MIME package is added. A named import does not remove other installed code: parse5's public entry point re-exports other modules. Avoid private import paths or copying parser internals merely to shrink the apparent dependency.
 
-parse5 is pinned to `8.0.1`; entities is transitive and locked to `8.1.0`. Before updating, review exact release age, changes, advisories, dependencies, install hooks, archive integrity and available signatures. Update the recorded parser version with the package, run `npm test` and `npm run check:types`, and review malformed-HTML and disclosure behavior. No automatic updates run. [Artifact review](research/email-link-extraction.md#accepted-dependencies-and-implementation), [ADR 0010](adr/0010-extract-email-link-roles.md) and [scanner precedents](research/email-link-scanner-precedents.md) record the evidence and decisions.
+parse5 is pinned to `8.0.1`; entities is transitive and locked to `8.1.0`. Before updating, review exact release age, changes, advisories, dependencies, install hooks, archive integrity and available signatures. Update the recorded parser version with the package, run `npm test` and `npm run check:types`, and review malformed-HTML and disclosure behavior. No automatic updates run. Artifact review, [ADR 0010](adr/0010-extract-email-link-roles.md) and scanner precedents record the evidence and decisions.
 
 The standalone command belongs to `cli/` and consumes the `@angry-carp/checks/email-links` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) separates it from Flue; the public library owns both extraction and `summarizeEmailLinks`.
 
@@ -111,7 +111,7 @@ folding. Labels preserve upstream order and appear once per construct. This
 small matcher is a TypeScript translation with its Apache-2.0 notice. It does
 not parse JavaScript or unpack arbitrary obfuscation. Comments and strings can
 match; concatenated or escaped spellings can evade it. See the
-[source review](research/html-javascript-detection-precedents.md).
+source review.
 
 For inline style attributes, CSSTree parses declaration lists, including CSS
 comments and escaped identifiers. Fixed observations identify `display:none`,
@@ -130,4 +130,4 @@ to one invocation; no locks, network resources, or task injections are needed.
 Unsupported script execution and CSS resolution remain explicit gaps. Skipped
 SVG, templates, and foreign subtrees are still unexamined. Stylesheets,
 selectors, custom properties, and computed visibility need a separate
-implementation. See the [CSS engineering review](research/css-visibility-engineering.md).
+implementation. See the CSS engineering review.

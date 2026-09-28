@@ -43,4 +43,4 @@ The Resend reference distinguishes preparing an investigation request from asser
 
 The lookup and renderer use no filesystem, network, credentials, or Flue runtime. The maintenance command writes the public Markdown file. Workers execution is unverified. Selection now runs before the model; no reduction in total tokens, latency or hallucination rate has been measured. The design reduces initial reference context and makes channel selection deterministic. It does not constrain what the model can write in its final answer.
 
-See [the update procedure](updating-reporting-channels.md), [standards and existing implementations](research/reporting-channel-catalogue.md), and [ADR 0009](adr/0009-maintain-reporting-channels-as-data.md).
+See [the update procedure](updating-reporting-channels.md), standards and existing implementations, and [ADR 0009](adr/0009-maintain-reporting-channels-as-data.md).

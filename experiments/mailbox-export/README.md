@@ -11,4 +11,4 @@ The program has no mailbox client, network operation, renderer, attachment execu
 
 The parsing function accepts bytes and is separate from the local executable's file access. Rust is the operator's preferred implementation language. Workers portability remains untested; compiling a native executable does not establish WebAssembly compatibility.
 
-The [capability findings](../../docs/research/manual-capability-check.md) describe the live sample size, Spam enumeration, private storage location, and limits of this check. No private samples belong in this directory.
+The capability findings describe the live sample size, Spam enumeration, private storage location, and limits of this check. No private samples belong in this directory.

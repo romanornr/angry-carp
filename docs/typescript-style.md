@@ -39,7 +39,7 @@ regression test files. Builds and TypeScript already check the implementation
 files and their consumed exports. Four additional conventions require adjacent
 library tests, imports from the tested module, and restrictions on selected Node
 and relative library imports. Approved exceptions and limitations are recorded
-in [the structural-lint research](research/structural-lint-precedents.md#expanded-checks-2026-09-27).
+in the structural-lint research.
 Konsistent misses global `fetch`, re-exports, and dynamic imports; its import
 checks supplement Oxlint and code review. Oxlint separately rejects `fetch` and
 `globalThis.fetch` in `lib/src/` outside `lookups/request-json.ts`, with tests
@@ -56,7 +56,7 @@ the tool's default config location. `.github/` is an optional location selected
 with `--config-path`; moving the config does not change the working directory
 used to match files. It adds no checking capability.
 
-[AI SDK uses Konsistent for repeated provider contracts](research/structural-lint-precedents.md).
+AI SDK uses Konsistent for repeated provider contracts.
 Our smaller codebase does not have that family of implementations. Vue Router
 was an Oxlint precedent, not another Konsistent adopter. Reassess additional
 rules against concrete mistakes they catch beyond the existing gates.

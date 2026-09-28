@@ -300,7 +300,7 @@ This is not a measured accuracy claim. "No concerns" is not a safety verdict, an
 
 This split has not been benchmarked against an agent-only workflow or a labelled phishing corpus. Routing is an attention policy, and deceptive prose without an implemented signal can pass it. The benefit we can demonstrate today is that check execution, evidence retention and factual rendering no longer depend on what the model chooses to mention.
 
-A domain also does not need to appear on a blocklist before these checks can examine it. The analyzer compares its spelling and context and retrieves its registration record directly. The [detection research](docs/research/phishing-detection-methods.md) explains why list membership alone is insufficient.
+A domain also does not need to appear on a blocklist before these checks can examine it. The analyzer compares its spelling and context and retrieves its registration record directly. The detection research explains why list membership alone is insufficient.
 
 </details>
 
@@ -493,7 +493,7 @@ The specific standards each check relies on. This is not a claim of complete pro
 
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/anthropic-dark.svg" /><img src="assets/icons/anthropic.svg" width="22" height="22" alt="" /></picture> **Anthropic, “Building effective agents”:** Use a fixed workflow for routing and rendering, with model judgment where interpretation is needed.
 
-The [scanner precedents](docs/research/email-analysis-precedents.md), [header-reader inspection](docs/research/model-independent-email-analysis.md), [structured assessment decision](docs/adr/0016-render-recorded-assessment-evidence.md) and [report-binding decision](docs/adr/0015-attribute-host-report-research.md) record the sources and trade-offs. Further comparisons and experiments are in the [research index](docs/README.md).
+The scanner precedents, header-reader inspection, [structured assessment decision](docs/adr/0016-render-recorded-assessment-evidence.md) and [report-binding decision](docs/adr/0015-attribute-host-report-research.md) record the sources and trade-offs. Further comparisons and experiments are in the [research index](docs/README.md).
 
 ## Reporting
 

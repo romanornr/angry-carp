@@ -55,26 +55,9 @@ Accepted decisions describe the chosen direction. They do not imply that every c
 - [0011: Analyze email before optional assessment](adr/0011-analyze-email-before-assessment.md)
 - [0012: Separate standalone commands from Flue](adr/0012-separate-cli-from-flue.md)
 
-The [manual workflow specification](manual-workflow.md) describes broader acquisition, case-management, and reporting requirements. The planning map records implementation decisions and outstanding work. It is kept locally in `.scratch/planning/`, outside the repository, so references to planning issues name them without linking. [Research notes](research/) preserve supporting investigations; their proposals and historical findings are not automatically current product behavior.
+The [manual workflow specification](manual-workflow.md) describes broader acquisition, case-management, and reporting requirements. The planning map records implementation decisions and outstanding work. It is kept locally in `.scratch/planning/`, outside the repository, so references to planning issues name them without linking. Research notes live in `.scratch/research/` on the same terms. Their proposals and historical findings are not automatically current product behavior.
 
 The local agent now uses a pinned 2FA Directory snapshot for candidate reference domains. Service catalogues and threat feeds remain research candidates. Updates are manual; no scheduler is installed. Directory results supplement operator-supplied references without certifying ownership.
-
-- [Email similarity and campaign linking](research/email-similarity-and-campaign-linking.md): Eclat, Winnowing, MinHash, and CUSUM for repeated phishing or unwanted mail, with proposed comparisons and their limits.
-- [Offline brand lookup](research/offline-brand-lookup.md): reusable reference data, matching algorithms, source quality, and a proposed Flue lookup that keeps the catalogue outside the prompt.
-- [Brand-directory implementation research](research/brand-directory-implementation.md): measured Map/binary-search/scan comparisons, name-word retrieval, proposed files, and reference provenance.
-- [Domain-impersonation mechanisms](research/domain-impersonation.md): Chromium and dnstwist precedents, corrected offline experiments, implemented embedding, and remaining evaluation decisions.
-- [DNS catalogues and threat lists](research/dns-reference-and-threat-lists.md): AdGuard, NextDNS, Control D, and public feeds compared with 2FA Directory, including offline access, licences, and distinct evidence roles.
-- [MetaMask phishing list](research/metamask-phishing-list.md): crypto-threat observations, data versus detector reuse, matching scope, and HaGeZi overlap.
-- [Spamhaus options](research/spamhaus-options.md): initial checks of threat data and evidence submission, with a local evaluation ticket.
-- [Email image and action-link extraction](research/email-link-extraction.md): established scanner behavior, HTML and MIME standards, parser candidates, dependency review and a proposed offline extractor.
-- [Model-independent email analysis](research/model-independent-email-analysis.md): proposed structured analysis before optional AI assessment, library reuse, missing capabilities and migration.
-- [Email analysis precedents](research/email-analysis-precedents.md): Rspamd and SpamAssassin result/lifecycle patterns, completeness limits, and possible future export conventions.
-- [Agent entry points](research/agent-entry-points.md): Playwright CLI, agent-browser, and GitHub CLI implementations, with a proposed skill and structured CLI interface for existing agents.
-- [Structural lint precedents](research/structural-lint-precedents.md): pinned AI SDK and Vue Router configurations, Konsistent's beta.9 limits, and the contracts adopted here.
-- [Phishing takedowns and disruption](research/phishing-takedown-disruption.md): evidence for reducing exposure and interrupting campaigns, limits of deterrence claims, and the distinction between provider acknowledgements and action.
-- [Phishing recompromise and public disclosure](research/phishing-recompromise-and-disclosure.md): the 17% historical finding, the earlier 2009 study and what public-list comparisons establish.
-- PILFER reading ticket: a local follow-up on the WWW 2007 paper, its URL features and possible experiments.
-- [MIME parser fidelity](research/mime-parser-contract.md): public part/recovery contracts, quoted-message limits, and the reviewed and approved Mailsplit adapter.
 
 [ADR 0013: Route AI assessment by concerns and coverage](adr/0013-route-assessment-by-concerns-and-coverage.md) records the no-concerns skip, bounded recovery, supplied notes and mandatory research during report preparation.
 

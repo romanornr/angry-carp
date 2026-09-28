@@ -2,9 +2,9 @@
 
 For authorized email analysis in this checkout, run `./node_modules/.bin/angry-carp instructions`. Outside the checkout, use `angry-carp instructions`. If the executable is missing, follow [the CLI setup guide](cli/README.md). For connected Gmail, follow the workflow's acquisition steps before asking for an upload. Repository development instructions below do not replace that user workflow.
 
-## Planning
+## Planning and research
 
-Planning maps and tickets live in `.scratch/planning/`, which Git ignores. Create new ones there, never under `docs/`.
+Planning maps and tickets live in `.scratch/planning/`, and research notes in `.scratch/research/`. Git ignores both. Create new ones there, never under `docs/`. Committed docs name them without linking.
 
 ## Portable assessment instructions
 

@@ -1,6 +1,6 @@
 # Manual architecture options
 
-The [manual workflow specification](manual-workflow.md) now states the proposed operational contract and validation checks. The [independent review response](research/independent-review-response.md) records which second-opinion findings changed it and which implementation proposals remain open.
+The [manual workflow specification](manual-workflow.md) now states the proposed operational contract and validation checks. The independent review response records which second-opinion findings changed it and which implementation proposals remain open.
 
 Status: the operator selected an agent already connected to email as the initial entry point. Reusable local Rust operations and SQLite remain the direction for case storage. Standalone mailbox acquisition and an optional analyst runner are deferred. The modular distribution remains accepted, including useful standalone skills and Markdown.
 
@@ -35,7 +35,7 @@ The following architecture comparison concerns execution and case ownership. Its
 
 Treat the requirements as foundations of a new design. The historical Grok routine provides operational experience and existing cases. The rewritten [Provider abuse reporting](../provider-abuse-reporting.md) guide supplies the shared reporting instructions. Its schedule, labels, prompt structure, and choice of host do not determine the new system's structure.
 
-The [existing report workflow review](research/existing-report-workflow-review.md) compares the pre-rewrite skill and routine with sent reports, selected text attachments, and desk replies. Preserve the useful existing workflow and make intentional changes explicit. The research identifies reading burden as well as evidence-packaging, routing, claim-support, and outcome-recording failures. The reporting rewrite addresses the instructions; reusable code still needs to enforce the relevant operational checks.
+The existing report workflow review compares the pre-rewrite skill and routine with sent reports, selected text attachments, and desk replies. Preserve the useful existing workflow and make intentional changes explicit. The research identifies reading burden as well as evidence-packaging, routing, claim-support, and outcome-recording failures. The reporting rewrite addresses the instructions; reusable code still needs to enforce the relevant operational checks.
 
 | Requirement | Consequence for every candidate architecture |
 | --- | --- |
@@ -70,7 +70,7 @@ Build reliable incremental checking first. The accepted trial covers Inbox and S
 
 The connector's disclosure behavior still needs verification. If its response exposes complete message content to the model, later local filtering cannot undo that disclosure. The requirement to provide extracted evidence with secrets and unrelated personal information removed remains in force. Do not assume every email-connected agent can meet it or that its connector can transfer complete originals directly into local storage.
 
-This requires little custom software, but correctness depends heavily on each runtime's tools and persistence. Connector schemas advertise raw reads and Spam searches, while completeness and fidelity remain unverified. Written instructions alone do not enforce the prohibition on candidate requests in a runtime that exposes unrestricted browser or shell tools. The complete operational workflow requires enforceable restrictions and dependable case persistence. A narrower drafting workflow must state its actual capabilities. See [mailbox capabilities](research/mailbox-capabilities.md) and [Grok capabilities](research/grok-capabilities.md).
+This requires little custom software, but correctness depends heavily on each runtime's tools and persistence. Connector schemas advertise raw reads and Spam searches, while completeness and fidelity remain unverified. Written instructions alone do not enforce the prohibition on candidate requests in a runtime that exposes unrestricted browser or shell tools. The complete operational workflow requires enforceable restrictions and dependable case persistence. A narrower drafting workflow must state its actual capabilities. See mailbox capabilities and Grok capabilities.
 
 ## A private case tool assisted by AI
 
@@ -130,7 +130,7 @@ Flue supports multiple model providers and dynamic model selection through `useM
 
 The operator is considering an optional analyst runner alongside downloadable instructions and existing agents. A Flue runner would own model calls and tool orchestration. The shared case tool would still own evidence, disclosure checks, approvals, and submission history. Start with one configured model if a runner is selected. Switching providers changes who receives the model context, so approved model providers and their evidence access need an explicit policy before automatic switching.
 
-The [local runtime comparison](research/local-agent-runtime-options.md) identifies three plausible approaches. Flue supplies broader session and agent behavior. Pi agent core supplies a smaller tool loop but leaves more runner integration to Angry Carp. A fixed workflow using AI SDK calls models for specific assessments and drafts while application code chooses the steps. All support multiple providers. The proposed evaluation should compare one synthetic investigation, operator review, and interrupted send before choosing a runtime. Local execution with a remote model still discloses the supplied context to that provider.
+The local runtime comparison identifies three plausible approaches. Flue supplies broader session and agent behavior. Pi agent core supplies a smaller tool loop but leaves more runner integration to Angry Carp. A fixed workflow using AI SDK calls models for specific assessments and drafts while application code chooses the steps. All support multiple providers. The proposed evaluation should compare one synthetic investigation, operator review, and interrupted send before choosing a runtime. Local execution with a remote model still discloses the supplied context to that provider.
 
 This distinction was checked through Context7 and official documentation on 2026-09-21. No Flue dependency, TypeScript implementation, hosting platform, or model integration has been selected.
 
@@ -140,7 +140,7 @@ Keep reusable domain operations separate from command-line argument parsing. Tha
 
 ## Decisions still needed
 
-The [detection research and proposed evaluation](research/phishing-detection-design.md) distinguish detector quality from runner orchestration. Both comparisons need representative evidence before implementation choices are settled.
+The detection research and proposed evaluation distinguish detector quality from runner orchestration. Both comparisons need representative evidence before implementation choices are settled.
 
 - How does each instruction package identify its host's capabilities and limit work when a required capability is missing?
 - Does the local runner need an agent that chooses its next tool, or a fixed sequence of operations with model calls for assessments and drafts?

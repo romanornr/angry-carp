@@ -60,4 +60,4 @@ Run the offline tests from the repository root:
 node --test lib/src/text-reuse/winnowing.test.ts
 ```
 
-Flue registration and model-facing instructions live in `agent/src/tools/text-reuse.ts`. The downloadable `phishing-triage.md` remains independent of this implementation. The [research note](research/email-similarity-and-campaign-linking.md) explains alternatives and deferred corpus-level work.
+Flue registration and model-facing instructions live in `agent/src/tools/text-reuse.ts`. The downloadable `phishing-triage.md` remains independent of this implementation. The research note explains alternatives and deferred corpus-level work.

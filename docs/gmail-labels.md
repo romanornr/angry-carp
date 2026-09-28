@@ -4,7 +4,7 @@ Status: accepted design, 2026-09-21. The operator selected four descriptive labe
 
 ## Why the current labels are hard to use
 
-The [historical routine](research/legacy-grok-routine.md#discovery-and-migration) defines eight labels. They combine several independent facts:
+The historical routine defines eight labels. They combine several independent facts:
 
 | Existing label | What it actually means |
 | --- | --- |
@@ -48,7 +48,7 @@ Replace flagged with reported after the first confirmed send. Review remains whi
 
 The alternative meaning of reported as completion of the whole initial report plan was considered and not selected. It would hide a successful first report until later actions finished.
 
-The [software-practice comparison](research/label-and-submission-practices.md) supports separating case state from individual external actions. It does not establish standard Gmail label names or a product guarantee of per-provider abuse-report deduplication.
+The software-practice comparison supports separating case state from individual external actions. It does not establish standard Gmail label names or a product guarantee of per-provider abuse-report deduplication.
 
 Ordinary screened Low mail receives no phishing label. For an explicitly cleared case, remove the source's flagged/review markers after reconciling remaining tasks, retain the assessment privately, and prepare a correction if an earlier report made a material unsupported claim. A historical reported marker records a submission, not the truth of its accusation. No label represents a takedown.
 

@@ -12,4 +12,4 @@ Flue loads `lib/instructions/phishing-assessment.md` for the local assessment. [
 
 This is a task boundary, not a semantic validator or guarantee about generated text. Reviewed text and source notes may still mention providers; they are not silently rewritten. Explicit report preparation still requires the research and approval described in ADR 0013 and issue 18. No additional model pass, provider switch or orchestration framework is introduced.
 
-[Research](../research/assessment-evidence-limits.md) compares the design with Rspamd's structured scan-result interface and Anthropic's distinction between fixed workflows and model-directed tasks. No RFC prescribes this division or the prose format.
+Research compares the design with Rspamd's structured scan-result interface and Anthropic's distinction between fixed workflows and model-directed tasks. No RFC prescribes this division or the prose format.

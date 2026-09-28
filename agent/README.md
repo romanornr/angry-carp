@@ -110,4 +110,4 @@ Root commands build the library before testing all workspaces. Synthetic tests e
 
 MIME analysis currently uses Node streams. Workers execution has not been verified. A future deployment must validate or replace that adapter and the local login/file-storage concerns. Checks still use direct library calls; no cloud infrastructure or intermediate HTTP service is implemented.
 
-`src/check-codex.ts` remains from the earlier existing-login experiment. It makes a synthetic model request and consumes subscription capacity. It is unnecessary for this Pi OAuth path; [historical findings](../docs/research/codex-login-reuse.md) explain it.
+`src/check-codex.ts` remains from the earlier existing-login experiment. It makes a synthetic model request and consumes subscription capacity. It is unnecessary for this Pi OAuth path; historical findings explain it.

@@ -1,6 +1,6 @@
 # Domain-lookalike evaluation
 
-These offline scripts support the [domain-impersonation research](../../docs/research/domain-impersonation.md). They compare mechanisms on synthetic and public inputs, not phishing accuracy or mailbox workload. The proposed rules in `evaluate.mjs` are historical research variants, not the shipping comparator.
+These offline scripts support the domain-impersonation research. They compare mechanisms on synthetic and public inputs, not phishing accuracy or mailbox workload. The proposed rules in `evaluate.mjs` are historical research variants, not the shipping comparator.
 
 ## Reproduce current routing
 

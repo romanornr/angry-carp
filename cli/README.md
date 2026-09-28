@@ -18,7 +18,7 @@ without recompiling or printing npm script headings. `npm ci` builds during setu
 if you install with `--ignore-scripts`, run `npm run build` once before use.
 See the upstream comparison.
 
-Save the output of `angry-carp instructions skill` as `SKILL.md` inside the chosen host's `angry-carp` skill directory. Codex uses `~/.agents/skills/angry-carp/`; Claude Code uses `~/.claude/skills/angry-carp/`. Review an existing file before replacing it. The short skill loads its workflow from the installed executable, so detailed instructions are not copied into each host. Installing the skill alone does not install the executable. See the [source-backed discovery comparison](../docs/research/agent-entry-points.md#discovery-across-hosts).
+Save the output of `angry-carp instructions skill` as `SKILL.md` inside the chosen host's `angry-carp` skill directory. Codex uses `~/.agents/skills/angry-carp/`; Claude Code uses `~/.claude/skills/angry-carp/`. Review an existing file before replacing it. The short skill loads its workflow from the installed executable, so detailed instructions are not copied into each host. Installing the skill alone does not install the executable. See the source-backed discovery comparison.
 
 Invoke `$angry-carp` in Codex or `/angry-carp` in Claude Code with an authorized original email. Automatic selection depends on the host. No mailbox connector or monitoring is installed by this command. The skill does not pre-approve shell commands with `allowed-tools`; execution remains subject to the host's permissions.
 
