@@ -110,10 +110,10 @@ test('lookup fetch restriction rejects new transport paths and permits only tran
   configuration.jsPlugins = [fileURLToPath(import.meta.resolve('@stylistic/eslint-plugin'))];
   const fixtureConfig = join(directory, '.oxlintrc.json');
   await writeFile(fixtureConfig, JSON.stringify(configuration));
-  await mkdir(join(directory, 'lib/src/lookups'), { recursive: true });
+  await mkdir(join(directory, 'core/src/lookups'), { recursive: true });
   const source = "export const request = () => fetch('https://example.com/');\nexport const qualified = () => globalThis.fetch('https://example.com/');\n";
 
-  for (const [path, status] of [['lib/src/lookups/bypass.ts', 1], ['lib/src/lookups/request-json.ts', 0], ['lib/src/lookups/bypass.test.ts', 0]]) {
+  for (const [path, status] of [['core/src/lookups/bypass.ts', 1], ['core/src/lookups/request-json.ts', 0], ['core/src/lookups/bypass.test.ts', 0]]) {
     await writeFile(join(directory, path), source);
     const checked = spawnSync(executable, ['--config', fixtureConfig, '--format', 'json', path], {
       cwd: directory, encoding: 'utf8', timeout: 10_000,

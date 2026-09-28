@@ -12,11 +12,11 @@
  */
 import { lstat, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/checks/email-analysis';
-import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
-import { createMqlEvaluator } from '@angry-carp/checks/node/evaluate-mql';
-import { readInput } from '@angry-carp/checks/node/read-input';
-import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/checks/email-analysis/output';
+import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/core/email-analysis';
+import { loadBrandDirectory } from '@angry-carp/core/brands/local';
+import { createMqlEvaluator } from '@angry-carp/core/node/evaluate-mql';
+import { readInput } from '@angry-carp/core/node/read-input';
+import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/core/email-analysis/output';
 
 export const analyzeHelp = `Usage: angry-carp analyze <original.eml> [options]
 

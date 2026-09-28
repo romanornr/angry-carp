@@ -8,7 +8,7 @@ Planning maps and tickets live in `.scratch/planning/`, and research notes in `.
 
 ## Portable assessment instructions
 
-Keep `phishing-triage.md` usable as a standalone download by people and agents without Flue or this repository's TypeScript code. Shared structured-assessment rules live in `lib/instructions/`. Put Flue-specific tool instructions and runtime integration under `agent/`, loaded separately from those rules.
+Keep `phishing-triage.md` usable as a standalone download by people and agents without Flue or this repository's TypeScript code. Shared structured-assessment rules live in `core/instructions/`. Put Flue-specific tool instructions and runtime integration under `flue/`, loaded separately from those rules.
 
 When changing workflow distribution or runtime boundaries, follow [ADR 0004](docs/adr/0004-distribute-workflow-independently.md).
 
@@ -16,7 +16,7 @@ When updating reporting routes, follow [the channel update procedure](docs/updat
 
 ## Code ownership
 
-`lib/` owns reusable checks, output functions and their schemas. Its `node/` modules own local file access. `cli/` owns standalone commands; `agent/` owns Flue bindings, authentication and conversation storage. Both import the library through its package exports. For package boundaries or command migrations, follow [ADR 0012](docs/adr/0012-separate-cli-from-flue.md); migrate callers and delete obsolete paths together. Package separation does not restrict filesystem access or create a credential sandbox.
+`core/` owns reusable checks, output functions and their schemas. Its `node/` modules own local file access. `cli/` owns standalone commands; `flue/` owns Flue bindings, authentication and conversation storage. Both import the library through its package exports. For package boundaries or command migrations, follow [ADR 0012](docs/adr/0012-separate-cli-from-flue.md); migrate callers and delete obsolete paths together. Package separation does not restrict filesystem access or create a credential sandbox.
 
 ## Skills to apply
 

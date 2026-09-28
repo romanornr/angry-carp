@@ -256,7 +256,7 @@ supply it. The revision records your source claim without authenticating a Git
 checkout. No global simulation exclusions are applied.
 
 The shared `analyzeEmail` API accepts `mql: { evaluate, direction }`. The Node
-export `@angry-carp/checks/node/evaluate-mql` supplies `createMqlEvaluator`.
+export `@angry-carp/core/node/evaluate-mql` supplies `createMqlEvaluator`.
 This keeps subprocess execution outside the extraction and rule-result modules.
 The Flue command does not enable or configure imported rules yet. It continues
 to consume the same analyzer's ordinary results.
@@ -325,9 +325,9 @@ does not establish equivalence with Sublime's extraction. This projection uses:
 | `mql/evaluate.go` | Evaluation outcomes, required evidence, and witnesses. |
 | `mql/import.go` | Original YAML ingestion, source metadata, and hashes. |
 | `mql/cmd/mql-engine/` | Standalone command. |
-| `lib/src/mql/protocol.ts` | TypeScript wire types, report validation, and safe summaries. |
-| `lib/src/email-analysis/mql-evidence.ts` | Projection from Angry Carp extraction. |
-| `lib/src/node/evaluate-mql.ts` | Bounded local process execution. |
+| `core/src/mql/protocol.ts` | TypeScript wire types, report validation, and safe summaries. |
+| `core/src/mql/evidence.ts` | Projection from Angry Carp extraction. |
+| `core/src/node/evaluate-mql.ts` | Bounded local process execution. |
 
 The public Go package is `mql`; generated syntax stays internal. The files separate responsibilities without
 adding service layers or a plugin framework. The Node placement follows the

@@ -3,9 +3,9 @@
 	"private": true,
 	"type": "module",
 	"workspaces": [
-		"lib",
+		"core",
 		"cli",
-		"agent"
+		"flue"
 	],
 	"engines": {
 		"node": ">=24"
@@ -14,14 +14,14 @@
 		"mql:build": "go build -o .scratch/bin/mql-engine ./mql/cmd/mql-engine",
 		"mql:test": "go test -race ./mql/...",
 		"mql:check": "go vet ./mql/...",
-		"build": "npm run build --workspace @angry-carp/checks && npm run build --workspace @angry-carp/cli",
+		"build": "npm run build --workspace @angry-carp/core && npm run build --workspace @angry-carp/cli",
 		"prepare": "npm run build",
 		"test": "npm run build && npm run test --workspaces && node --test scripts/*.test.mjs",
 		"check:types": "npm run build && npm run check:types --workspaces",
-		"lint": "npm run build && oxlint lib/src cli/src agent/src cli/build-resources.mjs scripts --deny-warnings --report-unused-disable-directives && npm run lint:structure",
-		"brands:check": "npm run build && npm run brands:check --workspace @angry-carp/checks",
-		"reporting:generate": "node lib/src/node/write-channels.ts",
-		"reporting:check": "node --test lib/src/reporting/channels.test.ts",
+		"lint": "npm run build && oxlint core/src cli/src flue/src cli/build-resources.mjs scripts --deny-warnings --report-unused-disable-directives && npm run lint:structure",
+		"brands:check": "npm run build && npm run brands:check --workspace @angry-carp/core",
+		"reporting:generate": "node core/src/node/write-channels.ts",
+		"reporting:check": "node --test core/src/reporting/channels.test.ts",
 		"analyze": "node cli/dist/main.js analyze",
 		"extract:links": "node cli/dist/main.js extract-links",
 		"report": "node cli/dist/main.js report",

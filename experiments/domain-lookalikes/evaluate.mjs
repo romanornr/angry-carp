@@ -14,7 +14,7 @@ const BASELINE_SHA256 = '9a531f9ba4da786f0d0b9aae66a0993a524a60d215cb483b0ca4929
 const baselineHash = createHash('sha256').update(readFileSync(new URL('baseline/compare-domains-6b00947.ts', here))).digest('hex');
 if (baselineHash !== BASELINE_SHA256) throw new Error(`Baseline comparator hash ${baselineHash} does not match ${BASELINE_SHA256}.`);
 const permutations = JSON.parse(readFileSync(new URL('dnstwist-permutations.json', here), 'utf8'));
-const directory = JSON.parse(readFileSync(new URL('../../../lib/reference-data/2fa-directory/v3.json', here), 'utf8'));
+const directory = JSON.parse(readFileSync(new URL('../../../core/reference-data/2fa-directory/v3.json', here), 'utf8'));
 
 // Chromium-style fold: only for labels made of Latin, Greek, Cyrillic, digits, hyphens and nonspacing marks.
 const LGC = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Mn}0-9-]*$/u;

@@ -318,7 +318,7 @@ Flue is a TypeScript framework where an agent is an ordinary function: you compo
 Sign in once. The command prints a link and waits for the browser to call back on `localhost:1455`.
 
 ```sh
-npm --prefix agent run auth:login
+npm --prefix flue run auth:login
 ```
 
 Run an assessment. Flue sends selected analysis fields, selectable evidence records and one text file that you prepare: the scam's own wording, with your data taken out. Keep the lure ("your wallet will be locked in 24 hours"). Remove what is yours or someone else's: your name and address, order numbers, tracking tokens in links, quoted earlier conversations, signatures.
@@ -327,7 +327,7 @@ Run an assessment. Flue sends selected analysis fields, selectable evidence reco
 > That file goes to the model exactly as you saved it. Nothing rewrites or redacts it for you.
 
 ```sh
-npm --silent --prefix agent run triage -- ../evidence/emails/example.eml --reviewed-text ../evidence/emails/example.prepared.txt
+npm --silent --prefix flue run triage -- ../evidence/emails/example.eml --reviewed-text ../evidence/emails/example.prepared.txt
 ```
 
 What happens next depends on the checks:
@@ -338,7 +338,7 @@ What happens next depends on the checks:
 
 The model cannot browse, run commands, or read your files or mailbox. Its only tools compare two texts for reused passages and submit its answer.
 
-Your login is stored in `agent/auth.json` (plaintext, readable only by you, ignored by Git) and conversations in `agent/data/flue.db`. Sign out with `npm --prefix agent run auth:logout`. The [agent guide](agent/README.md) covers storage and what the runtime can and cannot isolate.
+Your login is stored in `flue/auth.json` (plaintext, readable only by you, ignored by Git) and conversations in `flue/data/flue.db`. Sign out with `npm --prefix flue run auth:logout`. The [agent guide](flue/README.md) covers storage and what the runtime can and cannot isolate.
 
 ## What leaves your machine
 
@@ -386,7 +386,7 @@ A concern triggers interpretation. A reporting candidate identifies somewhere to
 
 ## Checks and algorithms
 
-These are working algorithms and parsers, not tasks handed to a chatbot. The [`@angry-carp/checks` library](lib/README.md) exposes them independently of Flue. They follow the stages in [How it works](#how-it-works).
+These are working algorithms and parsers, not tasks handed to a chatbot. The [`@angry-carp/core` library](core/README.md) exposes them independently of Flue. They follow the stages in [How it works](#how-it-works).
 
 **Parse:** read the email safely, one part at a time.
 
@@ -547,10 +547,10 @@ The [decision records](docs/adr/) explain the implementation choices and alterna
 
 | Data | Source | Licence | Notes |
 | --- | --- | --- | --- |
-| Brand directory | 2FA Directory snapshot, 2,570 services, pinned in `lib/reference-data/2fa-directory/` | MIT | Loader checks SHA-256 and schema. The GPG signature check is manual. Updates are manual. |
+| Brand directory | 2FA Directory snapshot, 2,570 services, pinned in `core/reference-data/2fa-directory/` | MIT | Loader checks SHA-256 and schema. The GPG signature check is manual. Updates are manual. |
 | Public Suffix List | via `tldts` | MIT | Where a registrable domain starts |
 | Unicode confusables | via `@moderation-api/unicode-spoofing`, Unicode 17 | MIT | Skeletons and primary script |
-| Reporting channels | `lib/src/reporting/channels.ts`, each record dated | Project | Regenerate with `npm run reporting:generate`, check drift with `npm run reporting:check` |
+| Reporting channels | `core/src/reporting/channels.ts`, each record dated | Project | Regenerate with `npm run reporting:generate`, check drift with `npm run reporting:check` |
 
 Threat feeds (HaGeZi, OpenPhish, URLhaus) and the MetaMask phishing list were evaluated and remain proposals. A directory listing, a threat-feed hit and a service association mean different things, and the design keeps them distinguishable.
 
@@ -606,9 +606,9 @@ Because "anti-phishing tool" is what everyone else is called, and because the ca
 
 | Path | Owns |
 | --- | --- |
-| `lib/` | `@angry-carp/checks`: every check, formatter and schema. No Flue or Pi dependency. |
+| `core/` | `@angry-carp/core`: every check, formatter and schema. No Flue or Pi dependency. |
 | `cli/` | `analyze`, `extract:links` and `report`. Depends only on the library. |
-| `agent/` | Flue bindings, ChatGPT authentication and conversation storage. |
+| `flue/` | Flue bindings, ChatGPT authentication and conversation storage. |
 | `phishing-triage.md` | The assessment playbook, portable to any agent. |
 | `provider-abuse-reporting.md` | The report-preparation playbook. |
 | `reporting-channels.md` | Generated channel reference. |

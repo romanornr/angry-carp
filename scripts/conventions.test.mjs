@@ -14,11 +14,11 @@ test('structural lint accepts present files and rejects each missing guide or re
   const directory = await mkdtemp(join(tmpdir(), 'angry-carp-conventions-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const cases = [
-    ['lib/README.md', 'workspace-usage-guides'],
+    ['core/README.md', 'workspace-usage-guides'],
     ['cli/README.md', 'workspace-usage-guides'],
-    ['agent/README.md', 'workspace-usage-guides'],
-    ['lib/src/email-analysis/analysis-output.test.ts', 'boundary-regression-files'],
-    ['lib/src/reporting/report-preparation.test.ts', 'boundary-regression-files'],
+    ['flue/README.md', 'workspace-usage-guides'],
+    ['core/src/email-analysis/analysis-output.test.ts', 'boundary-regression-files'],
+    ['core/src/reporting/report-preparation.test.ts', 'boundary-regression-files'],
   ];
 
   function contents(file) {

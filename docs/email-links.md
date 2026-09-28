@@ -54,18 +54,18 @@ The input limit bounds acquisition and parser input. parse5 builds its tree befo
 ## Reuse and updates
 
 ```ts
-import { extractEmailLinks } from '@angry-carp/checks/email-links';
+import { extractEmailLinks } from '@angry-carp/core/email-links';
 
 const observations = extractEmailLinks(decodedHtml);
 ```
 
-The function validates its input and performs no I/O. File loading and model projection belong to `agent/`. Workers execution and bundling have not been verified.
+The function validates its input and performs no I/O. File loading and model projection belong to `flue/`. Workers execution and bundling have not been verified.
 
 Only parse5's public `parse` function is called. No serializer, streaming, browser or MIME package is added. A named import does not remove other installed code: parse5's public entry point re-exports other modules. Avoid private import paths or copying parser internals merely to shrink the apparent dependency.
 
 parse5 is pinned to `8.0.1`; entities is transitive and locked to `8.1.0`. Before updating, review exact release age, changes, advisories, dependencies, install hooks, archive integrity and available signatures. Update the recorded parser version with the package, run `npm test` and `npm run check:types`, and review malformed-HTML and disclosure behavior. No automatic updates run. Artifact review, [ADR 0010](adr/0010-extract-email-link-roles.md) and scanner precedents record the evidence and decisions.
 
-The standalone command belongs to `cli/` and consumes the `@angry-carp/checks/email-links` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) separates it from Flue; the public library owns both extraction and `summarizeEmailLinks`.
+The standalone command belongs to `cli/` and consumes the `@angry-carp/core/email-links` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) separates it from Flue; the public library owns both extraction and `summarizeEmailLinks`.
 
 ## Body text for Unicode inspection
 
@@ -91,7 +91,7 @@ fresh state.
 The traversal design cites Rspamd's pinned `html_append_tag_content` function
 in the code. This extension is independently implemented over parse5, not a
 translation of Rspamd's CSS-aware parser. See the
-[provenance notice](../lib/licenses/README.md#rspamd-html-traversal-precedent).
+[provenance notice](../core/licenses/README.md#rspamd-html-traversal-precedent).
 
 ## Script constructs and inline CSS declarations
 

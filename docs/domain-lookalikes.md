@@ -1,6 +1,6 @@
 # Domain lookalike observations
 
-`compareDomains` computes name observations through `@angry-carp/checks/lookalikes`, without network or filesystem access. It does not verify brand ownership or classify phishing.
+`compareDomains` computes name observations through `@angry-carp/core/lookalikes`, without network or filesystem access. It does not verify brand ownership or classify phishing.
 
 The [email analyzer](email-analysis.md) calls it with bounded operator references, directory candidates and observed image-host references. Each comparison record retains its reference source. The low-level function still accepts two validated names and does not embed reference provenance itself. Direct callers must retain that context alongside its result.
 
@@ -73,7 +73,7 @@ The core imports `node:url` for IDNA conversion. [Cloudflare Workers documents t
 From the repository root:
 
 ```sh
-node --test lib/src/lookalikes/compare-domains.test.ts
+node --test core/src/lookalikes/compare-domains.test.ts
 npm run check:types
 ```
 

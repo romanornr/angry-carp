@@ -41,20 +41,20 @@
   },
   "overrides": [
     {
-      "files": ["lib/src/**"],
+      "files": ["core/src/**"],
       "rules": { "no-restricted-globals": ["error", { "globals": [{ "name": "fetch", "message": "Send lookup requests through requestJson so lookup permissions are checked." }], "checkGlobalObject": true }] }
     },
     {
-      "files": ["lib/src/lookups/request-json.ts", "**/*.test.ts"],
+      "files": ["core/src/lookups/request-json.ts", "**/*.test.ts"],
       "rules": { "no-restricted-globals": "off" }
     },
     {
-      "files": ["lib/src/**/*.ts", "cli/src/**/*.ts"],
+      "files": ["core/src/**/*.ts", "cli/src/**/*.ts"],
       "rules": {
         "no-restricted-imports": ["error", {
           "patterns": [{
-            "group": ["@flue/**", "@earendil-works/**", "**/agent/**"],
-            "message": "Flue and Pi belong in agent/, not the reusable library or standalone CLI."
+            "group": ["@flue/**", "@earendil-works/**", "**/flue/**"],
+            "message": "Flue and Pi belong in flue/, not the reusable library or standalone CLI."
           }]
         }]
       }
@@ -67,7 +67,7 @@
       }
     },
     {
-      "files": ["lib/src/email-analysis/authentication-headers.ts", "lib/src/email-analysis/analysis-output.ts"],
+      "files": ["core/src/email-analysis/authentication-headers.ts", "core/src/email-analysis/analysis-output.ts"],
       "rules": { "no-control-regex": "off" }
     }
   ]

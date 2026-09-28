@@ -3,8 +3,8 @@
 // Lookups are switched off, so only checks that read the email itself run.
 // The corpus and results stay in git-ignored folders; this script only reads and counts.
 import { readFile, writeFile } from 'node:fs/promises';
-import { analyzeEmail } from '@angry-carp/checks/email-analysis';
-import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
+import { analyzeEmail } from '@angry-carp/core/email-analysis';
+import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 
 const [mboxPath, resultsPath] = process.argv.slice(2);
 if (!mboxPath || !resultsPath) throw new Error('Usage: run-offline.mjs <mbox> <results.json>');

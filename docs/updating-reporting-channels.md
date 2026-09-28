@@ -1,6 +1,6 @@
 # Update reporting channels
 
-Edit [lib/src/reporting/channels.ts](../lib/src/reporting/channels.ts). It is the source for both the offline lookup and the downloadable Markdown. The channel reference is operator-maintained; it has no upstream feed or automatic updater.
+Edit [core/src/reporting/channels.ts](../core/src/reporting/channels.ts). It is the source for both the offline lookup and the downloadable Markdown. The channel reference is operator-maintained; it has no upstream feed or automatic updater.
 
 1. Open the record's published instructions. Confirm the intended service role, route and conditions. For registrar-specific conditions, retain the requirement to check case RDAP.
 2. Update the record. Keep the channel kind accurate: `email` for an address, `form` for a form endpoint, and `instructions` for a page that links to or explains a form. Record a source link for the published route.

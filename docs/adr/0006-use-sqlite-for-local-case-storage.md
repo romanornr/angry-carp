@@ -4,7 +4,7 @@ status: accepted
 
 # Use SQLite for local case storage
 
-Implementation status, 2026-09-22: this records the target case-store design. The current local triage integration keeps original and prepared evidence files in ignored `evidence/emails/` and stores Flue conversations in `agent/data/flue.db`. It has not implemented the case store described below. See the [current storage documentation](../../agent/README.md#credential-storage-and-access).
+Implementation status, 2026-09-22: this records the target case-store design. The current local triage integration keeps original and prepared evidence files in ignored `evidence/emails/` and stores Flue conversations in `flue/data/flue.db`. It has not implemented the case store described below. See the [current storage documentation](../../flue/README.md#credential-storage-and-access).
 
 Use a private local SQLite database for complete original email bytes and their integrity digests, case records, provider actions, draft versions, and acquisition checkpoints. Keeping originals as BLOBs alongside their records allows a transaction to save related evidence and progress together, without coordinating a database and a separate file store. The operator selected SQLite after the bounded recovery experiment recovered these records across process restarts and interrupted transactions.
 

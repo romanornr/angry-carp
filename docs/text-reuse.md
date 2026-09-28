@@ -7,10 +7,10 @@ Flue's `find_shared_passages` tool compares two supplied email body strings loca
 Put the two extracted bodies in separately labeled sections of the prepared input file. Ask the agent to compare those bodies, and identify which message you want assessed. Include any earlier unwanted-mail designation as operator context. Run the existing command from the repository root:
 
 ```sh
-npm --silent --prefix agent run triage -- /absolute/path/original.eml --reviewed-text /absolute/path/comparison.prepared.txt
+npm --silent --prefix flue run triage -- /absolute/path/original.eml --reviewed-text /absolute/path/comparison.prepared.txt
 ```
 
-Both bodies are sent to the configured model as part of that input. Tool arguments and results also enter the conversation and can be stored in `agent/data/flue.db`. The comparison itself makes no network requests. It has no filesystem or authentication imports, and a path supplied as text is treated as text.
+Both bodies are sent to the configured model as part of that input. Tool arguments and results also enter the conversation and can be stored in `flue/data/flue.db`. The comparison itself makes no network requests. It has no filesystem or authentication imports, and a path supplied as text is treated as text.
 
 Use one body representation per message. Preparation notices, operator annotations, headers, and duplicate plain-text/HTML alternatives are not message bodies. Supply already extracted text: this tool does not parse MIME, render HTML, decode QR codes, or inspect attachments. The model is instructed to copy the bodies faithfully into the tool, but the tool cannot independently verify that copy. Positions therefore refer to its input strings, not the original `.eml` or the surrounding prepared file.
 
@@ -18,7 +18,7 @@ Footers, quotations, and ordinary templates can be true matches. Inspect the ret
 
 ## Algorithm and returned evidence
 
-[`lib/src/text-reuse/winnowing.ts`](../lib/src/text-reuse/winnowing.ts) implements Winnowing from [Schleimer, Wilkerson, and Aiken, SIGMOD 2003](https://sschleimer.warwick.ac.uk/Maths/winnowing.pdf), retrieved 2026-09-22. It selects the rightmost minimum hash in each window. Hash matches are verified against normalized tokens and extended in both directions to recover the shared passage.
+[`core/src/text-reuse/winnowing.ts`](../core/src/text-reuse/winnowing.ts) implements Winnowing from [Schleimer, Wilkerson, and Aiken, SIGMOD 2003](https://sschleimer.warwick.ac.uk/Maths/winnowing.pdf), retrieved 2026-09-22. It selects the rightmost minimum hash in each window. Hash matches are verified against normalized tokens and extended in both directions to recover the shared passage.
 
 Version 1 uses whitespace-delimited tokens, NFC normalization, and JavaScript lowercase conversion. Punctuation, invisible characters, and visually confusable letters remain distinct. This is not Unicode case folding or a confusable skeleton. Whitespace differences disappear for comparison, while excerpts preserve the supplied text. Languages without spaces can form very few tokens and receive little useful coverage.
 
@@ -42,7 +42,7 @@ From the repository root after `npm ci`, this synthetic example exercises the sh
 ```sh
 node --input-type=module <<'JS'
 import * as v from 'valibot';
-import { findSharedPassages, passageComparisonSchema } from '@angry-carp/checks/text-reuse';
+import { findSharedPassages, passageComparisonSchema } from '@angry-carp/core/text-reuse';
 
 const input = v.parse(passageComparisonSchema, {
   firstBody: 'Hello. one two three four five six seven eight',
@@ -57,7 +57,7 @@ The core uses Valibot, already installed in the project, and JavaScript string a
 Run the offline tests from the repository root:
 
 ```sh
-node --test lib/src/text-reuse/winnowing.test.ts
+node --test core/src/text-reuse/winnowing.test.ts
 ```
 
-Flue registration and model-facing instructions live in `agent/src/tools/text-reuse.ts`. The downloadable `phishing-triage.md` remains independent of this implementation. The research note explains alternatives and deferred corpus-level work.
+Flue registration and model-facing instructions live in `flue/src/tools/text-reuse.ts`. The downloadable `phishing-triage.md` remains independent of this implementation. The research note explains alternatives and deferred corpus-level work.

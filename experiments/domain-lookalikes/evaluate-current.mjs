@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as v from 'valibot';
-import { compareDomains, domainComparisonSchema } from '../../lib/src/lookalikes/compare-domains.ts';
+import { compareDomains, domainComparisonSchema } from '../../core/src/lookalikes/compare-domains.ts';
 import { compareDomains as baseline } from './generated/baseline-9364211/lib/src/lookalikes/compare-domains.ts';
 
 const baselineBytes = readFileSync(new URL('./generated/baseline-9364211/lib/src/lookalikes/compare-domains.ts', import.meta.url));

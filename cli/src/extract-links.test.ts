@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { MAX_HTML_BYTES } from '@angry-carp/checks/email-links';
+import { MAX_HTML_BYTES } from '@angry-carp/core/email-links';
 
 const run = promisify(execFile);
 

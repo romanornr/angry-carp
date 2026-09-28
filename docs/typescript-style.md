@@ -12,7 +12,7 @@ runs Konsistent alone without building or making network requests.
 `oxlint-tsgolint` engine are project-local dev dependencies. The root
 `.oxlintrc.json` enables correctness rules, promise handling, rejection
 of explicit `any`, and the targeted blank-line rules below. Import restrictions reject Flue and Pi imports and
-re-exports in `lib/` and `cli/`, including literal dynamic imports.
+re-exports in `core/` and `cli/`, including literal dynamic imports.
 They are review aids, not a filesystem sandbox or a complete
 dependency-graph check.
 
@@ -42,7 +42,7 @@ and relative library imports. Approved exceptions and limitations are recorded
 in the structural-lint research.
 Konsistent misses global `fetch`, re-exports, and dynamic imports; its import
 checks supplement Oxlint and code review. Oxlint separately rejects `fetch` and
-`globalThis.fetch` in `lib/src/` outside `lookups/request-json.ts`, with tests
+`globalThis.fetch` in `core/src/` outside `lookups/request-json.ts`, with tests
 excluded. That transport checks the caller's lookup permission before sending.
 This lint rule does not sandbox network access through other APIs.
 
@@ -98,7 +98,7 @@ scripts disabled, review new artifacts, and rerun the negative fixtures.
 - Prefer one line for a cohesive expression, including a returned object or
   array, when it reads clearly. Length alone is not a reason to split it.
   Use blank lines between logical sections while keeping expressions compact. See
-  [`routeAnalysis`](../lib/src/email-analysis/routing.ts) for the intended spacing.
+  [`routeAnalysis`](../core/src/email-analysis/routing.ts) for the intended spacing.
 - Separate functions with one blank line. Inside a function, use blank lines
   between distinct operations, not between every statement or after every block.
 - Keep related one-line type aliases together; separate multiline type
@@ -194,7 +194,7 @@ The plugin is a development dependency. npm also resolves its ESLint peer depend
   a short purpose and source introduction followed by `Steps`, `Behavior and
   guarantees`, and `Implementation choices` when those sections help the reader.
   Number the steps and use bullets for independent properties or adaptations.
-  [Winnowing](../lib/src/text-reuse/winnowing.ts) shows this format.
+  [Winnowing](../core/src/text-reuse/winnowing.ts) shows this format.
 - Keep one idea per sentence or list item. Start each step, property, and
   reason on its own line, wrapping only when needed for readability.
   Use repository-root paths in code comments, such as `docs/text-reuse.md`,

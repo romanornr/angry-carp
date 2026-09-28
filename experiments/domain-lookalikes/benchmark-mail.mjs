@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const sourceRoot = pathToFileURL(`${resolve(process.argv[2] ?? 'lib/src')}/`);
+const sourceRoot = pathToFileURL(`${resolve(process.argv[2] ?? 'core/src')}/`);
 const { analyzeEmail } = await import(new URL('email-analysis/analyze-email.ts', sourceRoot));
 const { loadBrandDirectory } = await import(new URL(process.argv[3] ?? 'brands/load-brand-directory.ts', sourceRoot));
 const directory = await loadBrandDirectory();

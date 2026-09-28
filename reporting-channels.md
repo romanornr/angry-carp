@@ -1,6 +1,6 @@
 # Reporting channels
 
-<!-- Generated from lib/src/reporting/channels.ts. Run npm run reporting:generate; edit the catalogue, not this file. -->
+<!-- Generated from core/src/reporting/channels.ts. Run npm run reporting:generate; edit the catalogue, not this file. -->
 
 Use a reference when case evidence connects the provider to the resource in the stated role. These are reviewed channel references, not fresh checks of a case or permission to send. Conditions must be checked against case evidence. An older check date is a recheck note, not a blanket reporting hold.
 

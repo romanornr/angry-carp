@@ -124,7 +124,7 @@ test('no-concerns and input failures stay distinct, with guidance available outs
   }
 
   const guide = await invoke('instructions', 'assessment');
-  assert.equal(guide.stdout, await readFile(new URL(import.meta.resolve('@angry-carp/checks/assessment-instructions')), 'utf8'));
+  assert.equal(guide.stdout, await readFile(new URL(import.meta.resolve('@angry-carp/core/assessment-instructions')), 'utf8'));
   assert.doesNotMatch((await invoke('instructions', 'reporting')).stdout, /\]\((?:\.\.\/|docs\/|[a-z-]+\.md)/);
   await assert.rejects(invoke('instructions', '../package.json'));
   await assert.rejects(invoke('analyze', input, '--format', 'yaml'), (error: unknown) => {

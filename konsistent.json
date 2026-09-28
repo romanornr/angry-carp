@@ -6,9 +6,9 @@
       "name": "workspace-usage-guides",
       "description": "Each workspace keeps its usage guide; builds do not require README files.",
       "paths": [
-        "lib",
+        "core",
         "cli",
-        "agent"
+        "flue"
       ],
       "must": {
         "haveType": "directory",
@@ -20,7 +20,7 @@
     {
       "name": "boundary-regression-files",
       "description": "Keep the assessment and report-preparation regression files; the test runner does not detect their deletion.",
-      "paths": "lib",
+      "paths": "core",
       "must": {
         "haveFiles": [
           "src/email-analysis/analysis-output.test.ts",
@@ -32,7 +32,7 @@
       "name": "source-modules-have-tests",
       "description": "Each library module keeps a same-named test beside it, except the approved existing helpers listed below.",
       "paths": [
-        "lib/src/**/{moduleName}.ts",
+        "core/src/**/{moduleName}.ts",
         "!**/*.test.ts",
         "!**/*.d.ts"
       ],
@@ -42,41 +42,41 @@
         ]
       },
       "excludeFiles": [
-        "lib/src/brands/check-brand-directory.ts",
-        "lib/src/node/load-brand-directory.ts",
-        "lib/src/email-analysis/findings.ts",
-        "lib/src/email-analysis/observations.ts",
-        "lib/src/email-analysis/reporting-candidates.ts",
-        "lib/src/email-analysis/routing.ts",
-        "lib/src/email-analysis/source-notes.ts",
-        "lib/src/javascript/inspect-html-script.ts",
-        "lib/src/lookups/request-json.ts",
-        "lib/src/node/read-input.ts",
-        "lib/src/reporting/render-channels.ts",
-        "lib/src/node/write-channels.ts",
-        "lib/src/url-privacy/recursive-unescape.ts"
+        "core/src/brands/check-brand-directory.ts",
+        "core/src/node/load-brand-directory.ts",
+        "core/src/email-analysis/findings.ts",
+        "core/src/email-analysis/observations.ts",
+        "core/src/email-analysis/reporting-candidates.ts",
+        "core/src/email-analysis/routing.ts",
+        "core/src/email-analysis/source-notes.ts",
+        "core/src/javascript/inspect-html-script.ts",
+        "core/src/lookups/request-json.ts",
+        "core/src/node/read-input.ts",
+        "core/src/reporting/render-channels.ts",
+        "core/src/node/write-channels.ts",
+        "core/src/url-privacy/recursive-unescape.ts"
       ]
     },
     {
       "name": "tests-import-their-module",
       "description": "A module test imports its own module. rdap-bootstrap.test.ts intentionally exercises bootstrap caching through the public domain and IP lookup modules.",
       "paths": [
-        "lib/src/**/{moduleName}.test.ts"
+        "core/src/**/{moduleName}.test.ts"
       ],
       "must": {
         "importValuesFrom": "./${moduleName}.ts"
       },
       "excludeFiles": [
-        "lib/src/lookups/rdap-bootstrap.test.ts"
+        "core/src/lookups/rdap-bootstrap.test.ts"
       ]
     },
     {
       "name": "pure-checks-stay-offline",
       "description": "Reject the listed Node value imports outside node/ and lookups/. analyze-email.ts uses BlockList for IP classification, not sockets. Global fetch is undetected; this does not prove no network access.",
       "paths": [
-        "lib/src/**/*.ts",
-        "!lib/src/node/**",
-        "!lib/src/lookups/**",
+        "core/src/**/*.ts",
+        "!core/src/node/**",
+        "!core/src/lookups/**",
         "!**/*.test.ts"
       ],
       "mustNot": {
@@ -92,20 +92,20 @@
         ]
       },
       "excludeFiles": [
-        "lib/src/email-analysis/analyze-email.ts"
+        "core/src/email-analysis/analyze-email.ts"
       ]
     },
     {
       "name": "callers-use-package-exports",
-      "description": "Reject static value imports from the listed relative lib paths in cli and agent; callers should use @angry-carp/checks package exports. This does not check every relative depth, re-export, or dynamic import.",
+      "description": "Reject static value imports from the listed relative core paths in cli and flue; callers should use @angry-carp/core package exports. This does not check every relative depth, re-export, or dynamic import.",
       "paths": [
         "cli/src/**/*.ts",
-        "agent/src/**/*.ts"
+        "flue/src/**/*.ts"
       ],
       "mustNot": {
         "importValuesFrom": [
-          "../../lib/*",
-          "../../../lib/*"
+          "../../core/*",
+          "../../../core/*"
         ]
       }
     }

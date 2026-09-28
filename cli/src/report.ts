@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { readInput } from '@angry-carp/checks/node/read-input';
+import { readInput } from '@angry-carp/core/node/read-input';
 import { startReportPreparation, checkReportPreparation, reportDigest,
-  MAX_REPORT_BYTES, MAX_ANALYSIS_BYTES } from '@angry-carp/checks/reporting/preparation';
+  MAX_REPORT_BYTES, MAX_ANALYSIS_BYTES } from '@angry-carp/core/reporting/preparation';
 
 export async function runReport(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {

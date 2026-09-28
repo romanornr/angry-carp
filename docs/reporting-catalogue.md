@@ -1,8 +1,8 @@
 # Reporting-channel lookup
 
-The catalogue returns reviewed reporting routes for a named provider and service role. It runs offline through `@angry-carp/checks/reporting`. It does not determine who operates a resource or verify that a report satisfies a channel's conditions.
+The catalogue returns reviewed reporting routes for a named provider and service role. It runs offline through `@angry-carp/core/reporting`. It does not determine who operates a resource or verify that a report satisfies a channel's conditions.
 
-`lib/src/reporting/channels.ts` owns the records and matching rules. The standalone [reporting reference](../reporting-channels.md) is generated from those records. The email analyzer derives qualified provider-role candidates, calls this lookup, and supplies relevant results to optional Flue assessment.
+`core/src/reporting/channels.ts` owns the records and matching rules. The standalone [reporting reference](../reporting-channels.md) is generated from those records. The email analyzer derives qualified provider-role candidates, calls this lookup, and supplies relevant results to optional Flue assessment.
 
 ## Inputs and results
 
@@ -12,7 +12,7 @@ Parse external input with `reportingQuerySchema` before calling `findReportingCh
 
 ```ts
 import * as v from 'valibot';
-import { findReportingChannels, reportingQuerySchema } from '@angry-carp/checks/reporting';
+import { findReportingChannels, reportingQuerySchema } from '@angry-carp/core/reporting';
 
 const query = v.parse(reportingQuerySchema, {
 	provider: 'Cloudflare',

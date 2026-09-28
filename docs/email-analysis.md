@@ -26,13 +26,13 @@ For an existing agent, use the installed `angry-carp analyze ... --format json` 
 
 ## Route an AI assessment
 
-After [signing in](../agent/README.md#sign-in-and-disconnect), supply a separate reviewed text file:
+After [signing in](../flue/README.md#sign-in-and-disconnect), supply a separate reviewed text file:
 
 ```sh
-npm --silent --prefix agent run triage -- ../evidence/emails/example.eml --reviewed-text ../evidence/emails/example.prepared.txt
+npm --silent --prefix flue run triage -- ../evidence/emails/example.eml --reviewed-text ../evidence/emails/example.prepared.txt
 ```
 
-Review the text for addresses, secrets, tracking parameters and unrelated personal information before running this command. The Flue command resolves relative paths from `agent/`. It sends that text unchanged, plus selected analysis fields. The text-to-original association is your assertion; it is not independently verified. Original MIME bytes, raw headers, unreviewed bodies, attachment contents, filenames and extracted URL paths do not enter the automatic projection.
+Review the text for addresses, secrets, tracking parameters and unrelated personal information before running this command. The Flue command resolves relative paths from `flue/`. It sends that text unchanged, plus selected analysis fields. The text-to-original association is your assertion; it is not independently verified. Original MIME bytes, raw headers, unreviewed bodies, attachment contents, filenames and extracted URL paths do not enter the automatic projection.
 
 The projection includes findings, bounded host observations, comparisons, directory matches, domain-registration chronology and check outcomes. Reporting candidates, channel references, IP network records and raw DNS answers are excluded. The complete result keeps them; the deterministic display presents provider roles, contact conditions, sources and network registrations. Failed IP lookups still appear in assessment coverage. Hostnames can themselves contain identifiers, so reduced disclosure is not anonymization. At most 64 valid host observations retain one representative per role, then fill by analyzer priority. Coverage is capped at 64 entries with omitted counts. Skipped lookup plans become reason/count summaries; completed lookup details retain their own small execution budgets. Flue stores the submitted projection and reviewed text in its conversation database.
 
@@ -47,8 +47,8 @@ The terminal prints deterministic findings before optional JSON export or AI ass
 ## Call the library
 
 ```ts
-import { analyzeEmail } from '@angry-carp/checks/email-analysis';
-import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
+import { analyzeEmail } from '@angry-carp/core/email-analysis';
+import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 
 const directory = await loadBrandDirectory();
 const result = await analyzeEmail(messageBytes, {
@@ -208,7 +208,7 @@ Relevant standards are [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322), [MIME
 
 The MIME adapter uses Node streams and `email-addresses`. It is separate from Flue but is not verified on Workers and is not a credential sandbox. A Workers caller would need a verified MIME adapter/runtime and its own acquisition/storage boundary. Existing pure checks and network owners remain independently callable.
 
-Standalone commands live in `cli/`; reusable output and disclosure functions live in `lib/src/email-analysis/analysis-output.ts`. Bounded file acquisition is the separate `@angry-carp/checks/node/read-input` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) records this dependency boundary. The follow-up issues record known role, recipient-selection and display gaps.
+Standalone commands live in `cli/`; reusable output and disclosure functions live in `core/src/email-analysis/analysis-output.ts`. Bounded file acquisition is the separate `@angry-carp/core/node/read-input` export. [ADR 0012](adr/0012-separate-cli-from-flue.md) records this dependency boundary. The follow-up issues record known role, recipient-selection and display gaps.
 
 ## Unicode concealment and sign-in links
 
@@ -342,8 +342,8 @@ finding requires assessment; it is not a definitive phishing verdict.
 
 Source-independent checks live outside `email-analysis`:
 
-- `@angry-carp/checks/unicode` exports `inspectDefaultIgnorables`.
-- `@angry-carp/checks/link-inspection` exports `inspectSignInLink`.
+- `@angry-carp/core/unicode` exports `inspectDefaultIgnorables`.
+- `@angry-carp/core/link-inspection` exports `inspectSignInLink`.
 
 The link inspector accepts an original spelling, its parsed URL, and optional
 `referenceIdentities`. The parsed URL must correspond to the original spelling.

@@ -23,7 +23,7 @@ credentials.json
 /experiments/domain-lookalikes/generated/
 
 node_modules/
-/lib/dist/
+/core/dist/
 /cli/dist/
 *.tgz
 

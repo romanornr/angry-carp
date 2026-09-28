@@ -12,9 +12,9 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as v from 'valibot';
-import { analyzeEmail } from '../../lib/src/email-analysis/analyze-email.ts';
-import { loadBrandDirectory } from '../../lib/src/node/load-brand-directory.ts';
-import { createMqlEvaluator } from '../../lib/src/node/evaluate-mql.ts';
+import { analyzeEmail } from '../../core/src/email-analysis/analyze-email.ts';
+import { loadBrandDirectory } from '../../core/src/node/load-brand-directory.ts';
+import { createMqlEvaluator } from '../../core/src/node/evaluate-mql.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pins = JSON.parse(readFileSync(new URL('./benchmark-inputs.json', import.meta.url), 'utf8'));
@@ -35,10 +35,10 @@ function sourceHash(folder) {
 }
 
 function implementationHashes(binary) {
-  return { binary: fileHash(binary), analyzer: sourceHash('lib/src'), engine: sourceHash('mql'),
+  return { binary: fileHash(binary), analyzer: sourceHash('core/src'), engine: sourceHash('mql'),
     runner: fileHash(fileURLToPath(import.meta.url)), pins: fileHash(new URL('./benchmark-inputs.json', import.meta.url)),
     npmLock: fileHash(resolve(root, 'package-lock.json')), goSum: fileHash(resolve(root, 'mql/go.sum')),
-    brands: fileHash(resolve(root, 'lib/reference-data/2fa-directory/v3.json')),
+    brands: fileHash(resolve(root, 'core/reference-data/2fa-directory/v3.json')),
     preparation: fileHash(resolve(root, 'experiments/domain-lookalikes/prepare-mail-corpus.py')) };
 }
 

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
-import { extractEmailLinks, summarizeEmailLinks, MAX_HTML_BYTES } from '@angry-carp/checks/email-links';
-import { readInput } from '@angry-carp/checks/node/read-input';
+import { extractEmailLinks, summarizeEmailLinks, MAX_HTML_BYTES } from '@angry-carp/core/email-links';
+import { readInput } from '@angry-carp/core/node/read-input';
 
 export async function runExtractLinks(args: string[]): Promise<void> {
   const [input, output, ...extra] = args;

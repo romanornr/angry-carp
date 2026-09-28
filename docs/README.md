@@ -9,32 +9,32 @@ Angry Carp provides deterministic original-email analysis with optional AI asses
 - [Standalone CLI](../cli/README.md): commands and file paths without Flue dependencies.
 - [Use an existing agent](../cli/README.md#use-an-existing-agent): install the discovery skill, consume reduced JSON, and validate host assessments through the CLI.
 - [Prepare a provider report](report-preparation.md): start a reviewed request, use your existing AI host for research, and check the attributed research and draft. No sending.
-- [Run a local assessment](../agent/README.md#assess-analyzed-email-evidence): sign in, prepare the input, run the command, and interpret the output.
-- [Sign in and disconnect](../agent/README.md#sign-in-and-disconnect): browser authentication and local logout.
-- [Credential and evidence storage](../agent/README.md#credential-storage-and-access): file locations, permissions, and what the conversation database stores.
+- [Run a local assessment](../flue/README.md#assess-analyzed-email-evidence): sign in, prepare the input, run the command, and interpret the output.
+- [Sign in and disconnect](../flue/README.md#sign-in-and-disconnect): browser authentication and local logout.
+- [Credential and evidence storage](../flue/README.md#credential-storage-and-access): file locations, permissions, and what the conversation database stores.
 
 ## Understand an assessment
 
-- [Read the local assessment](../agent/README.md#read-the-assessment): model interpretation of deception evidence alongside deterministic findings and reporting routes.
-- [Domain registration lookups](../agent/README.md#lookups-and-reporting): RDAP operation, returned evidence, privacy, and current limits.
-- [IP registration lookups](../agent/README.md#lookups-and-reporting): IPv4 and IPv6 discovery, network evidence and hosting limits.
-- [DNS lookups](../agent/README.md#lookups-and-reporting): resolver, privacy, returned records, and limits.
+- [Read the local assessment](../flue/README.md#read-the-assessment): model interpretation of deception evidence alongside deterministic findings and reporting routes.
+- [Domain registration lookups](../flue/README.md#lookups-and-reporting): RDAP operation, returned evidence, privacy, and current limits.
+- [IP registration lookups](../flue/README.md#lookups-and-reporting): IPv4 and IPv6 discovery, network evidence and hosting limits.
+- [DNS lookups](../flue/README.md#lookups-and-reporting): resolver, privacy, returned records, and limits.
 - [Domain lookalikes](domain-lookalikes.md): local comparisons, explicit reference domains, Unicode behavior, and limits.
 - [Brand references](brand-references.md): local 2FA Directory candidates, source metadata, and matching limits.
 - [Update reference data](updating-reference-data.md): verified snapshot replacement, rollback, and update policy.
 - [Reused email passages](text-reuse.md): local Winnowing comparisons, input preparation, source positions, and limits.
 - [Email images and action links](email-links.md): offline HTML extraction, optional hostname summaries, and coverage limits.
 - [Reporting-channel catalogue](reporting-catalogue.md): offline selection, service roles, conditional routes, and [maintenance](updating-reporting-channels.md).
-- [Reporting recipients](../agent/README.md#lookups-and-reporting): attribution, channels, and recipient-specific readiness.
+- [Reporting recipients](../flue/README.md#lookups-and-reporting): attribution, channels, and recipient-specific readiness.
 - [Domain glossary](../CONTEXT.md): evidence, observations, inference, concern, confidence, reporting readiness, and approval.
 - [Standards and reporting guidance](standards-and-reporting.md): relevant RFCs, ICANN guidance, provider instructions, and the limits of their application.
 
-- [Shared TypeScript library](../lib/README.md): package exports, direct use, dependency ownership, and local builds.
+- [Shared TypeScript library](../core/README.md): package exports, direct use, dependency ownership, and local builds.
 - [TypeScript checks and conventions](typescript-style.md): Oxlint, Konsistent, commands, scope and exceptions.
 
 ## Agent instructions
 
-- [Phishing triage](../phishing-triage.md) is portable investigation and assessment guidance, usable without Flue or the TypeScript tools. [Local assessment instructions](../lib/instructions/phishing-assessment.md) give runtime-backed hosts the narrower evidence-interpretation task.
+- [Phishing triage](../phishing-triage.md) is portable investigation and assessment guidance, usable without Flue or the TypeScript tools. [Local assessment instructions](../core/instructions/phishing-assessment.md) give runtime-backed hosts the narrower evidence-interpretation task.
 - [Reporting channels](../reporting-channels.md) is the generated, portable channel reference. The deterministic analyzer selects matching routes before Flue assessment.
 - [Provider abuse reporting](../provider-abuse-reporting.md) is for separately directed report preparation and review. It is not loaded into the local assessment prompt.
 

@@ -10,8 +10,8 @@
  * See docs/adr/0012-separate-cli-from-flue.md for the package split.
  */
 import { readFile } from 'node:fs/promises';
-import { readInput } from '@angry-carp/checks/node/read-input';
-import { formatSavedAssessment, terminalOptions } from '@angry-carp/checks/email-analysis/output';
+import { readInput } from '@angry-carp/core/node/read-input';
+import { formatSavedAssessment, terminalOptions } from '@angry-carp/core/email-analysis/output';
 import { runAnalyze, analyzeHelp } from './analyze.ts';
 import { runReport } from './report.ts';
 import { runExtractLinks } from './extract-links.ts';
@@ -59,7 +59,7 @@ async function main() {
       // Like agent-browser's skills get, read instructions from the installed package, not the caller's cwd.
       // https://github.com/vercel-labs/agent-browser/blob/d01253d9db28d75080e36da3c1c31ef89454731e/cli/src/skills.rs
       if (topic === 'assessment') {
-        process.stdout.write(await readFile(new URL(import.meta.resolve('@angry-carp/checks/assessment-instructions')), 'utf8'));
+        process.stdout.write(await readFile(new URL(import.meta.resolve('@angry-carp/core/assessment-instructions')), 'utf8'));
       } else if (topic === 'reporting' || topic === 'workflow' || topic === 'skill') {
         process.stdout.write(await readFile(new URL(`../resources/${topic}.md`, import.meta.url), 'utf8'));
       } else break;
