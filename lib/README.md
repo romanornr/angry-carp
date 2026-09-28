@@ -81,3 +81,16 @@ The standalone [CLI](../cli/README.md) and [Flue integration](../agent/README.md
 The analyzer returns an attention/coverage route as documented in [ADR 0013](../docs/adr/0013-route-assessment-by-concerns-and-coverage.md). No model is called by this package. The standalone CLI reports the route; Flue performs required assessments with reviewed input.
 
 `email-analysis/output` also exports the structured assessment schema, selectable evidence records and their renderer. Model selections do not supply factual prose; the renderer resolves IDs against the caller's analysis. See [ADR 0016](../docs/adr/0016-render-recorded-assessment-evidence.md) for disclosure and failure behavior.
+
+## Imported rule evaluation
+
+`analyzeEmail(bytes, { directory, network, mql: { evaluate, direction } })` can
+run an explicitly configured local rule evaluator after extraction. The Node
+export `@angry-carp/checks/node/evaluate-mql` provides
+`createMqlEvaluator({ executable, rulesDirectory, revision })`. Direction is
+`inbound`, `outbound`, or `unknown`; use `unknown` without an acquisition assertion.
+
+The analyzer returns `mqlEvaluation` separately from findings and routing.
+The optional process consumes versioned evidence and produces validated outcomes.
+`analysisForModel` and `formatAnalysis` disclose counts, not private rule reports.
+See the [engine contract](../mql/README.md) for mapping limits and examples.

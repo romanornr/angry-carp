@@ -14,6 +14,7 @@
  *
  * See docs/adr/0016-render-recorded-assessment-evidence.md for the design history.
  */
+import { summarizeMql } from '../mql/protocol.ts';
 import { styleText } from 'node:util';
 import wrapAnsi from 'wrap-ansi';
 import * as v from 'valibot';
@@ -127,6 +128,7 @@ export function analysisForModel(result: EmailAnalysis) {
 
   return {
     kind: result.kind,
+    mqlEvaluation: summarizeMql(result.mqlEvaluation),
     routing,
     authenticationProvenance: result.message.authenticationProvenance,
     verification: result.message.verification,
@@ -231,6 +233,14 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
   if (gaps.length) lines.push({ text: 'Some checks could not finish', style: ['bold', 'yellow'] },
     'Parts of the message or its domains remain unchecked.');
   lines.push('No email link was opened.');
+  const rules = summarizeMql(result.mqlEvaluation);
+
+  if (rules.kind === 'evaluated') {
+    lines.push(`Imported rules: ${rules.counts.match} matched, ${rules.counts.no_match} did not match, ${rules.counts.null} returned null, ${rules.counts.incomplete} incomplete, ${rules.counts.evaluation_error} failed.`,
+      `${rules.unsupported} rules could not be imported. These are separate from incomplete message checks.`,
+      'Imported rules are not yet calibrated and do not change warnings, assessment routing, or reporting leads.');
+  } else if (rules.kind === 'unavailable') lines.push(`Requested rule evaluation failed: ${rules.reason}.`,
+    'The completed checks below do not include the requested rules.');
   if (gaps.some(({ reason }) => reason.startsWith('finding_limit'))) lines.push('The count includes only recorded findings; the analysis reached its finding limit.');
 
   const lookupIds = new Set([...result.dns, ...result.rdap, ...result.ipRdap].map(check => check.id));

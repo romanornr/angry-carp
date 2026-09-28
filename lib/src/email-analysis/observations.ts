@@ -62,7 +62,7 @@ export function observeMessage(message: ParsedMessage) {
   const names: { sourceId: string; value: string; context: HostObservation['context'] }[] = [];
   const gaps: CoverageGap[] = [...message.limitations];
   const text: { sourceId: string; context: HostObservation['context']; field: 'subject' | 'plain_body' | 'html_body'; unicode: ReturnType<typeof inspectDefaultIgnorables> }[] = [];
-  const links: { id: string; context: HostObservation['context']; result: ReturnType<typeof inspectSignInLink> }[] = [];
+  const links: { id: string; context: HostObservation['context']; destination: { original: string; path: string; hostname: string; fragment: string; query: string }; result: ReturnType<typeof inspectSignInLink> }[] = [];
   const recipients = new Map<string, { sourceId: string; address: string; domain: string }[]>();
   const incompleteRecipients = new Set<string>();
 
@@ -108,7 +108,7 @@ export function observeMessage(message: ParsedMessage) {
         gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_incomplete' });
       }
     }
-    links.push({ id: observation.id, context: observation.context, result });
+    links.push({ id: observation.id, context: observation.context, destination: { original, path: url.pathname, hostname: url.hostname, fragment: url.hash.slice(1), query: url.search.slice(1) }, result });
   }
 
   function add(observation: Omit<HostObservation, 'host'>, host: string) {
@@ -181,7 +181,7 @@ export function observeMessage(message: ParsedMessage) {
       for (const match of part.content.text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
         if (count++ >= 200) { gaps.push({ sourceId: part.id, reason: 'plain_link_limit' }); break; }
         const url = URL.parse(match[0]);
-        if (!url || !url.hostname) continue;
+        if (!url || !url.hostname) { gaps.push({ sourceId: part.id, reason: 'invalid_plain_link' }); continue; }
         const lineStart = part.content.text.lastIndexOf('\n', match.index) + 1;
         let context: HostObservation['context'] = 'unmarked';
         if (/^\s*>/.test(part.content.text.slice(lineStart, match.index))) context = 'marked_quote';

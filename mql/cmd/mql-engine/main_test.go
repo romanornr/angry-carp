@@ -1,0 +1,179 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCLIImportsAndEvaluatesOriginalRules(t *testing.T) {
+	input := `{"version":1,"fields":{
+		"type.inbound":{"state":"present","value":true,"evidence_ids":["acquisition"]},
+		"sender.display_name":{"state":"present","value":"PersonCC:","evidence_ids":["from"]},
+		"sender.email.domain.root_domain":{"state":"present","value":"example.org","evidence_ids":["from"]},
+		"body.links":{"state":"present","value":[],"evidence_ids":["body"]}
+	}}`
+	var output bytes.Buffer
+	err := run(context.Background(), []string{"evaluate", "--rules", "../../testdata/upstream", "--revision", "1f95e6d8e2f3153707b451812502741acbb4fe9b"}, io.NopCloser(strings.NewReader(input)), &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Supported   []json.RawMessage `json:"supported"`
+		Unsupported []json.RawMessage `json:"unsupported"`
+		Results     []struct {
+			RuleID string `json:"rule_id"`
+			Kind   string `json:"kind"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Supported) != 6 || len(decoded.Unsupported) != 0 || len(decoded.Results) != 6 {
+		t.Fatalf("%s", output.String())
+	}
+	for _, result := range decoded.Results {
+		want := "no_match"
+		if result.RuleID == "c656f255-8929-5c8f-a3ee-00193a1c1fb7" {
+			want = "match"
+		}
+		if result.Kind != want {
+			t.Fatalf("%s: got %s want %s", result.RuleID, result.Kind, want)
+		}
+	}
+}
+
+func TestCLIReportsUnsupportedWithoutMessageGaps(t *testing.T) {
+	directory := t.TempDir()
+	files := map[string]string{
+		"supported.yml":   "type: rule\nid: good\nname: Good\nsource: 'true'\n",
+		"unsupported.yml": "type: rule\nid: unsupported\nname: Unsupported\nsource: 'profile.by_sender().solicited'\n",
+		"exclusion.yml":   "type: exclusion\nid: exclusion\nname: Exclusion\nsource: 'true'\n",
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var output bytes.Buffer
+	err := run(context.Background(), []string{"evaluate", "--rules", directory, "--revision", "local"}, io.NopCloser(strings.NewReader(`{"version":1,"fields":{}}`)), &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Supported   []json.RawMessage `json:"supported"`
+		Unsupported []rejected        `json:"unsupported"`
+		Results     []struct {
+			Kind string `json:"kind"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Supported) != 1 || len(decoded.Unsupported) != 2 || len(decoded.Results) != 1 || decoded.Results[0].Kind != "match" {
+		t.Fatalf("%s", output.String())
+	}
+	if decoded.Unsupported[0].Diagnostic.Code != "invalid_rule_document" || decoded.Unsupported[1].Diagnostic.Code != "unsupported_syntax" {
+		t.Fatalf("%s", output.String())
+	}
+}
+
+func TestCLIRejectsBadInputAndDuplicateIDs(t *testing.T) {
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"evaluate", "--rules", "../../testdata/upstream", "--revision", "local"}, io.NopCloser(strings.NewReader(`{"version":2,"fields":{}}`)), &output); err == nil || output.Len() != 0 {
+		t.Fatalf("err=%v output=%s", err, output.String())
+	}
+	directory := t.TempDir()
+	for _, name := range []string{"a.yml", "b.yml"} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte("type: rule\nid: duplicate\nname: Duplicate\nsource: 'true'\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(context.Background(), []string{"import", "--rules", directory, "--revision", "local"}, io.NopCloser(strings.NewReader("")), &output); err == nil || !strings.Contains(err.Error(), "duplicate supported rule ID") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestCLICancellationClosesBlockedInput(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer writer.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"evaluate", "--rules", "../../testdata/upstream", "--revision", "local"}, reader, io.Discard)
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("cancelled evaluation succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancelled input read remained blocked")
+	}
+}
+
+func TestCLIInterruptWithOpenStdin(t *testing.T) {
+	if os.Getenv("MQL_ENGINE_TEST_PROCESS") == "1" {
+		os.Args = []string{"mql-engine", "evaluate", "--rules", "../../testdata/upstream", "--revision", "local"}
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCLIInterruptWithOpenStdin$")
+	cmd.Env = append(os.Environ(), "MQL_ENGINE_TEST_PROCESS=1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	time.Sleep(200 * time.Millisecond)
+	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("interrupted process succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("SIGINT did not interrupt stdin acquisition")
+	}
+}
+
+func TestImportRetainsOriginalSource(t *testing.T) {
+	directory := t.TempDir()
+	source := "false   "
+	if err := os.WriteFile(filepath.Join(directory, "rule.yml"), []byte("type: rule\nid: test\nname: Test\nsource: '"+source+"'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"import", "--rules", directory, "--revision", "local"}, io.NopCloser(strings.NewReader("")), &output); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Supported []struct {
+			Rule struct {
+				Source string `json:"source"`
+			} `json:"rule"`
+		} `json:"supported"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Supported) != 1 || decoded.Supported[0].Rule.Source != source {
+		t.Fatalf("original source missing or changed: %s", output.String())
+	}
+}

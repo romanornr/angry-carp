@@ -1051,3 +1051,16 @@ test('a missed planning gate reaches the real transport denial without retrying 
     ] },
   });
 });
+
+test('a rejected supplemental evaluator preserves completed analysis without exposing its exception', async () => {
+  const network = { dns: false, rdap: false, ipRdap: false };
+  const original = Buffer.from('From: Sender <a@example.com>\r\n\r\nHello');
+  const baseline = await analyzeEmail(original, { directory, network });
+  const result = await analyzeEmail(original, { directory, network, mql: { direction: 'unknown',
+    evaluate: async () => { throw new Error('private credential in exception'); } } });
+  if (baseline.kind !== 'analyzed' || result.kind !== 'analyzed') assert.fail('Expected completed analysis');
+  assert.deepEqual(result.mqlEvaluation, { kind: 'unavailable', reason: 'process_failure' });
+  assert.deepEqual(result.routing, baseline.routing);
+  assert.deepEqual(result.findings, baseline.findings);
+  assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /private credential/);
+});

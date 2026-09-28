@@ -1,0 +1,264 @@
+package mql
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/antlr4-go/antlr/v4"
+	"github.com/romanornr/angry-carp/mql/internal/syntax"
+)
+
+const (
+	maxSourceBytes = 16 * 1024
+	maxTokens      = 2048
+	maxDepth       = 64
+)
+
+// Diagnostic identifies a rejected construct in the original MQL, using a
+// zero-based byte offset and one-based line and Unicode column.
+type Diagnostic struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Offset  int    `json:"offset"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+}
+
+func (d *Diagnostic) Error() string { return fmt.Sprintf("%d:%d: %s", d.Line, d.Column, d.Message) }
+
+func diagnostic(source string, offset int, message string) *Diagnostic {
+	line := strings.Count(source[:offset], "\n") + 1
+	start := strings.LastIndex(source[:offset], "\n") + 1
+	return &Diagnostic{Code: "unsupported_rule", Message: message, Offset: offset, Line: line, Column: utf8.RuneCountInString(source[start:offset]) + 1}
+}
+
+// Each invocation owns its lexer, token stream, parse tree, and diagnostics.
+// Only deliberate boundary failures are recovered; programming faults propagate.
+func parse(source string) (root expression, failure *Diagnostic) {
+	defer func() {
+		if value := recover(); value != nil {
+			if d, ok := value.(*Diagnostic); ok {
+				root, failure = nil, d
+			} else {
+				panic(value)
+			}
+		}
+	}()
+	b := &syntaxBuilder{source: source}
+	if len(source) > maxSourceBytes {
+		b.fail(0, "resource_limit", "source exceeds 16384 bytes")
+	}
+	if !utf8.ValidString(source) {
+		b.fail(0, "unsupported_syntax", "source must be valid UTF-8")
+	}
+	for offset := range source {
+		b.offsets = append(b.offsets, offset)
+	}
+	b.offsets = append(b.offsets, len(source))
+	listener := &syntaxListener{DefaultErrorListener: &antlr.DefaultErrorListener{}, builder: b}
+	lexer := syntax.NewMQLLexer(antlr.NewInputStream(source))
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(listener)
+	stream := antlr.NewCommonTokenStream(&boundedLexer{Lexer: lexer, builder: b}, antlr.TokenDefaultChannel)
+	stream.Fill()
+	p := syntax.NewMQLParser(stream)
+	p.RemoveErrorListeners()
+	p.AddErrorListener(listener)
+	p.AddParseListener(&nestingListener{BaseParseTreeListener: &antlr.BaseParseTreeListener{}, builder: b})
+	return b.disjunction(p.Start_().Disjunction()), nil
+}
+
+type syntaxBuilder struct {
+	source  string
+	offsets []int // ANTLR rune index to UTF-8 byte offset, including EOF.
+}
+
+func (b *syntaxBuilder) fail(offset int, code, message string) {
+	d := diagnostic(b.source, offset, message)
+	d.Code = code
+	panic(d)
+}
+
+type boundedLexer struct {
+	antlr.Lexer
+	builder *syntaxBuilder
+	count   int
+}
+
+func (l *boundedLexer) NextToken() antlr.Token {
+	t := l.Lexer.NextToken()
+	if t.GetTokenType() != antlr.TokenEOF {
+		l.count++
+		if l.count > maxTokens {
+			l.builder.fail(l.builder.offsets[t.GetStart()], "resource_limit", "source exceeds 2048 tokens")
+		}
+	}
+	return t
+}
+
+// Abort on the first error, before recovery can fabricate a usable expression
+// from an unsupported clause, including in a dead branch.
+type syntaxListener struct {
+	*antlr.DefaultErrorListener
+	builder *syntaxBuilder
+}
+
+func (l *syntaxListener) SyntaxError(_ antlr.Recognizer, _ any, line, column int, message string, _ antlr.RecognitionException) {
+	offset, currentLine, currentColumn := len(l.builder.source), 1, 0
+	for index, r := range l.builder.source {
+		if currentLine == line && currentColumn == column {
+			offset = index
+			break
+		}
+		if r == '\n' {
+			currentLine, currentColumn = currentLine+1, 0
+		} else {
+			currentColumn++
+		}
+	}
+	l.builder.fail(offset, "unsupported_syntax", message)
+}
+
+// Count active expression entries as CEL-Go counts active grammar rules:
+// https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/parser.go#L201-L240
+// A single counter suffices for this non-left-recursive grammar. Parentheses,
+// calls, and repeated NOT all reenter negation before leaving the parent.
+type nestingListener struct {
+	*antlr.BaseParseTreeListener
+	builder *syntaxBuilder
+	depth   int
+}
+
+func (l *nestingListener) EnterEveryRule(ctx antlr.ParserRuleContext) {
+	if ctx.GetRuleIndex() == syntax.MQLParserRULE_negation {
+		l.depth++
+		if l.depth > maxDepth {
+			l.builder.fail(l.builder.offsets[ctx.GetStart().GetStart()], "resource_limit", "expression nesting exceeds 64 levels")
+		}
+	}
+}
+
+func (l *nestingListener) ExitEveryRule(ctx antlr.ParserRuleContext) {
+	if ctx.GetRuleIndex() == syntax.MQLParserRULE_negation {
+		l.depth--
+	}
+}
+
+func (b *syntaxBuilder) disjunction(ctx syntax.IDisjunctionContext) expression {
+	parts := ctx.AllConjunction()
+	result := b.conjunction(parts[0])
+	for _, part := range parts[1:] {
+		result = binary{node{result.position()}, "or", result, b.conjunction(part)}
+	}
+	return result
+}
+
+func (b *syntaxBuilder) conjunction(ctx syntax.IConjunctionContext) expression {
+	parts := ctx.AllNegation()
+	result := b.negation(parts[0])
+	for _, part := range parts[1:] {
+		result = binary{node{result.position()}, "and", result, b.negation(part)}
+	}
+	return result
+}
+
+func (b *syntaxBuilder) negation(ctx syntax.INegationContext) expression {
+	if ctx.NOT() != nil {
+		return unary{node{b.offsets[ctx.GetStart().GetStart()]}, "not", b.negation(ctx.Negation())}
+	}
+	comparison := ctx.Comparison()
+	left := b.primary(comparison.Primary(0))
+	if comparison.IS() != nil {
+		op := "is null"
+		if comparison.NOT() != nil {
+			op = "is not null"
+		}
+		return unary{node{left.position()}, op, left}
+	}
+	if right := comparison.Primary(1); right != nil {
+		op := "=="
+		switch {
+		case comparison.LESS_EQUAL() != nil:
+			op = "<="
+		case comparison.NOT_EQUAL() != nil:
+			op = "!="
+		case comparison.IN() != nil:
+			op = "in"
+			if comparison.NOT() != nil {
+				op = "not in"
+			}
+		}
+		return binary{node{left.position()}, op, left, b.primary(right)}
+	}
+	return left
+}
+
+func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) expression {
+	n := node{b.offsets[ctx.GetStart().GetStart()]}
+	if lit := ctx.Literal(); lit != nil {
+		text := lit.GetText()
+		if lit.STRING() != nil {
+			return literal{node: n, text: text, quoted: true, value: b.stringValue(text, n.offset)}
+		}
+		return literal{node: n, text: text}
+	}
+	var args []expression
+	if arguments := ctx.Arguments(); arguments != nil {
+		for _, arg := range arguments.AllDisjunction() {
+			args = append(args, b.disjunction(arg))
+		}
+	}
+	if paths := ctx.AllPATH(); len(paths) != 0 {
+		path := paths[0].GetText()
+		if ctx.LBRACKET() != nil {
+			path += "[" + ctx.INTEGER().GetText() + "]" + paths[1].GetText()
+		}
+		if ctx.LPAREN() != nil {
+			return call{n, path, args}
+		}
+		return field{n, path}
+	}
+	if len(args) == 1 {
+		return args[0]
+	}
+	return tuple{n, args}
+}
+
+// MQL's escaped strings are not JSON or Go literals. The lexer validates the
+// escape forms; the decoder checks Unicode scalar values before constructing text.
+// https://docs.sublime.security/docs/syntax#escape-sequences
+func (b *syntaxBuilder) stringValue(raw string, offset int) string {
+	text := raw[1 : len(raw)-1]
+	if raw[0] == '\'' {
+		return strings.ReplaceAll(text, "''", "'")
+	}
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			out.WriteByte(text[i])
+			continue
+		}
+		i++
+		switch text[i] {
+		case 'r':
+			out.WriteByte('\r')
+		case 'n':
+			out.WriteByte('\n')
+		case 't':
+			out.WriteByte('\t')
+		case 'u':
+			end := i + 2 + strings.IndexByte(text[i+2:], '}')
+			value, err := strconv.ParseUint(text[i+2:end], 16, 32)
+			if err != nil || value == 0 || !utf8.ValidRune(rune(value)) {
+				b.fail(offset+i, "unsupported_syntax", "Unicode escape requires a nonzero Unicode scalar value")
+			}
+			out.WriteRune(rune(value))
+			i = end
+		default:
+			out.WriteByte(text[i])
+		}
+	}
+	return out.String()
+}

@@ -1,0 +1,122 @@
+[
+  {
+    "name": "plain-fragment",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "encoded-fragment",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#YWxleEBleGFtcGxlLmNvbQ==\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "fragment-containment",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#prefix-ALEX@example.com-suffix\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "plain-query",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "encoded-query",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=YWxleEBleGFtcGxlLmNvbQ==\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "two-keys",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=alex@example.com&amp;y=other\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "three-keys",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=alex@example.com&amp;y=other&amp;z=third\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "repeated-key",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=other&amp;x=alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "query-case",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=ALEX@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "query-substring",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=prefix-alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "query-unsubscribe",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?unsub=alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "fragment-unsubscribe",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?unsub=x&amp;y=z&amp;q=third#alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "different-links",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#someone@example.com\">Synthetic link</a><a href=\"https://example.org/news#alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "wrong-path",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/news#alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "first-recipient",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com, second@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "second-recipient",
+    "eml": "From: sender@example.org\r\nTo: first@example.com, alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "recipient-case",
+    "eml": "From: sender@example.org\r\nTo: ALEX@EXAMPLE.COM\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=alex@example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "absent-fragment",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "missing-to",
+    "eml": "From: sender@example.org\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex@example.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "empty-links",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n",
+    "expected": false
+  },
+  {
+    "name": "percent-fragment",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex%40example.com\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "encoded-fragment-delimited",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#!YWxleEBleGFtcGxlLmNvbQ==!\">Synthetic link</a>",
+    "expected": true
+  },
+  {
+    "name": "invalid-fragment-escape",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document#alex%ZZexample.com\">Synthetic link</a>",
+    "expected": false
+  },
+  {
+    "name": "decoded-query-once",
+    "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic complete-rule fixture\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://example.org/wp-content/document?x=alex%2540example.com\">Synthetic link</a>",
+    "expected": false
+  }
+]

@@ -1,0 +1,389 @@
+{
+  "urls": [
+    {
+      "url": "https://example.com/?%ZZ=x&y=ok",
+      "fragment": null,
+      "query": [
+        {
+          "key": "%ZZ",
+          "values": [
+            "x"
+          ]
+        },
+        {
+          "key": "y",
+          "values": [
+            "ok"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/?x=%41%ZZ%42",
+      "fragment": null,
+      "query": [
+        {
+          "key": "x",
+          "values": [
+            "A%ZZB"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/?x=one;y=two",
+      "fragment": null,
+      "query": [
+        {
+          "key": "x",
+          "values": [
+            "one;y=two"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/?x&x=&=v&&y=two",
+      "fragment": null,
+      "query": [
+        {
+          "key": "",
+          "values": [
+            "v"
+          ]
+        },
+        {
+          "key": "x",
+          "values": [
+            "",
+            ""
+          ]
+        },
+        {
+          "key": "y",
+          "values": [
+            "two"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/?x=%FF",
+      "fragment": null,
+      "query": [
+        {
+          "key": "x",
+          "values": [
+            "�"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/?x=a+b&y=a%2Bb",
+      "fragment": null,
+      "query": [
+        {
+          "key": "x",
+          "values": [
+            "a b"
+          ]
+        },
+        {
+          "key": "y",
+          "values": [
+            "a+b"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/#alex%40example.com",
+      "fragment": "alex@example.com",
+      "query": []
+    },
+    {
+      "url": "https://example.com/#",
+      "fragment": null,
+      "query": []
+    },
+    {
+      "url": "https://example.com/",
+      "fragment": null,
+      "query": []
+    },
+    {
+      "url": "https://example.com/?x=alex%2540example.com&x=two",
+      "fragment": null,
+      "query": [
+        {
+          "key": "x",
+          "values": [
+            "alex%40example.com",
+            "two"
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/#x+y",
+      "fragment": "x+y",
+      "query": []
+    },
+    {
+      "url": "https://example.com/#x%FFy",
+      "fragment": "x�y",
+      "query": []
+    },
+    {
+      "url": "https://example.com/#x%ZZy",
+      "fragment": null,
+      "query": []
+    },
+    {
+      "url": "https://example.com/#%2540",
+      "fragment": "%40",
+      "query": []
+    },
+    {
+      "url": "https://example.com/#a%00b",
+      "fragment": "a�b",
+      "query": []
+    }
+  ],
+  "recipients": [
+    {
+      "name": "case",
+      "eml": "From: sender@example.org\r\nTo: ALEX@EXAMPLE.COM\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@example.com",
+            "local_part": "alex",
+            "domain": {
+              "domain": "example.com",
+              "root_domain": "example.com",
+              "sld": "example",
+              "tld": "com",
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "eml": "From: sender@example.org\r\nTo: \r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "",
+            "local_part": "",
+            "domain": {
+              "domain": "",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "hyphen",
+      "eml": "From: sender@example.org\r\nTo: alex@-x.example.com\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@-x.example.com",
+            "local_part": "alex",
+            "domain": {
+              "domain": "-x.example.com",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "invalid",
+      "eml": "From: sender@example.org\r\nTo: alex@example.invalid\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@example.invalid",
+            "local_part": "alex",
+            "domain": {
+              "domain": "example.invalid",
+              "root_domain": "example.invalid",
+              "sld": "example",
+              "tld": "invalid",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ip",
+      "eml": "From: sender@example.org\r\nTo: alex@[127.0.0.1]\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@[127.0.0.1]",
+            "local_part": "alex",
+            "domain": {
+              "domain": "[127.0.0.1]",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "local",
+      "eml": "From: sender@example.org\r\nTo: alex@localhost\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@localhost",
+            "local_part": "alex",
+            "domain": {
+              "domain": "localhost",
+              "tld": "localhost",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "malformed",
+      "eml": "From: sender@example.org\r\nTo: malformed\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "display_name": "malformed",
+          "email": {
+            "email": "",
+            "local_part": "",
+            "domain": {
+              "domain": "",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing",
+      "eml": "From: sender@example.org\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": null
+    },
+    {
+      "name": "multiple",
+      "eml": "From: sender@example.org\r\nTo: first@example.org, second@example.com\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "first@example.org",
+            "local_part": "first",
+            "domain": {
+              "domain": "example.org",
+              "root_domain": "example.org",
+              "sld": "example",
+              "tld": "org",
+              "valid": true
+            }
+          }
+        },
+        {
+          "email": {
+            "email": "second@example.com",
+            "local_part": "second",
+            "domain": {
+              "domain": "example.com",
+              "root_domain": "example.com",
+              "sld": "example",
+              "tld": "com",
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "normal",
+      "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@example.com",
+            "local_part": "alex",
+            "domain": {
+              "domain": "example.com",
+              "root_domain": "example.com",
+              "sld": "example",
+              "tld": "com",
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "trailing_dot",
+      "eml": "From: sender@example.org\r\nTo: alex@example.com.\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "display_name": "alex@example.com.",
+          "email": {
+            "email": "",
+            "local_part": "",
+            "domain": {
+              "domain": "",
+              "valid": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "underscore",
+      "eml": "From: sender@example.org\r\nTo: alex@a_b.example.com\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@a_b.example.com",
+            "local_part": "alex",
+            "domain": {
+              "domain": "a_b.example.com",
+              "root_domain": "example.com",
+              "sld": "example",
+              "subdomain": "a_b",
+              "tld": "com",
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "unicode",
+      "eml": "From: sender@example.org\r\nTo: alex@bücher.de\r\nSubject: Synthetic extraction test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://example.com/wp-content/doc#alex@example.com\r\n",
+      "upstream": [
+        {
+          "email": {
+            "email": "alex@bücher.de",
+            "local_part": "alex",
+            "domain": {
+              "domain": "xn--bcher-kva.de",
+              "root_domain": "xn--bcher-kva.de",
+              "sld": "xn--bcher-kva",
+              "tld": "de",
+              "punycode": "bücher.de",
+              "valid": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

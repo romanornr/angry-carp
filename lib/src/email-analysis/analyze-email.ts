@@ -30,6 +30,8 @@ import { lookupIpRdap, ipAddressSchema } from '../lookups/ip-rdap.ts';
 import { deriveFindings } from './findings.ts';
 import { sourceNotesSchema, type SourceNote } from './source-notes.ts';
 import { routeAnalysis } from './routing.ts';
+import { projectMqlEvidence, type MessageDirection } from './mql-evidence.ts';
+import type { MqlEvaluation, MqlEvaluator } from '../mql/protocol.ts';
 
 export { MAX_MESSAGE_BYTES } from './parse-message.ts';
 export type { LookupPermission } from '../lookups/request-json.ts';
@@ -68,6 +70,7 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
   referenceDomains?: string[];
   sourceNotes?: unknown;
   signal?: AbortSignal;
+  mql?: { evaluate: MqlEvaluator; direction: MessageDirection };
 }) {
   const network = { ...options.network };
   let signal = AbortSignal.timeout(DEADLINE_MS);
@@ -265,9 +268,22 @@ export async function analyzeEmail(bytes: Uint8Array, options: {
     if (signal.aborted) { check.result = { kind: 'skipped', reason: 'cancelled' }; return; }
     check.result = await lookupIpRdap(check.address, rdapOptions);
   }));
+  let mqlEvaluation: MqlEvaluation = { kind: 'not_requested' };
+
+  if (options.mql) {
+    const input = projectMqlEvidence({ message: parsed.message, observations, direction: options.mql.direction });
+
+    try { mqlEvaluation = await options.mql.evaluate(input, signal); }
+    catch {
+      let reason: 'cancelled' | 'process_failure' = 'process_failure';
+      if (signal.aborted) reason = 'cancelled';
+      mqlEvaluation = { kind: 'unavailable', reason };
+    }
+  }
+
   const derived = deriveFindings(evidence);
 
-  return { kind: 'analyzed', version: 2, source, lookupPermission: network, ...evidence, ...derived, routing: routeAnalysis(evidence, derived.findings),
+  return { kind: 'analyzed', version: 2, source, lookupPermission: network, ...evidence, ...derived, mqlEvaluation, routing: routeAnalysis(evidence, derived.findings),
     textReuse: { kind: 'skipped', reason: 'missing_comparison_message' } satisfies Skipped,
     limits: { dns: DNS_LIMIT, domainRdap: DOMAIN_LIMIT, ipRdap: IP_LIMIT,
       attemptsPerCheck: 2, httpRequests: 2 * (DNS_LIMIT + 2 * (DOMAIN_LIMIT + IP_LIMIT)), deadlineMs: DEADLINE_MS },

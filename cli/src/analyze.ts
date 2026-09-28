@@ -14,6 +14,7 @@ import { lstat, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/checks/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/checks/brands/local';
+import { createMqlEvaluator } from '@angry-carp/checks/node/evaluate-mql';
 import { readInput } from '@angry-carp/checks/node/read-input';
 import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/checks/email-analysis/output';
 
@@ -24,6 +25,10 @@ findings without opening links from the message or calling an AI model.
 
 Options:
   --offline                   Switch off DNS, domain registration and IP registration lookups.
+  --mql-engine <executable>   Evaluate imported rules with this trusted local binary.
+  --mql-rules <directory>     Read original YAML rules locally; requires --mql-engine and --mql-revision.
+  --mql-revision <revision>   Record the rule source revision; does not verify a checkout.
+  --direction inbound|outbound  Supply message direction explicitly for imported rules.
   --summary                   Show a short overview without the full evidence and lookup records.
   --format text|json           Print readable text (default) or JSON for later assessment.
   --output <file.json>         Also save assessment JSON. Works with either output format.
@@ -31,6 +36,9 @@ Options:
   --source-notes <file.json>   Include source notes you have reviewed for disclosure.
   --reference-domain <domain>  Compare against a domain you explicitly chose as a reference.
                               You can repeat this option. At most 16 references are used.
+
+Imported rule results are supplemental and do not change warning levels or routing.
+Omitting --direction leaves direction unavailable. No engine or rules are downloaded.
 
 Assessment JSON leaves out message bodies, raw headers, and paths from extracted
 links. Source notes retain their URLs and claims, so the JSON can still identify
@@ -55,13 +63,29 @@ Exit status:
 export async function runAnalyze(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
     options: { offline: { type: 'boolean' }, summary: { type: 'boolean' }, format: { type: 'string', default: 'text' }, output: { type: 'string' }, json: { type: 'string' }, 'source-notes': { type: 'string' },
-      'reference-domain': { type: 'string', multiple: true } } });
+      'reference-domain': { type: 'string', multiple: true }, 'mql-engine': { type: 'string' },
+      'mql-rules': { type: 'string' }, 'mql-revision': { type: 'string' }, direction: { type: 'string' } } });
   const [filePath] = positionals;
 
   if (!filePath || positionals.length !== 1 || !['text', 'json'].includes(values.format)) {
     process.stderr.write(analyzeHelp);
     process.exitCode = 2;
     return;
+  }
+
+  let mql: Parameters<typeof analyzeEmail>[1]['mql'];
+  const executable = values['mql-engine'];
+  const rulesDirectory = values['mql-rules'];
+  const revision = values['mql-revision'];
+  const direction = values.direction;
+
+  if (executable !== undefined || rulesDirectory !== undefined || revision !== undefined || direction !== undefined) {
+    if (!executable || !rulesDirectory || !revision || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
+      process.stderr.write('Rule evaluation requires --mql-engine, --mql-rules and --mql-revision; direction must be inbound or outbound.\n');
+      process.exitCode = 2;
+      return;
+    }
+    mql = { evaluate: createMqlEvaluator({ executable, rulesDirectory, revision }), direction: direction ?? 'unknown' };
   }
 
   for (const path of [values.output, values.json]) {
@@ -81,7 +105,7 @@ export async function runAnalyze(args: string[]) {
   let sourceNotes: unknown = [];
   if (values['source-notes']) sourceNotes = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readInput(values['source-notes'], 128 * 1024)));
   process.stderr.write('Analyzing email…\n');
-  const result = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, network: { dns: !values.offline, rdap: !values.offline, ipRdap: !values.offline }, sourceNotes, referenceDomains: values['reference-domain'] });
+  const result = await analyzeEmail(await readInput(filePath, MAX_MESSAGE_BYTES), { directory, network: { dns: !values.offline, rdap: !values.offline, ipRdap: !values.offline }, sourceNotes, referenceDomains: values['reference-domain'], mql });
   if (values.format === 'text') process.stdout.write(formatAnalysis(result, { ...terminalOptions(process.stdout, process.env), summary: values.summary }));
 
   if (values.format === 'json' || values.output) {
@@ -98,7 +122,7 @@ export async function runAnalyze(args: string[]) {
     try { await writeFile(values.json, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 }); }
     catch { return savingFailed(); }
   }
-  if (result.kind === 'input_failure') process.exitCode = 1;
+  if (result.kind === 'input_failure' || result.mqlEvaluation.kind === 'unavailable') process.exitCode = 1;
 }
 
 function savingFailed() {
