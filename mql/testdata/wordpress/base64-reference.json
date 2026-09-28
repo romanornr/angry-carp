@@ -1,0 +1,778 @@
+[
+  {
+    "name": "scanner-batch/b64-0",
+    "source": "strings.scan_base64(\"YWJjZA==\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-1",
+    "source": "strings.scan_base64(\"YWJj\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-2",
+    "source": "strings.scan_base64(\"YQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-3",
+    "source": "strings.scan_base64(\"YWI=\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-4",
+    "source": "strings.scan_base64(\"YWJjZGVm\")",
+    "decoded": [
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-5",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-6",
+    "source": "strings.scan_base64(\"!YWxleEBleGFtcGxlLmNvbQ==!\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-7",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\ncGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-8",
+    "source": "strings.scan_base64(\"YWxleEBleGFt cGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-9",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\tcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-10",
+    "source": "strings.scan_base64(\"YWJjZA==!ZWZnaA==\")",
+    "decoded": [
+      "abcd",
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-11",
+    "source": "strings.scan_base64(\"YWJjZA== ZWZnaA==\")",
+    "decoded": [
+      "abcd",
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-12",
+    "source": "strings.scan_base64(\"YWJjZA==\\nZWZnaA==\")",
+    "decoded": [
+      "abcd",
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-13",
+    "source": "strings.scan_base64(\"prefixYWxleEBleGFtcGxlLmNvbQ==suffix\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-14",
+    "source": "strings.scan_base64(\"YWJjZA===\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-15",
+    "source": "strings.scan_base64(\"YWJjZA\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-16",
+    "source": "strings.scan_base64(\"YWJjZA==junk\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-17",
+    "source": "strings.scan_base64(\"!!!!\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-18",
+    "source": "strings.scan_base64(\"c29tZQ==\")",
+    "decoded": [
+      "some"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-19",
+    "source": "strings.scan_base64(\"w7/Dvw==\")",
+    "decoded": [
+      "ÿÿ"
+    ]
+  },
+  {
+    "name": "scanner-batch/b64-20",
+    "source": "strings.scan_base64(\"w7_Dvw==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-21",
+    "source": "strings.scan_base64(\"/////w==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-batch/b64-22",
+    "source": "strings.scan_base64(\"AAAAAA==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/length-1",
+    "source": "strings.scan_base64(\"YQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/length-2",
+    "source": "strings.scan_base64(\"YWE=\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/length-3",
+    "source": "strings.scan_base64(\"YWFh\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/length-4",
+    "source": "strings.scan_base64(\"YWFhYQ==\")",
+    "decoded": [
+      "aaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-5",
+    "source": "strings.scan_base64(\"YWFhYWE=\")",
+    "decoded": [
+      "aaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-6",
+    "source": "strings.scan_base64(\"YWFhYWFh\")",
+    "decoded": [
+      "aaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-7",
+    "source": "strings.scan_base64(\"YWFhYWFhYQ==\")",
+    "decoded": [
+      "aaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-8",
+    "source": "strings.scan_base64(\"YWFhYWFhYWE=\")",
+    "decoded": [
+      "aaaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-9",
+    "source": "strings.scan_base64(\"YWFhYWFhYWFh\")",
+    "decoded": [
+      "aaaaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-10",
+    "source": "strings.scan_base64(\"YWFhYWFhYWFhYQ==\")",
+    "decoded": [
+      "aaaaaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-11",
+    "source": "strings.scan_base64(\"YWFhYWFhYWFhYWE=\")",
+    "decoded": [
+      "aaaaaaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/length-12",
+    "source": "strings.scan_base64(\"YWFhYWFhYWFhYWFh\")",
+    "decoded": [
+      "aaaaaaaaaaaa"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-0",
+    "source": "strings.scan_base64(\"YWIAY2Q=\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/decoded-1",
+    "source": "strings.scan_base64(\"YWIKY2Q=\")",
+    "decoded": [
+      "ab\ncd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-2",
+    "source": "strings.scan_base64(\"YWIJY2Q=\")",
+    "decoded": [
+      "ab\tcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-3",
+    "source": "strings.scan_base64(\"YWINY2Q=\")",
+    "decoded": [
+      "ab\rcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-4",
+    "source": "strings.scan_base64(\"YWIbY2Q=\")",
+    "decoded": [
+      "ab\u001bcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-5",
+    "source": "strings.scan_base64(\"YWJ/Y2Q=\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-6",
+    "source": "strings.scan_base64(\"YWLChWNk\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-7",
+    "source": "strings.scan_base64(\"ICBhYmNkICA=\")",
+    "decoded": [
+      "  abcd  "
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-8",
+    "source": "strings.scan_base64(\"CglhYmNkCQo=\")",
+    "decoded": [
+      "\n\tabcd\t\n"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-9",
+    "source": "strings.scan_base64(\"w78=\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/decoded-10",
+    "source": "strings.scan_base64(\"w7/Dvw==\")",
+    "decoded": [
+      "ÿÿ"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-11",
+    "source": "strings.scan_base64(\"YWJj8J+YgA==\")",
+    "decoded": [
+      "abc😀"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-12",
+    "source": "strings.scan_base64(\"YWJjZA==\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/decoded-13",
+    "source": "strings.scan_base64(\"YWJjZAA=\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-0",
+    "source": "strings.scan_base64(\"YWx\\nleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-1",
+    "source": "strings.scan_base64(\"YWx\\r\\nleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-2",
+    "source": "strings.scan_base64(\"YWx\\rleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-3",
+    "source": "strings.scan_base64(\"YWx\\n\\nleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-4",
+    "source": "strings.scan_base64(\"YWx\\n leEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-5",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvbQ===YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-6",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvbQ==YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com",
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-7",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvbQ==!YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com",
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-8",
+    "source": "strings.scan_base64(\"_YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-9",
+    "source": "strings.scan_base64(\"-YWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-10",
+    "source": "strings.scan_base64(\"abcdYWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-11",
+    "source": "strings.scan_base64(\"AYWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-12",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvbQ==A\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-13",
+    "source": "strings.scan_base64(\"YWJjZB==\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-14",
+    "source": "strings.scan_base64(\"YWJjZGV=\")",
+    "decoded": [
+      "abcde"
+    ]
+  },
+  {
+    "name": "scanner-boundaries/boundary-15",
+    "source": "strings.scan_base64(\"YWJjZGVmZ\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-16",
+    "source": "strings.scan_base64(\"YWJjZGVm==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-17",
+    "source": "strings.scan_base64(\"YWJjZGVm====\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-boundaries/boundary-18",
+    "source": "strings.scan_base64(\"ZWZnaA==YWJjZA===\")",
+    "decoded": [
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-1",
+    "source": "strings.scan_base64(\"Y\\nWxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-joining/split-2",
+    "source": "strings.scan_base64(\"YW\\nxleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-joining/split-3",
+    "source": "strings.scan_base64(\"YWx\\nleEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-joining/split-4",
+    "source": "strings.scan_base64(\"YWxl\\neEBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "x@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-5",
+    "source": "strings.scan_base64(\"YWxle\\nEBleGFtcGxlLmNvbQ==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-joining/split-6",
+    "source": "strings.scan_base64(\"YWxleE\\nBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-7",
+    "source": "strings.scan_base64(\"YWxleEB\\nleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-8",
+    "source": "strings.scan_base64(\"YWxleEBl\\neGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-9",
+    "source": "strings.scan_base64(\"YWxleEBle\\nGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-10",
+    "source": "strings.scan_base64(\"YWxleEBleG\\nFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-11",
+    "source": "strings.scan_base64(\"YWxleEBleGF\\ntcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-12",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\ncGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-13",
+    "source": "strings.scan_base64(\"YWxleEBleGFtc\\nGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-14",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcG\\nxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-15",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGx\\nlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-16",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxl\\nLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-17",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlL\\nmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-18",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLm\\nNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-19",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmN\\nvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-20",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNv\\nbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/split-21",
+    "source": "strings.scan_base64(\"YWxleEBleGFtcGxlLmNvb\\nQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-0",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\rcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-1",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\r\\ncGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-2",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\n\\ncGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-3",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\n cGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-4",
+    "source": "strings.scan_base64(\"YWxleEBleGFt\\n\\tcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@exam",
+      "ple.com"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-5",
+    "source": "strings.scan_base64(\"YWJj\\nZA==\")",
+    "decoded": []
+  },
+  {
+    "name": "scanner-joining/join-6",
+    "source": "strings.scan_base64(\"YWJjZA==\\nZWZnaA==\")",
+    "decoded": [
+      "abcd",
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-7",
+    "source": "strings.scan_base64(\"YWJjZA===ZWZnaA==\")",
+    "decoded": [
+      "efgh"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-8",
+    "source": "strings.scan_base64(\"YWJjZA==YWJjZA===\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-9",
+    "source": "strings.scan_base64(\"ab!YWJjZA==\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-10",
+    "source": "strings.scan_base64(\"YWJjZA==!ab\")",
+    "decoded": [
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-11",
+    "source": "strings.scan_base64(\"YWJjZGVm!YWJjZGVm\")",
+    "decoded": [
+      "abcdef",
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-12",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nYWJjZGVm\")",
+    "decoded": [
+      "abcdefabcdef"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-13",
+    "source": "strings.scan_base64(\"YWJjZGVmYWJjZGVm\")",
+    "decoded": [
+      "abcdefabcdef"
+    ]
+  },
+  {
+    "name": "scanner-joining/join-14",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nAAAAAA==\")",
+    "decoded": [
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-0",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nZ2hpamts\\nYQBiYw==\")",
+    "decoded": [
+      "abcdef",
+      "ghijkl"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-1",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nYQBiYw==\\nZ2hpamts\")",
+    "decoded": [
+      "abcdef",
+      "ghijkl"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-2",
+    "source": "strings.scan_base64(\"YQBiYw==\\nYWJjZGVm\")",
+    "decoded": [
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-3",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nw7/Dvw==\")",
+    "decoded": [
+      "abcdefÿÿ"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-4",
+    "source": "strings.scan_base64(\"YWJjZGVm\\nZ2hpag==\")",
+    "decoded": [
+      "abcdefghij"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-5",
+    "source": "strings.scan_base64(\"YWJjZA==\\nYWJjZGVm\")",
+    "decoded": [
+      "abcd",
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-6",
+    "source": "strings.scan_base64(\"YWxleE\\nBleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-7",
+    "source": "strings.scan_base64(\"YWxleE\\nBleGF\\ntcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-8",
+    "source": "strings.scan_base64(\"YWxleE\\nB\\nleGFtcGxlLmNvbQ==\")",
+    "decoded": [
+      "alex@example.com"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-9",
+    "source": "strings.scan_base64(\"YWJjZA==\\nYWJjZA==\")",
+    "decoded": [
+      "abcd",
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-10",
+    "source": "strings.scan_base64(\"YWJjZA==\\r\\nYWJjZA==\")",
+    "decoded": [
+      "abcd",
+      "abcd"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-11",
+    "source": "strings.scan_base64(\"YWJjZA==YWJjZGVm\")",
+    "decoded": [
+      "abcd",
+      "abcdef"
+    ]
+  },
+  {
+    "name": "scanner-extra/extra-12",
+    "source": "strings.scan_base64(\"YWJjZA==aYWJjZGVm\")",
+    "decoded": [
+      "abcd"
+    ]
+  }
+]

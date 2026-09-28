@@ -71,6 +71,10 @@
 		"./unicode": {
 			"types": "./dist/unicode/inspect-default-ignorables.d.ts",
 			"default": "./dist/unicode/inspect-default-ignorables.js"
+		},
+		"./node/evaluate-mql": {
+			"types": "./dist/node/evaluate-mql.d.ts",
+			"default": "./dist/node/evaluate-mql.js"
 		}
 	},
 	"files": [

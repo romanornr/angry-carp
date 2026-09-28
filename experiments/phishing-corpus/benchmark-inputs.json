@@ -1,0 +1,62 @@
+{
+  "revision": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+  "rules": [
+    {
+      "id": "68b39736-70e0-5bf7-8a0a-3e2206552251",
+      "path": "impersonation_ripple.yml",
+      "sha256": "086866684a0f7a20e21aef4bb2d3f22612d821d4f35819ab57c0d9114b901f18"
+    },
+    {
+      "id": "a165e206-61b3-5b08-9408-2fe3c2bf0810",
+      "path": "link_9wolf_phishkit_initial_landing_uri.yml",
+      "sha256": "61e917a58f6e2626bcf540ec15c996b9ee18c31638bcb6a13ba376a2f25e25a6"
+    },
+    {
+      "id": "ca9a907b-3984-5986-b6c3-58ffe8671af9",
+      "path": "link_google_cloud_storage_short_filename.yml",
+      "sha256": "3769a1bbf79e7afa1969839ef03b1178377e6a8449870faa286f1be85a6c1cf1"
+    },
+    {
+      "id": "98e31dcf-f42c-5968-a6c7-0f664bb1217c",
+      "path": "link_redirect_redirect.yml",
+      "sha256": "fa514485ec4ef4ac471b54646c5f0e205f15b6edde6b00b3f95ae3159c0c5931"
+    },
+    {
+      "id": "6f363e68-ced9-5f0e-8951-4070623cd705",
+      "path": "open_redirect_snapchat.yml",
+      "sha256": "336c145d035e7533bfe8c0960a56fcc81adf9b2bb0a5a618bc72b34cf00305b2"
+    },
+    {
+      "id": "c656f255-8929-5c8f-a3ee-00193a1c1fb7",
+      "path": "sender_suspicious_cc_display_name.yml",
+      "sha256": "4a0d3716e3cac3d1873575782a14d5b9a7eb707f74f7ef367f84d9cea4c6aacf"
+    }
+  ],
+  "corpora": [
+    {
+      "id": "easy_ham",
+      "url": "https://spamassassin.apache.org/old/publiccorpus/20030228_easy_ham.tar.bz2",
+      "archive": "easy_ham.tar.bz2",
+      "sha256": "2b7b65904bcfcc31d2b5f51946f2d261370b257402cbbd62930b46ab83367438",
+      "count": 2500,
+      "label": "publisher non-spam"
+    },
+    {
+      "id": "hard_ham",
+      "url": "https://spamassassin.apache.org/old/publiccorpus/20030228_hard_ham.tar.bz2",
+      "archive": "hard_ham.tar.bz2",
+      "sha256": "ce2ce67880643dbde65ea7f85bffbfe4417349c4bd80b6b0de56262ae6b0a9c9",
+      "count": 250,
+      "label": "publisher non-spam"
+    },
+    {
+      "id": "phishing_2025",
+      "url": "https://monkey.org/~jose/phishing/phishing-2025",
+      "archive": "phishing-2025.mbox",
+      "sha256": "f1fa7e0fe35c9a16f36d9aa20ade7e1d3908d1d0c1d917b8c53c8aa799ec1c8f",
+      "count": 481,
+      "label": "publisher phishing"
+    }
+  ],
+  "preparedSha256": "fce3f3e2f57f81c86f623fbc0a4e021d3cfef0208ded25f59fa68a6c32c38664"
+}

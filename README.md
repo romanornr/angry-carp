@@ -635,15 +635,20 @@ Strict types, code linting and checked repository conventions. Run `npm run chec
 
 ```sh
 npm ci                 # install all workspaces and build the library and CLI
-npm test               # build, then node --test in every workspace
+npm test               # build, then workspace tests; cross-language tests require Go
 npm run check:types    # build, then tsc --noEmit in every workspace
 npm run lint           # Oxlint code checks, then Konsistent file conventions
 npm run brands:check   # verify the brand directory snapshot
+npm run mql:build   # build the standalone MQL subset engine (requires Go)
+npm run mql:test    # test the Go engine with the race detector
+npm run mql:check   # run Go vet on the engine
 ```
 
 The root lockfile records dependency versions for `npm ci`. Parser and comparison packages use exact manifest pins; Flue currently uses a version range. MIME, header and URL parsers handle message syntax, while Valibot validates structured inputs and lookup responses at their boundaries.
 
 TypeScript follows the [style guide](docs/typescript-style.md). [AGENTS.md](AGENTS.md) holds the rules for coding agents working on this repository. CodeRabbit reviews use [.coderabbit.yaml](.coderabbit.yaml); run `coderabbit review --uncommitted --include-untracked` locally.
+
+The [MQL subset engine](mql/README.md) is a separate Go library and CLI using CEL-Go. It imports original Sublime rules and evaluates explicit evidence JSON. The analyzer can run it with explicitly configured local rules; results remain separate from warning policy. The linked guide covers the CLI options and evidence-mapping limitations.
 
 </details>
 

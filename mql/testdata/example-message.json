@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "fields": {
+    "type.inbound": {"state": "present", "value": true, "evidence_ids": ["acquisition/direction"]},
+    "sender.display_name": {"state": "present", "value": "Example sender", "evidence_ids": ["message/from"]},
+    "sender.email.domain.root_domain": {"state": "present", "value": "example.org", "evidence_ids": ["message/from"]},
+    "body.links": {
+      "state": "present",
+      "evidence_ids": ["message/body"],
+      "value": [{
+        "evidence_id": "message/body/link0",
+        "fields": {
+          "href_url.url": {"state": "present", "value": "https://example.org/redirect/redirect/"},
+          "href_url.path": {"state": "present", "value": "/redirect/redirect/"},
+          "href_url.domain.domain": {"state": "present", "value": "example.org"}
+        }
+      }]
+    }
+  }
+}

@@ -95,3 +95,21 @@ For reporting, `npm --silent run report -- start ...` creates a private preparat
 `src/analyze.ts`, `src/extract-links.ts` and `src/report.ts` own command arguments and output. Shared formatting, disclosure, reporting checks and bounded file reading live in `lib/`. Root `npm test` and `npm run check:types` build the library and check all workspaces. [ADR 0012](../docs/adr/0012-separate-cli-from-flue.md) records the boundary.
 
 The result includes routing: completed checks with no concerns need no AI; detected concerns or remaining material gaps require assessment. This command never calls a model. Both analysis commands accept `--source-notes <reviewed-notes.json>`; see [source-note fields and disclosure](../docs/email-analysis.md#supply-reviewed-source-notes). The library reuses successful lookups and permits at most two attempts per check within the shared request budget and deadline.
+
+## Evaluate a local imported rule collection
+
+Build the optional engine with `npm run mql:build` from the repository root.
+Use `analyze --mql-engine <binary> --mql-rules <directory> --mql-revision <revision>`
+to evaluate original YAML rules through the shared analyzer. Add `--direction
+inbound` or `--direction outbound` when you know the message direction. Without
+that assertion, rules that require direction remain incomplete.
+
+Text and assessment JSON show counts. `--json` stores private per-rule details,
+including rule identities and witnesses. Import reports retain original rule source. These supplemental results do not
+change warning levels, model routing, or reporting leads. A missing or failing
+requested engine gives exit status 1 and retains completed analysis on stdout.
+Unsupported rules remain import-report entries, separate from message-level gaps.
+
+No binary or rule files are downloaded automatically. The
+[engine guide](../mql/README.md#analyze-an-eml-with-local-rules) provides a complete
+example and documents extraction differences and process limits.

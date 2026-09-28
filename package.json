@@ -11,6 +11,9 @@
 		"node": ">=24"
 	},
 	"scripts": {
+		"mql:build": "go build -o .scratch/bin/mql-engine ./mql/cmd/mql-engine",
+		"mql:test": "go test -race ./mql/...",
+		"mql:check": "go vet ./mql/...",
 		"build": "npm run build --workspace @angry-carp/checks && npm run build --workspace @angry-carp/cli",
 		"prepare": "npm run build",
 		"test": "npm run build && npm run test --workspaces && node --test scripts/*.test.mjs",
