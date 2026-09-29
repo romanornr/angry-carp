@@ -1,0 +1,16 @@
+# Keeps gitleaks' default rules and adds providers they miss.
+[extend]
+useDefault = true
+
+# Default rules only catch OpenRouter keys beside a word like "key", so a bare pasted key slips through.
+[[rules]]
+id = "openrouter-api-key"
+description = "OpenRouter API key"
+regex = '''sk-or-v1-[0-9a-f]{64}'''
+keywords = ["sk-or-v1-"]
+
+# Public fingerprints that verify downloaded reference snapshots, not secrets.
+[[allowlists]]
+description = "Public signing-key fingerprints"
+regexTarget = "line"
+regexes = ['''signingKeyFingerprint''']

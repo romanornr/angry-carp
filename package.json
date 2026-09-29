@@ -16,7 +16,7 @@
 		"mql:test": "go test -race ./mql/...",
 		"mql:check": "go vet ./mql/...",
 		"build": "npm run build --workspace @angry-carp/core && npm run build --workspace @angry-carp/cli",
-		"prepare": "npm run build",
+		"prepare": "node scripts/install-hooks.mjs && npm run build",
 		"test": "npm run build && npm run test --workspaces && node --test scripts/*.test.mjs",
 		"check:types": "npm run build && npm run check:types --workspaces",
 		"lint": "npm run build && oxlint core/src cli/src flue/src tools/jev/src cli/build-resources.mjs scripts --deny-warnings --report-unused-disable-directives && npm run lint:structure",
