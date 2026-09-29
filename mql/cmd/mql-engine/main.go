@@ -8,11 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/romanornr/angry-carp/mql"
@@ -56,8 +53,8 @@ func main() {
 func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if len(args) == 0 || args[0] != "import" && args[0] != "evaluate" {
-		return fmt.Errorf("usage: mql-engine <import|evaluate> --rules DIRECTORY --revision REVISION")
+	if len(args) == 0 || args[0] != "import" && args[0] != "evaluate" && args[0] != "coverage" {
+		return fmt.Errorf("usage: mql-engine <import|evaluate|coverage> --rules DIRECTORY --revision REVISION")
 	}
 	flags := flag.NewFlagSet("mql-engine "+args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -68,6 +65,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	}
 	if *directory == "" || *revision == "" || flags.NArg() != 0 {
 		return fmt.Errorf("--rules and --revision are required; no positional arguments allowed")
+	}
+	if args[0] == "coverage" {
+		return runCoverage(ctx, *directory, *revision, output)
 	}
 	var message mql.Evidence
 	if args[0] == "evaluate" {
@@ -85,41 +85,11 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	}
 	result := report{Version: mql.Version, Exclusions: "individual_rules_only; global simulation exclusions are not applied", Supported: []imported{}, Unsupported: []rejected{}}
 	ids := make(map[string]bool)
-	files := 0
-	err := filepath.WalkDir(*directory, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("rule directory must not contain symbolic links: %s", path)
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(path, ".yml") && !strings.HasSuffix(path, ".yaml") {
-			return nil
-		}
-		if !entry.Type().IsRegular() {
-			return fmt.Errorf("rule input must be a regular file: %s", path)
-		}
-		files++
-		if files > 2048 {
-			return fmt.Errorf("rule collection exceeds 2048 documents")
-		}
-		data, err := readRule(path)
-		if err != nil {
-			return err
-		}
-		relative, err := filepath.Rel(*directory, path)
-		if err != nil {
-			return err
-		}
-		program, hash, diagnostic := mql.ImportYAML(data, *revision, filepath.ToSlash(relative))
+	includeSource, evaluate := args[0] == "import", args[0] == "evaluate"
+	err := walkRuleDocuments(ctx, *directory, func(relative string, data []byte) error {
+		program, hash, diagnostic := mql.ImportYAML(data, *revision, relative)
 		if diagnostic != nil {
-			result.Unsupported = append(result.Unsupported, rejected{filepath.ToSlash(relative), hash, diagnostic})
+			result.Unsupported = append(result.Unsupported, rejected{relative, hash, diagnostic})
 			return nil
 		}
 		rule := program.Rule()
@@ -128,11 +98,11 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 		}
 		ids[rule.ID] = true
 		record := reportedRule{ID: rule.ID, Name: rule.Name, Revision: rule.Revision, Path: rule.Path}
-		if args[0] == "import" {
+		if includeSource {
 			record.Source = &rule.Source
 		}
 		result.Supported = append(result.Supported, imported{record, hash, program.Requirements()})
-		if args[0] == "evaluate" {
+		if evaluate {
 			result.Results = append(result.Results, program.Evaluate(ctx, message))
 		}
 		return nil
@@ -140,21 +110,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	if err != nil {
 		return err
 	}
-	if files == 0 {
-		return fmt.Errorf("no YAML rule documents found")
-	}
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
-}
-
-func readRule(path string) ([]byte, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return io.ReadAll(io.LimitReader(file, mql.MaxRuleBytes+1))
 }
 
 // A close cannot interrupt every inherited stdin descriptor. Keep cancellation

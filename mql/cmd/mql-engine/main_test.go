@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +176,42 @@ func TestImportRetainsOriginalSource(t *testing.T) {
 	}
 	if len(decoded.Supported) != 1 || decoded.Supported[0].Rule.Source != source {
 		t.Fatalf("original source missing or changed: %s", output.String())
+	}
+}
+
+func TestCoverageReportsGapsCompletionsAndUnreadableDocuments(t *testing.T) {
+	directory := t.TempDir()
+	rules := map[string]string{
+		"supported.yml":  "type: rule\nid: a\nname: A\nsource: 'type.inbound and any(body.links, regex.icontains(.href_url.path, \"/wp-content\"))'\n",
+		"comparison.yml": "type: rule\nid: b\nname: B\nsource: 'type.inbound and length(body.links) > 2'\n",
+		"field.yml":      "type: rule\nid: c\nname: C\nsource: 'strings.icontains(subject.base, \"invoice\")'\n",
+		"hosted.yml":     "type: rule\nid: d\nname: D\nsource: 'any(ml.nlu_classifier(body.current_thread.text).intents, .name == \"cred_theft\")'\n",
+		"invalid.yml":    "type: rule\nsource: [unclosed\n",
+	}
+	for name, data := range rules {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"coverage", "--rules", directory, "--revision", "local"}, io.NopCloser(strings.NewReader("")), &output); err != nil {
+		t.Fatal(err)
+	}
+	var got coverageReport
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	summary := got.Summary
+	if summary.Rules != 5 || summary.ScanUnavailable != 1 || summary.NoCapabilitiesDetected != 3 {
+		t.Fatalf("counts: %#v", summary)
+	}
+	if !reflect.DeepEqual(summary.CompletedBy, map[string]int{"construct:comparison": 1, "field:subject.base": 1}) {
+		t.Fatalf("completed by: %#v", summary.CompletedBy)
+	}
+	if summary.PredictionMisses != (predictionMiss{}) {
+		t.Fatalf("prediction misses: %#v", summary.PredictionMisses)
+	}
+	if summary.Capabilities["model_inference"] != 1 {
+		t.Fatalf("capabilities: %#v", summary.Capabilities)
 	}
 }

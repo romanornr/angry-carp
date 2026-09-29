@@ -1,0 +1,123 @@
+package mql_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/romanornr/angry-carp/mql"
+)
+
+func scan(t *testing.T, source string) mql.Needs {
+	t.Helper()
+	needs, err := mql.ScanNeeds(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return needs
+}
+
+func TestScanNeedsReadsRulesTheGrammarRejects(t *testing.T) {
+	source := `type.inbound
+and length(attachments) > 0
+and sender.email.domain.root_domain in $free_email_providers
+and any(ml.nlu_classifier(body.current_thread.text).intents, .name == "cred_theft")
+and profile.by_sender().prevalence != "common"
+and any(attachments, any(file.explode(.), .scan.url.urls != null))
+and subject.subject =~ "invoice"
+// a comment mentioning ml.logo_detect() and a > sign is ignored
+and strings.icontains(subject.subject, '$not_a_list')`
+
+	got := scan(t, source)
+	want := mql.Needs{
+		Functions:    []string{"any", "file.explode", "length", "ml.nlu_classifier", "profile.by_sender", "strings.icontains"},
+		Fields:       []string{".intents", ".name", ".prevalence", ".scan.url.urls", "attachments", "body.current_thread.text", "sender.email.domain.root_domain", "subject.subject", "type.inbound"},
+		Lists:        []string{"free_email_providers"},
+		Constructs:   []string{"case_insensitive_equality", "comparison"},
+		Unreadable:   []string{"$", "=~", ">"},
+		Capabilities: []string{"attachments", "file_processing", "model_inference", "named_lists", "profile_data"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %#v\nwant %#v", got, want)
+	}
+}
+
+func TestScanNeedsNamesConstructsFromSkippedText(t *testing.T) {
+	got := scan(t, `2 of (length(body.links) >= 3, subject.subject in~ ("a", "b"), length(body.links) + 1 == 4)`)
+	if !reflect.DeepEqual(got.Constructs, []string{"arithmetic", "case_insensitive_in", "comparison", "quorum_of"}) {
+		t.Fatalf("constructs: %#v", got.Constructs)
+	}
+	if slices := got.Functions; !reflect.DeepEqual(slices, []string{"length"}) {
+		t.Fatalf("quorum of must not count as a function: %#v", slices)
+	}
+	if !reflect.DeepEqual(got.Unreadable, []string{"+", ">=", "~"}) {
+		t.Fatalf("unreadable: %#v", got.Unreadable)
+	}
+}
+
+func TestScanNeedsKeepsAttachmentPathsExact(t *testing.T) {
+	got := scan(t, `length(attachments_custom) == 1 and any(attachments.x, true)`)
+	if !reflect.DeepEqual(got.Capabilities, []string{"attachments"}) || !reflect.DeepEqual(got.Fields, []string{"attachments.x", "attachments_custom"}) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestScanNeedsOfSupportedRuleNeedsNothingExtra(t *testing.T) {
+	got := scan(t, `type.inbound and any(body.links, regex.icontains(.href_url.path, '/wp-content'))`)
+	if len(got.Unreadable) != 0 || len(got.Capabilities) != 0 || len(got.Constructs) != 0 || !reflect.DeepEqual(got.Functions, []string{"any", "regex.icontains"}) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestScanNeedsCountsCharactersNotBytes(t *testing.T) {
+	got := scan(t, `subject.subject == "é" and sender.email.domain.domain in $suspicious_tlds and subject.subject ≈ "x"`)
+	if !reflect.DeepEqual(got.Lists, []string{"suspicious_tlds"}) || !reflect.DeepEqual(got.Unreadable, []string{"$", "≈"}) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestScanRefusesWhatItCannotRead(t *testing.T) {
+	if _, err := mql.ScanNeeds(strings.Repeat("a", mql.MaxRuleBytes+1)); err == nil {
+		t.Fatal("oversized source scanned")
+	}
+	for name, document := range map[string]string{
+		"invalid YAML":   "source: [unclosed",
+		"no source":      "type: rule\nid: x\nname: X\n",
+		"two documents":  "type: rule\nsource: 'true'\n---\ntype: rule\nsource: 'true'\n",
+		"exclusion only": "type: exclusion\nsource: 'true'\n",
+	} {
+		if _, err := mql.ScanYAMLNeeds([]byte(document)); err == nil {
+			t.Fatalf("%s: scanned as if readable", name)
+		}
+	}
+}
+
+// Guards the support table used for coverage predictions against claiming what does not compile.
+func TestSupportedFunctionsCompile(t *testing.T) {
+	for _, source := range []string{
+		`any(body.links, .href_url.path == "x")`,
+		`length(body.links) == 1`,
+		`any(body.links, any(keys(.href_url.query_params_decoded), . == "a"))`,
+		`any(body.links, any(flatten(values(.href_url.query_params_decoded)), . == "a"))`,
+		`any(strings.scan_base64(sender.display_name), . == "a")`,
+		`strings.contains(sender.display_name, "a")`,
+		`strings.icontains(sender.display_name, "a")`,
+		`strings.ends_with(sender.display_name, "a")`,
+		`regex.imatch(sender.display_name, "a")`,
+		`regex.icontains(sender.display_name, "a")`,
+	} {
+		compile(t, source)
+		for _, gap := range mql.Gaps(scan(t, source)) {
+			t.Fatalf("%s: supported source predicted gap %s", source, gap)
+		}
+	}
+}
+
+func TestGapsNameEachMissingFeature(t *testing.T) {
+	got := mql.Gaps(scan(t, `2 of (subject.base =~ "x", sender.email.domain.root_domain in $org_domains, ml.nlu_classifier(body.current_thread.text).intents == 1)`))
+	want := []string{"capability:model_inference", "capability:named_lists", "construct:case_insensitive_equality", "construct:named_list", "construct:quorum_of",
+		"field:.intents", "field:body.current_thread.text", "field:subject.base", "function:ml.nlu_classifier"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %#v\nwant %#v", got, want)
+	}
+}

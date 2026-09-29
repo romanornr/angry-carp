@@ -37,6 +37,30 @@ whose digest is not computed. The CLI exits with status 2 on invalid arguments,
 invalid evidence, duplicate supported IDs, or acquisition failure. Unsupported
 rules and incomplete evaluations remain structured report entries.
 
+`coverage` writes a separate report: per rule, its import status, the parser's first
+blocker, what it references and which features this engine lacks for it, plus a summary:
+
+```sh
+go run ./cmd/mql-engine coverage --rules path/to/sublime-rules/detection-rules --revision ba89962
+```
+
+Needs come from MQL tokens, so they are read even from rules the grammar rejects:
+called functions, field paths, `$` lists, and text the lexer skipped. Skipped text is
+named as a documented construct when unambiguous, such as `>=` as a comparison, `in~`
+as case-insensitive membership and `2 of (...)` as a quorum. Capabilities flag
+function families needing more than the message fields: model inference, profile
+data, network lookups, file processing, attachments and named lists. Family matching
+is a heuristic over names, not a claim about where computation runs.
+
+Gaps are what this engine lacks for a rule, one entry per feature, such as
+`construct:comparison` or `field:subject.base`. The summary counts rules without
+capability gaps that one feature, or one pair, would complete. The parser's first
+blocker is kept for display, but it hides later blockers, so completions are the
+better planning signal. All of this is a lexical prediction. Re-importing after a
+change is the proof. `prediction_misses` counts supported rules with predicted gaps
+and rejected rules without any, so drift in the prediction shows. A document that
+cannot be read reports `scan_error` and is never counted as needing nothing.
+
 Only individual detection rules are evaluated. Global simulation exclusions are
 not applied, and the report states that policy. A `type: exclusion` document is
 rejected explicitly. No automatic download, activation, or signing mechanism is
@@ -63,8 +87,8 @@ as patterns; other functions still require literal string or null patterns.
 Dynamic substring values are literal data, not executable regular expressions.
 Unavailable pattern evidence produces incomplete just as unavailable source
 evidence does. Present dynamic patterns exceeding 1,024 bytes produce an evaluation
-error unless another pattern already matched. Their compilation and matching count toward the shared
-evaluation and explanation budget, with a per-call work guard.
+error unless another pattern already matched. Their compilation and matching count toward the cost budget
+of the pass that runs them, with a per-call work guard.
 Case-insensitive matching uses Go RE2's Unicode case folding. Exact parity with
 Sublime's undocumented Unicode edge cases has not been independently established.
 
@@ -165,7 +189,7 @@ Each result has a rule ID, revision, kind, and kind-specific details:
 
 | Kind | Meaning |
 | --- | --- |
-| `match` | The predicate is true. Details contain input evidence references and quantified link witnesses. |
+| `match` | The predicate is true. Details contain input evidence references, quantified link witnesses and `witnesses_complete`. |
 | `no_match` | The predicate is false. This does not establish legitimate mail. |
 | `null` | Evaluation completed with MQL null. |
 | `incomplete` | A referenced input was unavailable. Details identify fields and reasons. |
@@ -179,8 +203,12 @@ MQL null and is part of this version's contract.
 Matched results distinguish input references from witnesses. A witness lists links
 whose quantified predicate is true and the MQL byte offset of that quantifier.
 It is not a claim that those links form a minimal proof of the entire rule. A
-pure explanation pass uses the same immutable input and shares the overall cost
-budget. Predicate functions do not mutate evidence.
+pure explanation pass uses the same immutable input with its own cost budget, and
+explanation never changes a decided match. It can evaluate branches the decision
+skipped, so it can fail where the decision did not. Then the match stands with
+`witnesses_complete: false`, no witnesses, and `witness_failure` set to `cost_limit`,
+`deadline`, `cancelled` or `evaluation_error`. Missing witnesses then mean "not
+explained", not "no links involved". Predicate functions do not mutate evidence.
 
 ## Library and checks
 
@@ -200,8 +228,10 @@ The library limits MQL to 16 KiB, 2,048 tokens, and depth 64. YAML documents are
 limited to 128 KiB. Each generated CEL tree is limited to 16,384 nodes. Evidence is limited to 1 MiB, with 16 KiB strings and 512 links.
 Regex patterns are limited to 1,024 bytes and 4,096 instructions. A custom pattern
 call rejects estimated work over one million units before matching. CEL tracks
-custom-function cost, with a combined evaluation/explanation ceiling of 200,000
-units and a two-second context deadline per rule. The CLI limits collections to
+custom-function cost. The decision has a ceiling of 200,000 units. So does each
+witness program, and the explanation stops once its programs together exceed 200,000,
+so one program can overshoot that total before the check. Both passes share a
+two-second context deadline per rule. The CLI limits collections to
 2,048 files and has a 30-second deadline. Cancellation stops waiting for stdin
 and is checked between rule operations. Host regex
 calls and compilation are bounded but cannot be interrupted mid-operation.
@@ -324,6 +354,9 @@ does not establish equivalence with Sublime's extraction. This projection uses:
 | `mql/evidence.go` | Versioned evidence decoding and availability states. |
 | `mql/evaluate.go` | Evaluation outcomes, required evidence, and witnesses. |
 | `mql/import.go` | Original YAML ingestion, source metadata, and hashes. |
+| `mql/needs.go` | Token-level needs and predicted gaps for coverage reports. |
+| `mql/cmd/mql-engine/coverage.go` | Coverage report, completions and first-blocker display. |
+| `mql/cmd/mql-engine/rules.go` | Rule-file acquisition and its limits, shared by all commands. |
 | `mql/cmd/mql-engine/` | Standalone command. |
 | `core/src/mql/protocol.ts` | TypeScript wire types, report validation, and safe summaries. |
 | `core/src/mql/evidence.ts` | Projection from Angry Carp extraction. |
