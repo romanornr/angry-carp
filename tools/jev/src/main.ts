@@ -1,18 +1,18 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { APIError, TypeSafeError } from '@typesafe-ai/sdk';
-import { ask, flagAnswers, model } from './request.ts';
-import { readRulePort } from './rule-port.ts';
+import { questions as commentQuestions, readCommentStyle, runCommentStyle } from './comment-style/check.ts';
+import { jev, model, type Ask, type Report } from './request.ts';
+import { readRulePort, runRulePort } from './rule-port.ts';
 
-const usage = `Usage: npm run jev -- rule-port --rule <upstream.yml> [--file <path>]... [--diff <range>] [--questions <extra.json>] [--preview]
+const usage = `Usage:
+  npm run jev -- rule-port --rule <upstream.yml> [--file <path>]... [--diff <range>] [--questions <extra.json>] [--preview | --json]
+  npm run jev -- comment-style [--file <path>]... [--diff <from>..<to>] [--preview | --json]
 
-Asks Jev whether a rule port keeps the upstream rule's obligations, and prints the answers that need a look.
---preview prints the request without sending it. Otherwise JEV_API_KEY must be set, for example in the root .env.`;
-
-// Runs stay under the Git-ignored .scratch/ because TypeSafe's terms forbid publishing benchmarks of the service.
-const runsDirectory = fileURLToPath(new URL('../../../.scratch/jev/', import.meta.url));
+rule-port asks whether a rule port keeps the upstream rule's obligations.
+comment-style checks comments in whole files, a commit range, or by default the staged changes.
+Both print only what needs a look. --preview prints the request without sending it.
+--json prints every answer, including unflagged ones, for tuning. Keep that output out of committed files.
+Sending needs JEV_API_KEY, for example in the root .env.`;
 
 const { positionals, values } = parseArgs({
 	allowPositionals: true,
@@ -22,18 +22,41 @@ const { positionals, values } = parseArgs({
 		diff: { type: 'string' },
 		questions: { type: 'string' },
 		preview: { type: 'boolean', default: false },
+		json: { type: 'boolean', default: false },
 	},
 });
 
-if (positionals.length !== 1 || positionals[0] !== 'rule-port' || values.rule === undefined || (values.file.length === 0 && values.diff === undefined)) {
+type Prepared = { preview: unknown; run: (ask: Ask) => Promise<Report> };
+
+function prepare(): Prepared | undefined {
+	const [check] = positionals;
+	if (positionals.length !== 1) return undefined;
+
+	if (check === 'rule-port') {
+		if (values.rule === undefined || (values.file.length === 0 && values.diff === undefined)) return undefined;
+		const request = readRulePort({ rule: values.rule, files: values.file, diff: values.diff, questions: values.questions });
+
+		return { preview: { model, ...request }, run: ask => runRulePort(request, ask) };
+	}
+
+	if (check === 'comment-style') {
+		const request = readCommentStyle({ files: values.file, diff: values.diff });
+
+		return { preview: { model, questions: commentQuestions, ...request }, run: ask => runCommentStyle(request, ask) };
+	}
+
+	return undefined;
+}
+
+const prepared = prepare();
+
+if (prepared === undefined) {
 	console.error(usage);
 	process.exit(2);
 }
 
-const request = readRulePort({ rule: values.rule, files: values.file, diff: values.diff, questions: values.questions });
-
 if (values.preview) {
-	console.log(JSON.stringify({ model, ...request }, null, 2));
+	console.log(JSON.stringify(prepared.preview, null, 2));
 	process.exit(0);
 }
 
@@ -45,20 +68,15 @@ if (!apiKey) {
 }
 
 try {
-	const result = await ask(request, apiKey);
-	const flags = flagAnswers(request, result);
-	const directory = `${runsDirectory}${request.check}/`;
-	const path = `${directory}${new Date().toISOString().replaceAll(':', '-')}.json`;
-	await mkdir(directory, { recursive: true });
-	await writeFile(path, `${JSON.stringify({ ...request, result, flags }, null, 2)}\n`, { flag: 'wx' });
+	const report = await prepared.run(jev(apiKey));
 
-	const cost = 'cost' in result.usage && typeof result.usage.cost === 'number' ? `, $${result.usage.cost.toFixed(6)}` : '';
+	if (values.json) {
+		console.log(JSON.stringify(report.record, null, 2));
+	} else {
+		console.log(report.summary);
 
-	console.log(`${request.check}: ${flags.length} of ${Object.keys(request.questions).length} answers need a look (${result.model}, ${result.usage.input_tokens} input tokens${cost})`);
-
-	for (const flag of flags) console.log(`\n${flag.name}: ${flag.answer}, confidence ${flag.confidence.toFixed(2)}\n  ${flag.instructions}`);
-
-	console.log(`\nSaved ${relative(process.cwd(), path)}`);
+		for (const finding of report.findings) console.log(`\n${finding}`);
+	}
 } catch (error) {
 	// The service enforces its own state limit and names it in the body, such as max_tokens_exceeded.
 	if (error instanceof APIError) console.error(`Jev request failed: ${error.name}, HTTP ${error.status}: ${JSON.stringify(error.body)}`);

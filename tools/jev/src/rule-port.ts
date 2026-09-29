@@ -1,9 +1,26 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { obligation, type CheckRequest, type Obligations } from './request.ts';
+import type { ChoiceQuestion, SystemOneResult } from '@typesafe-ai/sdk';
+import { checkRange, git } from './git.ts';
+import { costOf, judgeOnly, type Ask, type Report, type State } from './request.ts';
 
 // Bump the version whenever a question changes, so saved runs stay comparable.
 const pack = 'rule-port/1';
+const minConfidence = 0.8;
+
+export const obligationCriteria = {
+	holds: 'The supplied material shows the obligation is met.',
+	violated: 'The supplied material contradicts the obligation.',
+	not_shown: 'The supplied material does not show whether the obligation is met.',
+} as const;
+
+export type Obligation = ChoiceQuestion<typeof obligationCriteria> & { instructions: string };
+export type Obligations = Record<string, Obligation>;
+export type RulePortRequest = { pack: string; state: State; questions: Obligations };
+export type Flag = { name: string; answer: string; confidence: number; instructions: string };
+
+export function obligation(instructions: string): Obligation {
+	return { type: 'choice', instructions: `${instructions}${judgeOnly}`, criteria: obligationCriteria };
+}
 
 // Drawn from the obligations that recurred across the hand-assembled reviews of the WordPress port.
 const obligations: Obligations = {
@@ -19,7 +36,7 @@ const obligations: Obligations = {
 
 export type RulePortInput = { rule: string; files: { path: string; content: string }[]; diff: string | null; extra: Obligations };
 
-export function composeRulePort(input: RulePortInput): CheckRequest {
+export function composeRulePort(input: RulePortInput): RulePortRequest {
 	const state = {
 		context: 'The implementation ports one Sublime MQL detection rule to a local engine. MQL yields null for missing evidence, and the engine reports such results as incomplete.',
 		upstream_rule: input.rule,
@@ -27,7 +44,7 @@ export function composeRulePort(input: RulePortInput): CheckRequest {
 		diff: input.diff,
 	};
 
-	return { check: 'rule-port', pack, state, questions: { ...obligations, ...input.extra } };
+	return { pack, state, questions: { ...obligations, ...input.extra } };
 }
 
 // Extra questions are a JSON object of names to instructions, for obligations specific to one rule.
@@ -47,18 +64,38 @@ export function parseExtraQuestions(text: string): Obligations {
 	return extra;
 }
 
-// A range starting with "-" would be read as a git option, such as --output, which writes files.
-export function readDiff(range: string): string {
-	if (range.startsWith('-')) throw new Error(`Diff range ${JSON.stringify(range)} must not start with "-".`);
-
-	return execFileSync('git', ['diff', '--end-of-options', range], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-}
-
-export function readRulePort(options: { rule: string; files: string[]; diff?: string; questions?: string }): CheckRequest {
+export function readRulePort(options: { rule: string; files: string[]; diff?: string; questions?: string }): RulePortRequest {
 	return composeRulePort({
 		rule: readFileSync(options.rule, 'utf8'),
 		files: options.files.map(path => ({ path, content: readFileSync(path, 'utf8') })),
-		diff: options.diff === undefined ? null : readDiff(options.diff),
+		diff: options.diff === undefined ? null : git(['diff', '--end-of-options', checkRange(options.diff)]),
 		extra: options.questions === undefined ? {} : parseExtraQuestions(readFileSync(options.questions, 'utf8')),
 	});
+}
+
+// An answer needs a look when it is anything but "holds", or when Jev is unsure of it.
+export function flagAnswers(request: RulePortRequest, result: SystemOneResult<Obligations>): Flag[] {
+	const flags: Flag[] = [];
+
+	for (const [name, question] of Object.entries(request.questions)) {
+		const answer = result.answers[name];
+		if (answer === undefined) throw new Error(`Jev returned no answer for ${name}.`);
+
+		if (answer.choice !== 'holds' || answer.confidence < minConfidence) {
+			flags.push({ name, answer: answer.choice, confidence: answer.confidence, instructions: question.instructions.replace(judgeOnly, '') });
+		}
+	}
+
+	return flags;
+}
+
+export async function runRulePort(request: RulePortRequest, ask: Ask): Promise<Report> {
+	const result = await ask(request.state, request.questions);
+	const flags = flagAnswers(request, result);
+
+	return {
+		summary: `rule-port: ${flags.length} of ${Object.keys(request.questions).length} answers need a look (${result.model}, ${result.usage.input_tokens} input tokens, $${costOf(result).toFixed(6)})`,
+		findings: flags.map(flag => `${flag.name}: ${flag.answer}, confidence ${flag.confidence.toFixed(2)}\n  ${flag.instructions}`),
+		record: { ...request, result, flags },
+	};
 }

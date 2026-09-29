@@ -18,16 +18,43 @@ From the repository root:
 
 ```sh
 npm run jev -- rule-port --rule mql/testdata/wordpress/link_wordress_recipient_email.yml \
-  --file mql/strings.go --file mql/strings_test.go --diff main~3..main
+  --file mql/base64.go --file mql/base64_test.go --file mql/substring.go --diff main~3..main
 ```
 
 - `--rule` is the upstream rule, unchanged.
 - `--file` adds a whole file, and can repeat. `--diff` adds `git diff <range>`. Pass at least one of them.
 - `--questions extra.json` adds rule-specific questions, as a JSON object of names to instructions.
-- `--preview` prints the request without sending it or needing the key.
+- `--preview` prints the request without sending it or needing the key. `--json` prints every answer instead of only the flagged ones.
 
 Each question asks whether an obligation holds, is violated, or is not shown by the supplied material. An answer needs a look when it is not "holds", or when Jev's confidence is below 0.8. The command never fails on flagged answers: they are leads to check against code and tests, not verdicts.
 
+## Check comment style
+
+From the repository root:
+
+```sh
+npm run jev -- comment-style                        # comments touched by staged changes
+npm run jev -- comment-style --diff main~3..main    # comments touched by a commit range
+npm run jev -- comment-style --file mql/collections.go
+```
+
+Plain code checks the measurable rules, with no Jev request:
+
+- `wrapped_sentence`: a sentence continues on the next line. Keep each sentence on one line, however long.
+- `semicolon`: a semicolon joins two sentences.
+- `doc_path`: the comment points to a document or ADR instead of stating the reason.
+- `too_long`: more than 4 lines of text inside code. Lines holding only a link, file overviews and `/** */` contracts are exempt.
+- `uneven_lines`: line lengths differ by more than 15%. Rebalance the sentences so the block reads evenly.
+
+Jev judges what code cannot, one request per comment, with the code that follows it:
+
+- `jargon`: a term a newcomer would need to look up.
+- `restates_code`: only repeats what the code does.
+- `status`: describes status or progress instead of a lasting fact.
+- `unexplained_source`: cites a source without saying which idea it takes.
+
+A Jev answer counts when its probability is at least 0.65. `--preview` runs the code rules and prints the requests without sending them, so it needs no key.
+
 ## What is sent and kept
 
-Only the files, diff and rule you pass are sent, to TypeSafe through OpenRouter. Never pass email content or credentials. Each run is saved under `.scratch/jev/<check>/`, which Git ignores, because TypeSafe's terms forbid publishing benchmarks of the service. Keep Jev's accuracy out of committed documents for the same reason.
+Only the files, diff and rule you pass are sent, to TypeSafe through OpenRouter. Never pass email content or credentials. Nothing is saved. `--json` prints every answer, including unflagged ones, for tuning thresholds. Redirect it outside the repository, such as `mkdir -p /tmp/jev && npm run jev -- comment-style --json > /tmp/jev/run.json`, because TypeSafe's terms forbid publishing benchmarks of the service. Keep Jev's accuracy out of committed documents for the same reason.

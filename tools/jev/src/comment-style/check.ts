@@ -1,0 +1,94 @@
+import { readFileSync } from 'node:fs';
+import type { NoulQuestion } from '@typesafe-ai/sdk';
+import { changedLines, codeIssues, findComments, type CommentBlock, type Issue } from './comments.ts';
+import { checkRange, git } from '../git.ts';
+import { costOf, judgeOnly, type Ask, type Report } from '../request.ts';
+
+// Bump the version whenever a question changes, so saved runs stay comparable.
+const pack = 'comment-style/1';
+
+// Well above 0.5, so a near coin-flip answer does not count as a finding.
+const flagProbability = 0.65;
+const concurrency = 8;
+const sourceFiles = ['*.ts', '*.go', '*.mjs'];
+
+// Generated parsers and bundled output follow their generators' formats.
+const generated = /(?:^|\/)(?:dist|generated|internal\/syntax)\//;
+
+function question(instructions: string): NoulQuestion & { instructions: string } {
+	return { type: 'noul', instructions: `${instructions}${judgeOnly}` };
+}
+
+const questionNames = ['jargon', 'restates_code', 'status', 'unexplained_source'] as const;
+
+// Short labels for terminal output. The full questions are in the saved run.
+const labels: Record<(typeof questionNames)[number], string> = {
+	jargon: 'uses a term a newcomer would need to look up',
+	restates_code: 'only repeats what the code does',
+	status: 'describes status or progress, not a lasting fact',
+	unexplained_source: 'cites a source without saying what idea it takes',
+};
+
+// Each asks whether a rule is broken, so a high probability of yes is a flag.
+export const questions: Record<(typeof questionNames)[number], NoulQuestion & { instructions: string }> = {
+	jargon: question('Does `state.comment` use a technical term or abbreviation that a developer new to this codebase would need to look up, without explaining it? Terms named in `state.code_after` do not count.'),
+	restates_code: question('Does `state.comment` only describe what `state.code_after` visibly does, adding no reason, constraint or consequence?'),
+	status: question('Does `state.comment` describe project status or progress, such as planned work, recent changes or rollout state, instead of a fact that stays true?'),
+	unexplained_source: question('Does `state.comment` cite an outside source, such as a link, paper or project, without stating which idea it takes from that source?'),
+};
+
+export type CheckedComment = CommentBlock & { issues: Issue[] };
+export type CommentStyleRequest = { pack: string; comments: CheckedComment[] };
+
+// Whole files check every comment. Otherwise only comments touching changed lines, staged by default.
+export function readCommentStyle(options: { files: string[]; diff?: string }): CommentStyleRequest {
+	const blocks: CommentBlock[] = [];
+
+	if (options.files.length > 0) {
+		for (const path of options.files) blocks.push(...findComments(path, readFileSync(path, 'utf8')));
+	} else {
+		const range = options.diff === undefined ? undefined : checkRange(options.diff);
+		const target = range === undefined ? '' : range.split('..').at(-1);
+		if (range !== undefined && (!range.includes('..') || range.includes('...') || !target)) throw new Error(`Diff range ${JSON.stringify(range)} must name both ends, such as main~3..main.`);
+
+		const diff = git(['diff', '-U0', '--no-color', ...(range === undefined ? ['--cached'] : ['--end-of-options', range]), '--', ...sourceFiles]);
+
+		for (const [path, lines] of changedLines(diff)) {
+			if (generated.test(path) || lines.size === 0) continue;
+
+			const content = git(['show', `${target}:${path}`]);
+			blocks.push(...findComments(path, content).filter(block => [...lines].some(line => line >= block.line && line <= block.endLine)));
+		}
+	}
+
+	return { pack, comments: blocks.map(block => ({ ...block, issues: codeIssues(block) })) };
+}
+
+export async function runCommentStyle(request: CommentStyleRequest, ask: Ask): Promise<Report> {
+	const answered = [];
+	let cost = 0;
+
+	for (let index = 0; index < request.comments.length; index += concurrency) {
+		const batch = request.comments.slice(index, index + concurrency);
+		answered.push(...await Promise.all(batch.map(async comment => {
+			const result = await ask({ file: comment.path, comment: comment.text.join('\n'), code_after: comment.codeAfter }, questions);
+			cost += costOf(result);
+
+			const flags = questionNames.filter(name => result.answers[name].noul >= flagProbability).map(name => ({ name, probability: result.answers[name].noul }));
+
+			return { ...comment, result, flags };
+		})));
+	}
+
+	const findings = answered.filter(comment => comment.issues.length > 0 || comment.flags.length > 0).map(comment => [
+		`${comment.path}:${comment.line}  ${comment.text[0] ?? ''}`,
+		...comment.issues.map(issue => `  ${issue.rule}: ${issue.detail}`),
+		...comment.flags.map(flag => `  ${flag.name}: ${labels[flag.name]} (Jev, ${flag.probability.toFixed(2)})`),
+	].join('\n'));
+
+	return {
+		summary: `comment-style: ${findings.length} of ${request.comments.length} comments need a look ($${cost.toFixed(6)})`,
+		findings,
+		record: { pack: request.pack, comments: answered },
+	};
+}

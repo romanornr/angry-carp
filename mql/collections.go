@@ -8,10 +8,9 @@ import (
 	"cel.dev/cel-go/common/types"
 )
 
-// CEL owns iteration and charges each comprehension step to the program budget.
-// Each MQL scope receives a unique CEL binding. Evaluation stops at the first true
-// element. Only an outer body.links loop produces witnesses, from a separate program
-// that maps every link like CEL's map macro. Nested string matches contribute to that predicate.
+// Compiles MQL any(list, condition) into CEL loop, which counts each loop step against cost limit.
+// Each nested any gets own loop variable, so items never mix, and each loop stops at first match.
+// Only top-level any over body.links reports matching links, found by second pass over every link.
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/macro.go#L517-L525
 func (c *compiler) lowerAny(n call, outer *iteration, depth int) (lowered, *Diagnostic) {
 	if len(n.args) != 2 {

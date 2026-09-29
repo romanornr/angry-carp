@@ -10,4 +10,4 @@ The `tools/jev` workspace therefore runs Jev as a development tool, never as par
 
 Only repository code, public upstream rules and synthetic fixtures are sent. Email content never is, because TypeSafe's customer agreement lets it keep classifications and other telemetry derived from requests, and its service runs only in the United States.
 
-Runs are saved under `.scratch/jev/`, which Git ignores. The same agreement forbids publishing benchmarks or performance information about the service, so Jev's accuracy on our checks stays out of committed documents. The tool reads its key only from the `JEV_API_KEY` environment variable. It is a dedicated key with a spending limit, separate from any key the Flue agent uses.
+The tool saves nothing by default, and its raw answers go to the terminal only on request. The same agreement forbids publishing benchmarks or performance information about the service, so Jev's accuracy on our checks stays out of committed documents. The tool reads its key only from the `JEV_API_KEY` environment variable. It is a dedicated key with a spending limit, separate from any key the Flue agent uses.
