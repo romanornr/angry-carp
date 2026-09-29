@@ -7,19 +7,19 @@
 <strong>They cast the bait. The carp snaps the rod.</strong>
 
 <p>Checks suspicious emails without opening their links, shows you the evidence, and finds who can take the scam down.</p>
-<p><b>Free. The checks need no AI.</b> Run them in your terminal, or let Claude Code, Codex or Flue run them for you.</p>
+<p><b>Runs on your machine. No account needed, and AI is optional.</b> Use your terminal, or let Claude Code, Codex or Flue do it for you.</p>
 
 <p>
-<a href="#use-it-from-codex-or-claude-code"><img src="assets/icons/claude-code.svg" width="28" height="28" alt="" /> Claude Code CLI</a> &nbsp;&nbsp;
-<a href="#use-it-from-codex-or-claude-code"><img src="assets/icons/codex.svg" width="28" height="28" alt="" /> Codex CLI</a> &nbsp;&nbsp;
+<a href="#try-it"><img src="assets/icons/claude-code.svg" width="28" height="28" alt="" /> Claude Code CLI</a> &nbsp;&nbsp;
+<a href="#try-it"><img src="assets/icons/codex.svg" width="28" height="28" alt="" /> Codex CLI</a> &nbsp;&nbsp;
 <a href="#use-it-with-the-flue-agent"><img src="assets/icons/flue.svg" width="28" height="28" alt="" /> Flue</a>
 </p>
 
 <br />
 
 <a href="#what-it-catches">What it catches</a> &nbsp;•&nbsp;
-<a href="#see-it-in-action">See it in action</a> &nbsp;•&nbsp;
 <a href="#try-it"><b>Try it</b></a> &nbsp;•&nbsp;
+<a href="#see-it-in-action">See it in action</a> &nbsp;•&nbsp;
 <a href="#checks-and-algorithms">Under the hood</a> &nbsp;•&nbsp;
 <a href="#reporting">Reporting</a> &nbsp;•&nbsp;
 <a href="#faq">FAQ</a>
@@ -48,6 +48,58 @@
 - **Hidden content and scripts:** text hidden with inline styles, and script code inside the email.
 - **Who to ask:** the registrar, DNS provider and sending service, with their abuse contacts where available.
 - **Planned: mailbox labels and cleanup.** Today, you decide what to delete.
+
+## Try it
+
+<img src="assets/icons/codex.svg" width="26" height="26" alt="" /> **Codex** &nbsp; · &nbsp; <img src="assets/icons/claude-code.svg" width="26" height="26" alt="" /> **Claude Code** &nbsp; · &nbsp; **Other agents with a shell**
+
+**Let your agent handle the setup.** Paste this into your coding agent:
+
+```text
+Set up Angry Carp from https://github.com/romanornr/angry-carp.
+Follow cli/README.md to install the CLI and skill for this host.
+Then ask which emails I want checked and follow the bundled workflow.
+Do not open links from the emails.
+```
+
+Your agent needs shell access and Node.js 24. Installation follows its usual approval process. You do not need Flue or an MCP server.
+
+A check takes under a minute. The email is read on your machine: only domain names and IP addresses are looked up, and no link is ever opened. [What leaves your machine](#what-leaves-your-machine) has the details.
+
+<img src="assets/icons/gmail.svg" width="22" height="22" alt="" /> **Use Codex's Gmail connector.** Ask Codex to check a message from Gmail through its existing connection, with no Google API setup. It saves the original to a private file without reading it into the conversation. Other agents' connectors, including Claude's, would show the whole email to the model, so the workflow asks them for an original `.eml` file instead.
+
+**No agent?** Save the email as a file and use the [terminal quick start](#quick-start), or run the [Flue agent](#use-it-with-the-flue-agent).
+
+**No shell access?** The [portable assessment playbook](phishing-triage.md) works in any AI chat, with nothing to install. Give it a redacted email and any lookup evidence you gathered yourself.
+
+<details>
+<summary><b>Prefer to set it up yourself?</b></summary>
+
+### 1. Make the command available
+
+Complete the [quick start](#quick-start), then run this from the repository root:
+
+```sh
+export PATH="$(pwd)/node_modules/.bin:$PATH"
+angry-carp --help
+```
+
+Launch your agent from this shell so it inherits the command's path. The executable works outside the checkout too. For a separate installation, see the [CLI installation guide](cli/README.md#install-the-built-packages-outside-the-repository).
+
+### 2. Give your agent the skill
+
+Run `angry-carp instructions skill` and save its output as `SKILL.md` in your host's skill directory. Review any existing file before replacing it.
+
+| Your agent | Save the skill here | Invoke it with |
+| --- | --- | --- |
+| Codex | `~/.agents/skills/angry-carp/SKILL.md` | `$angry-carp` |
+| Claude Code | `~/.claude/skills/angry-carp/SKILL.md` | `/angry-carp` |
+
+For another shell-capable agent, ask it to run `angry-carp instructions` and follow the returned workflow. No skill installer is required.
+
+Once configured, ask your agent to check `/absolute/path/example.eml`. The [agent workflow](cli/agent-workflow.md) covers structured results, assessment and report preparation. Mailbox access comes from your host; Angry Carp does not install a connector.
+
+</details>
 
 ## See it in action
 
@@ -121,22 +173,6 @@ Where it led: the case was reported to Google, Netcraft, Spamhaus and APWG. The 
 
 </details>
 
-## Try it
-
-> [!TIP]
-> **Try it with Codex, Claude Code or another coding agent.** Paste this, using your existing account:
->
-> ```text
-> Set up Angry Carp from https://github.com/romanornr/angry-carp.
-> Follow cli/README.md to install the CLI and skill for this host.
-> Then ask which emails I want checked and follow the bundled workflow.
-> Do not open links from the emails.
-> ```
-
-A check takes under a minute. The email is read on your machine: only domain names and IP addresses are looked up, and no link is ever opened. [What leaves your machine](#what-leaves-your-machine) has the details.
-
-An AI agent is optional. Today it is the easiest way to reach Gmail: Codex can fetch the original through its connector, with no Google API setup. Without one, save the email as a file and use the [terminal quick start](#quick-start). The [Flue agent](#use-it-with-the-flue-agent) is a third option.
-
 ## Why this exists
 
 **Phishers never let a crisis go to waste.** You're waiting for the exchange to tell you whether your money is safe. The hack is all over the news, and they've promised an email. The phishing email looks like that update: it knows your name, mentions the incident and asks you to sign in. The link opens a convincing copy of the login page, which collects your credentials while you try to protect your money.
@@ -157,54 +193,6 @@ Recognising the trap is one thing. Getting the operation investigated means insp
 The checks apply published standards and research instead of a model's guess: Unicode confusable detection for lookalike spelling, RDAP for registration records and, when you supply two messages, Winnowing text fingerprints. [See the algorithms and their limits](#checks-and-algorithms).
 
 The carp's revenge is paperwork, addressed to the people who can pull the plug.
-
-## Use it from Codex or Claude Code
-
-<img src="assets/icons/codex.svg" width="26" height="26" alt="" /> **Codex** &nbsp; · &nbsp; <img src="assets/icons/claude-code.svg" width="26" height="26" alt="" /> **Claude Code** &nbsp; · &nbsp; **Other agents with a shell**
-
-**Let your agent handle the setup.** Paste this into your coding agent:
-
-```text
-Set up Angry Carp from https://github.com/romanornr/angry-carp.
-Follow cli/README.md to install the CLI and skill for this host.
-Then ask which emails I want checked and follow the bundled workflow.
-Do not open links from the emails.
-```
-
-Your agent needs shell access and Node.js 24. Installation follows its usual approval process. You do not need Flue or an MCP server.
-
-<img src="assets/icons/gmail.svg" width="22" height="22" alt="" /> **Use Codex's Gmail connector.** Ask Codex to check a message from Gmail through its existing connection. It saves the original to a private file without reading it into the conversation. Other agents' connectors, including Claude's, would show the whole email to the model, so the workflow asks them for an original `.eml` file instead.
-
-**No shell access?** The [portable assessment playbook](phishing-triage.md) works in any AI chat, with nothing to install. Give it a redacted email and any lookup evidence you gathered yourself.
-
-<details>
-<summary><b>Prefer to set it up yourself?</b></summary>
-
-### 1. Make the command available
-
-Complete the [quick start](#quick-start), then run this from the repository root:
-
-```sh
-export PATH="$(pwd)/node_modules/.bin:$PATH"
-angry-carp --help
-```
-
-Launch your agent from this shell so it inherits the command's path. The executable works outside the checkout too. For a separate installation, see the [CLI installation guide](cli/README.md#install-the-built-packages-outside-the-repository).
-
-### 2. Give your agent the skill
-
-Run `angry-carp instructions skill` and save its output as `SKILL.md` in your host's skill directory. Review any existing file before replacing it.
-
-| Your agent | Save the skill here | Invoke it with |
-| --- | --- | --- |
-| Codex | `~/.agents/skills/angry-carp/SKILL.md` | `$angry-carp` |
-| Claude Code | `~/.claude/skills/angry-carp/SKILL.md` | `/angry-carp` |
-
-For another shell-capable agent, ask it to run `angry-carp instructions` and follow the returned workflow. No skill installer is required.
-
-Once configured, ask your agent to check `/absolute/path/example.eml`. The [agent workflow](cli/agent-workflow.md) covers structured results, assessment and report preparation. Mailbox access comes from your host; Angry Carp does not install a connector.
-
-</details>
 
 ## Quick start
 
@@ -301,6 +289,33 @@ This is not a measured accuracy claim. "No concerns" is not a safety verdict, an
 This split has not been benchmarked against an agent-only workflow or a labelled phishing corpus. Routing is an attention policy, and deceptive prose without an implemented signal can pass it. The benefit we can demonstrate today is that check execution, evidence retention and factual rendering no longer depend on what the model chooses to mention.
 
 A domain also does not need to appear on a blocklist before these checks can examine it. The analyzer compares its spelling and context and retrieves its registration record directly. The detection research explains why list membership alone is insufficient.
+
+</details>
+
+## How much it catches
+
+Measured offline on public labelled mail: 481 phishing emails from Jose Nazario's 2025 collection, and 2,750 legitimate emails from the SpamAssassin corpus.
+
+```mermaid
+xychart-beta
+    title "Phishing emails flagged, out of 481"
+    x-axis ["Day 1", "Day 2"]
+    y-axis "Emails flagged" 0 --> 481
+    bar [166, 181]
+```
+
+Day 2 caught 15 phishing emails that nothing else had, without flagging any more legitimate mail.
+
+<details>
+<summary><b>Every run</b></summary>
+
+| Change | Date | Phishing flagged (of 481) | Ordinary mail flagged (of 2,500) | Spam-like legitimate mail flagged (of 250) |
+| --- | --- | ---: | ---: | ---: |
+| Built-in checks | 2026-09-27 | 166 (34.5%) | 2 | 146 |
+| + offline rule engine, first 6 rules | 2026-09-28 | 166 (34.5%) | 2 | 146 |
+| + rule for WordPress links carrying your address | 2026-09-28 | 181 (37.6%) | 2 | 146 |
+
+Flagged means at least one concern for you to review, not a verdict. Legitimate mail was first measured on 2026-09-28, with the same built-in checks. [The benchmark guide](experiments/phishing-corpus/BENCHMARK-MQL.md) reproduces these numbers.
 
 </details>
 
@@ -489,6 +504,8 @@ The specific standards each check relies on. This is not a claim of complete pro
 
 - <img src="assets/icons/cortex.png" width="22" height="22" alt="" /> **Cortex (TheHive):** Render structured judgments separately from the model's reasoning.
 
+- <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/paper-dark.svg" /><img src="assets/icons/paper.svg" width="22" height="22" alt="" /></picture> **Sublime Security's open detection rules:** The offline rule engine reads rules written in Sublime's MQL language and runs them unchanged on your machine, with their MIT licence. It supports a subset of the language so far.
+
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/paper-dark.svg" /><img src="assets/icons/paper.svg" width="22" height="22" alt="" /></picture> **in-toto:** Use file hashes to bind a report to the exact analysis, preparation record and draft. A changed artifact must not silently inherit an earlier check.
 
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/anthropic-dark.svg" /><img src="assets/icons/anthropic.svg" width="22" height="22" alt="" /></picture> **Anthropic, “Building effective agents”:** Use a fixed workflow for routing and rendering, with model judgment where interpretation is needed.
@@ -567,12 +584,12 @@ Threat feeds (HaGeZi, OpenPhish, URLhaus) and the MetaMask phishing list were ev
 - Seeing behind trusted sign-in links. Angry Carp notes recognised Google single sign-on and Microsoft app-approval links, but does not resolve the configured destination or verify who owns the app.
 - Campaign linking across stored mail. Eclat, MinHash and CUSUM are researched, not implemented.
 - ARF and IODEF export. The abuse-report formats ([RFC 5965](https://www.rfc-editor.org/rfc/rfc5965.html), [RFC 6650](https://www.rfc-editor.org/rfc/rfc6650.html), [RFC 6590](https://www.rfc-editor.org/rfc/rfc6590.html)) and incident formats ([RFC 7970](https://www.rfc-editor.org/rfc/rfc7970.html), with phishing extensions in [RFC 5901](https://www.rfc-editor.org/rfc/rfc5901.html)) are studied, not implemented.
-- A detection benchmark. The routing policy has not been calibrated against a real corpus.
+- Calibrated routing. The benchmark counts catches, but the routing policy has not been tuned against it.
 
 ## FAQ
 
 **Do I need an OpenAI or Anthropic account?**
-No, and it's free. The checks never call a model. Only the optional Flue command does, and it uses your ChatGPT subscription through a browser login, not an API key.
+No. The checks never call a model. Only the optional Flue command does, and it uses your ChatGPT subscription through a browser login, not an API key.
 
 **Will it open the phishing link?**
 No. Links are read as text. Angry Carp asks DNS and domain registries about the names in them, but never loads the page or its images.
