@@ -11,7 +11,7 @@ import (
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 )
 
-const Version = "mql-subset-1"
+const Version = "mql-subset-2"
 const evaluationCostLimit = 200_000
 
 // Rule keeps original MQL and attribution. Revision and Path describe the source

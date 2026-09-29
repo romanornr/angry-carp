@@ -3,6 +3,7 @@ package mql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
+	"cel.dev/cel-go/interpreter"
 )
 
 // Outcome is a closed set of engine results. A match is not a phishing verdict.
@@ -20,9 +22,14 @@ type Outcome interface {
 	Kind() string
 	outcome()
 }
+
+// When explanation fails after a decided match, the match stands with no witnesses and a failure reason.
+// Missing witnesses then mean "not explained", never that no links were involved in the match.
 type Matched struct {
-	Inputs    []EvidenceReference `json:"inputs"`
-	Witnesses []Witness           `json:"witnesses"`
+	Inputs            []EvidenceReference `json:"inputs"`
+	Witnesses         []Witness           `json:"witnesses"`
+	WitnessesComplete bool                `json:"witnesses_complete"`
+	WitnessFailure    string              `json:"witness_failure,omitempty"`
 }
 
 func (Matched) Kind() string { return "match" }
@@ -101,8 +108,8 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 	if len(missing) != 0 {
 		return finish(Incomplete{missing})
 	}
-	var spent uint64
-	eval := func(program cel.Program) (ref.Val, error) {
+	// Decision and explanation get separate budgets, so explaining a match can never unmake it.
+	eval := func(program cel.Program, spent *uint64) (ref.Val, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -111,17 +118,18 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 			return nil, err
 		}
 		if details != nil && details.ActualCost() != nil {
-			spent += *details.ActualCost()
+			*spent += *details.ActualCost()
 		}
-		if spent > evaluationCostLimit {
-			return nil, fmt.Errorf("combined evaluation and explanation cost limit exceeded")
+		if *spent > evaluationCostLimit {
+			return nil, errBudgetExceeded
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return value, nil
 	}
-	value, err := eval(p.program)
+	var decisionCost, explanationCost uint64
+	value, err := eval(p.program, &decisionCost)
 	if err != nil {
 		return finish(EvaluationError{err.Error()})
 	}
@@ -134,11 +142,12 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 	default:
 		return finish(EvaluationError{"invalid generated truth value"})
 	}
-	matched := Matched{Inputs: inputs, Witnesses: []Witness{}}
+	matched := Matched{Inputs: inputs, Witnesses: []Witness{}, WitnessesComplete: true}
 	for _, witness := range p.witnesses {
-		values, err := eval(witness.program)
+		values, err := eval(witness.program, &explanationCost)
 		if err != nil {
-			return finish(EvaluationError{err.Error()})
+			matched.Witnesses, matched.WitnessesComplete, matched.WitnessFailure = []Witness{}, false, witnessFailure(ctx, err)
+			return finish(matched)
 		}
 		list, ok := values.(traits.Lister)
 		if !ok {
@@ -233,4 +242,21 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 		linkValues = append(linkValues, values)
 	}
 	return map[string]any{"fields": fields, "truths": truths, "queries": queries, "links": linkValues, "links_present": linksPresent}, inputs, links, missing
+}
+
+var errBudgetExceeded = errors.New("evaluation cost limit exceeded")
+
+// Explanation evaluates branches the decision skipped, so it can fail where the decision did not.
+// Example: an oversized pattern in a branch that short-circuiting made irrelevant to the result.
+func witnessFailure(ctx context.Context, err error) string {
+	var cancelled interpreter.EvalCancelledError
+	switch {
+	case errors.Is(err, errBudgetExceeded), errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded:
+		return "cost_limit"
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "deadline"
+	case ctx.Err() != nil:
+		return "cancelled"
+	}
+	return "evaluation_error"
 }

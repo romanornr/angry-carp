@@ -1,6 +1,6 @@
 /**
- * Validates the Go CLI's report before it enters analysis. Go owns protocol v1;
- * the real-binary integration tests exercise this receiving schema against it.
+ * Validates the Go CLI's report before it enters analysis. Go owns the evidence protocol version 1 and result reports mql-subset-2.
+ * The real-binary integration tests exercise this receiving schema against it.
  * Summaries deliberately omit rule text and diagnostics from model disclosure.
  */
 import * as v from 'valibot';
@@ -32,14 +32,15 @@ const reference = v.strictObject({ field: v.string(), evidence_ids: strings });
 const common = { rule_id: identifier, revision: identifier };
 const resultSchema = v.variant('kind', [
   v.strictObject({ ...common, kind: v.literal('match'), details: v.strictObject({ inputs: v.array(reference),
-    witnesses: v.array(v.strictObject({ source_offset: v.pipe(v.number(), v.integer(), v.minValue(0)), evidence_ids: strings })) }) }),
+    witnesses: v.array(v.strictObject({ source_offset: v.pipe(v.number(), v.integer(), v.minValue(0)), evidence_ids: strings })), witnesses_complete: v.boolean(),
+    witness_failure: v.optional(v.picklist(['cost_limit', 'deadline', 'cancelled', 'evaluation_error'])) }) }),
   v.strictObject({ ...common, kind: v.literal('no_match'), details: v.strictObject({}) }),
   v.strictObject({ ...common, kind: v.literal('null'), details: v.strictObject({}) }),
   v.strictObject({ ...common, kind: v.literal('incomplete'), details: v.strictObject({ missing: v.array(v.strictObject({ field: v.string(), reason: v.string() })) }) }),
   v.strictObject({ ...common, kind: v.literal('evaluation_error'), details: v.strictObject({ reason: v.string() }) }),
 ]);
 const reportSchema = v.strictObject({
-  engine_version: v.literal('mql-subset-1'),
+  engine_version: v.literal('mql-subset-2'),
   exclusion_policy: v.literal('individual_rules_only; global simulation exclusions are not applied'),
   supported: v.pipe(v.array(v.strictObject({
     rule: v.strictObject({ id: identifier, name: identifier, revision: identifier, path: identifier }),
@@ -92,6 +93,9 @@ export function parseMqlReport(value: unknown, message: MqlEvidence, revision: s
     evaluated.add(result.rule_id);
 
     if (result.kind === 'match') {
+      // Explanation is all or nothing: a failed pass names its reason and keeps no partial witnesses.
+      const { witnesses, witnesses_complete: complete, witness_failure: failure } = result.details;
+      if (complete ? failure !== undefined : failure === undefined || witnesses.length > 0) return { kind: 'unavailable', reason: 'invalid_report' };
       if (result.details.inputs.some(input => !references.has(input.field) || input.evidence_ids.length === 0
           || input.evidence_ids.some(id => !references.get(input.field)?.has(id)))
         || result.details.witnesses.some(witness => witness.evidence_ids.some(id => !linkIds.has(id)))) return { kind: 'unavailable', reason: 'invalid_report' };
