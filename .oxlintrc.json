@@ -55,7 +55,18 @@
           "patterns": [{
             "group": ["@flue/**", "@earendil-works/**", "**/flue/**"],
             "message": "Flue and Pi belong in flue/, not the reusable library or standalone CLI."
+          }, {
+            "group": ["@typesafe-ai/**"],
+            "message": "Jev is a development check in tools/jev/, never part of the product."
           }]
+        }]
+      }
+    },
+    {
+      "files": ["flue/src/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "patterns": [{ "group": ["@typesafe-ai/**"], "message": "Jev is a development check in tools/jev/, never part of the product." }]
         }]
       }
     },

@@ -16,7 +16,7 @@ When updating reporting routes, follow [the channel update procedure](docs/updat
 
 ## Code ownership
 
-`core/` owns reusable checks, output functions and their schemas. Its `node/` modules own local file access. `cli/` owns standalone commands; `flue/` owns Flue bindings, authentication and conversation storage. Both import the library through its package exports. For package boundaries or command migrations, follow [ADR 0012](docs/adr/0012-separate-cli-from-flue.md); migrate callers and delete obsolete paths together. Package separation does not restrict filesystem access or create a credential sandbox.
+`core/` owns reusable checks, output functions and their schemas. Its `node/` modules own local file access. `cli/` owns standalone commands; `flue/` owns Flue bindings, authentication and conversation storage. Both import the library through its package exports. `tools/jev/` owns advisory development checks that call Jev. Product code never imports it, as [ADR 0023](docs/adr/0023-use-jev-as-an-advisory-development-check.md) records. For package boundaries or command migrations, follow [ADR 0012](docs/adr/0012-separate-cli-from-flue.md); migrate callers and delete obsolete paths together. Package separation does not restrict filesystem access or create a credential sandbox.
 
 ## Skills to apply
 

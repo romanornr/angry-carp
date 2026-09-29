@@ -8,7 +8,8 @@
       "paths": [
         "core",
         "cli",
-        "flue"
+        "flue",
+        "tools/jev"
       ],
       "must": {
         "haveType": "directory",
