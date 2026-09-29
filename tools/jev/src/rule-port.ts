@@ -4,7 +4,7 @@ import { checkRange, git } from './git.ts';
 import { costOf, judgeOnly, type Ask, type Report, type State } from './request.ts';
 
 // Bump the version whenever a question changes, so saved runs stay comparable.
-const pack = 'rule-port/1';
+const pack = 'rule-port/2';
 const minConfidence = 0.8;
 
 export const obligationCriteria = {
@@ -13,10 +13,13 @@ export const obligationCriteria = {
 	not_shown: 'The supplied material does not show whether the obligation is met.',
 } as const;
 
+// Same options in reverse order. An answer that changes with option order is a guess, whatever its confidence.
+const reversedCriteria: typeof obligationCriteria = { not_shown: obligationCriteria.not_shown, violated: obligationCriteria.violated, holds: obligationCriteria.holds };
+
 export type Obligation = ChoiceQuestion<typeof obligationCriteria> & { instructions: string };
 export type Obligations = Record<string, Obligation>;
 export type RulePortRequest = { pack: string; state: State; questions: Obligations };
-export type Flag = { name: string; answer: string; confidence: number; instructions: string };
+export type Flag = { name: string; answer: string; confidence: number; reorderedAnswer: string; instructions: string };
 
 export function obligation(instructions: string): Obligation {
 	return { type: 'choice', instructions: `${instructions}${judgeOnly}`, criteria: obligationCriteria };
@@ -73,29 +76,41 @@ export function readRulePort(options: { rule: string; files: string[]; diff?: st
 	});
 }
 
-// An answer needs a look when it is anything but "holds", or when Jev is unsure of it.
-export function flagAnswers(request: RulePortRequest, result: SystemOneResult<Obligations>): Flag[] {
+export function withReversedOptions(questions: Obligations): Obligations {
+	return Object.fromEntries(Object.entries(questions).map(([name, question]) => [name, { ...question, criteria: reversedCriteria }]));
+}
+
+// An answer needs a look when it is not "holds", when Jev is unsure, or when reordering the options changes it.
+export function flagAnswers(request: RulePortRequest, result: SystemOneResult<Obligations>, reordered: SystemOneResult<Obligations>): Flag[] {
 	const flags: Flag[] = [];
 
 	for (const [name, question] of Object.entries(request.questions)) {
 		const answer = result.answers[name];
-		if (answer === undefined) throw new Error(`Jev returned no answer for ${name}.`);
+		const reorderedAnswer = reordered.answers[name];
+		if (answer === undefined || reorderedAnswer === undefined) throw new Error(`Jev returned no answer for ${name}.`);
 
-		if (answer.choice !== 'holds' || answer.confidence < minConfidence) {
-			flags.push({ name, answer: answer.choice, confidence: answer.confidence, instructions: question.instructions.replace(judgeOnly, '') });
+		if (answer.choice !== 'holds' || answer.confidence < minConfidence || reorderedAnswer.choice !== answer.choice) {
+			flags.push({ name, answer: answer.choice, confidence: answer.confidence, reorderedAnswer: reorderedAnswer.choice, instructions: question.instructions.replace(judgeOnly, '') });
 		}
 	}
 
 	return flags;
 }
 
+function describe(flag: Flag): string {
+	const stability = flag.reorderedAnswer === flag.answer ? '' : `, but ${flag.reorderedAnswer} with options reordered`;
+
+	return `${flag.name}: ${flag.answer}, confidence ${flag.confidence.toFixed(2)}${stability}\n  ${flag.instructions}`;
+}
+
 export async function runRulePort(request: RulePortRequest, ask: Ask): Promise<Report> {
-	const result = await ask(request.state, request.questions);
-	const flags = flagAnswers(request, result);
+	const [result, reordered] = await Promise.all([ask(request.state, request.questions), ask(request.state, withReversedOptions(request.questions))]);
+	const flags = flagAnswers(request, result, reordered);
+	const cost = costOf(result) + costOf(reordered);
 
 	return {
-		summary: `rule-port: ${flags.length} of ${Object.keys(request.questions).length} answers need a look (${result.model}, ${result.usage.input_tokens} input tokens, $${costOf(result).toFixed(6)})`,
-		findings: flags.map(flag => `${flag.name}: ${flag.answer}, confidence ${flag.confidence.toFixed(2)}\n  ${flag.instructions}`),
-		record: { ...request, result, flags },
+		summary: `rule-port: ${flags.length} of ${Object.keys(request.questions).length} answers need a look (${result.model}, asked twice, ${result.usage.input_tokens} input tokens each, $${cost.toFixed(6)})`,
+		findings: flags.map(describe),
+		record: { ...request, result, reordered, flags },
 	};
 }

@@ -26,11 +26,11 @@ npm run jev -- rule-port --rule mql/testdata/wordpress/link_wordress_recipient_e
 - `--questions extra.json` adds rule-specific questions, as a JSON object of names to instructions.
 - `--preview` prints the request without sending it or needing the key. `--json` prints every answer instead of only the flagged ones.
 
-Each question asks whether an obligation holds, is violated, or is not shown by the supplied material. An answer needs a look when it is not "holds", or when Jev's confidence is below 0.8. The command never fails on flagged answers: they are leads to check against code and tests, not verdicts.
+Each question asks whether an obligation holds, is violated, or is not shown by the supplied material. Every question is asked twice, the second time with the options in reverse order. An answer needs a look when it is not "holds", when Jev's confidence is below 0.8, or when reordering the options changes it: an answer that depends on option order is a guess, whatever its confidence. The command never fails on flagged answers: they are leads to check against code and tests, not verdicts.
 
 ## Check comment style
 
-From the repository root:
+Run it by hand when you want a comment review. It is not part of the commit hook. From the repository root:
 
 ```sh
 npm run jev -- comment-style                        # comments touched by staged changes
