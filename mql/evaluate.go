@@ -15,7 +15,7 @@ import (
 	"cel.dev/cel-go/interpreter"
 )
 
-// Outcome is one of five engine results, and a match is never a phishing verdict.
+// Outcome is one of five engine results, and match is never phishing verdict.
 // Separate types for results and failures follow Protovalidate's validator design.
 // https://github.com/bufbuild/protovalidate-go/blob/8a2ad0560bc96cec15ab69092616b0e2c85733d7/validator.go#L45-L52
 type Outcome interface {
@@ -24,7 +24,7 @@ type Outcome interface {
 	outcome()
 }
 
-// Matched means rule condition is true. Witnesses name links behind match.
+// Matched means rule condition is true, and witnesses name links behind match.
 // If explanation fails, match stands with no witnesses and failure reason.
 // Missing witnesses then mean "not explained", never "no links involved".
 type Matched struct {
@@ -38,21 +38,21 @@ type Matched struct {
 func (Matched) Kind() string { return "match" }
 func (Matched) outcome()     {}
 
-// NoMatch means the rule condition is false, which does not make the email safe.
+// NoMatch means rule condition is false, which does not make email safe.
 type NoMatch struct{}
 
 // Kind returns "no_match".
 func (NoMatch) Kind() string { return "no_match" }
 func (NoMatch) outcome()     {}
 
-// Null means evaluation finished with MQL null, such as a comparison with a missing value.
+// Null means evaluation finished with MQL null, such as comparison with missing value.
 type Null struct{}
 
 // Kind returns "null".
 func (Null) Kind() string { return "null" }
 func (Null) outcome()     {}
 
-// Incomplete means a field the rule needs was not supplied, so the rule did not run.
+// Incomplete means rule needs field caller did not supply, so rule did not run.
 type Incomplete struct {
 	Missing []MissingField `json:"missing"`
 }
@@ -61,7 +61,7 @@ type Incomplete struct {
 func (Incomplete) Kind() string { return "incomplete" }
 func (Incomplete) outcome()     {}
 
-// EvaluationError means evaluation stopped, such as on the cost limit or the deadline.
+// EvaluationError means evaluation stopped, such as on cost limit or deadline.
 type EvaluationError struct {
 	Reason Failure `json:"reason"`
 }
@@ -69,8 +69,8 @@ type EvaluationError struct {
 // Failure says why evaluation or explanation stopped, from a closed set of reasons.
 type Failure string
 
-// Input limits are rule-driven, such as a pattern read from evidence that exceeds 1024 bytes.
-// Internal means an engine bug, since generated programs guard every other runtime error.
+// Input limits are rule-driven, such as pattern from evidence exceeding 1024 bytes.
+// Internal means engine bug, since generated programs guard every other runtime error.
 const (
 	FailureCostLimit  Failure = "cost_limit"
 	FailureInputLimit Failure = "input_limit"
@@ -83,19 +83,19 @@ const (
 func (EvaluationError) Kind() string { return "evaluation_error" }
 func (EvaluationError) outcome()     {}
 
-// EvidenceReference names a field the rule read and the evidence IDs behind its value.
+// EvidenceReference names field rule read and evidence IDs behind its value.
 type EvidenceReference struct {
 	Field       string   `json:"field"`
 	EvidenceIDs []string `json:"evidence_ids"`
 }
 
-// MissingField names a field the rule needed and why the caller could not supply it.
+// MissingField names field rule needed and why caller could not supply it.
 type MissingField struct {
 	Field  string `json:"field"`
 	Reason string `json:"reason"`
 }
 
-// Witness lists the links that satisfied one any() over body.links, at its place in the rule.
+// Witness lists links that satisfied one any() over body.links, at its place in rule.
 type Witness struct {
 	SourceOffset int      `json:"source_offset"`
 	EvidenceIDs  []string `json:"evidence_ids"`
@@ -108,10 +108,10 @@ type Result struct {
 	outcome  Outcome
 }
 
-// Outcome returns the evaluation outcome, or nil for an uninitialized result.
+// Outcome returns evaluation outcome, or nil for uninitialized result.
 func (r Result) Outcome() Outcome { return r.outcome }
 
-// MarshalJSON writes the outcome with its kind, so readers can tell the five results apart.
+// MarshalJSON writes outcome with its kind, so readers can tell five results apart.
 func (r Result) MarshalJSON() ([]byte, error) {
 	if r.outcome == nil {
 		return nil, fmt.Errorf("result requires an outcome")
@@ -124,9 +124,9 @@ func (r Result) MarshalJSON() ([]byte, error) {
 	}{r.RuleID, r.Revision, r.outcome.Kind(), r.outcome})
 }
 
-// Evaluate needs every field the rule reads, including each link's fields, before it starts.
-// A missing field makes the result incomplete, even in a branch that would never run.
-// This check is stricter than MQL null, which covers values the caller did supply.
+// Evaluate needs every field rule reads, including each link's fields, before starting.
+// Missing field makes result incomplete, even in branch that would never run.
+// This check is stricter than MQL null, which covers values caller did supply.
 func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 	result := Result{RuleID: p.rule.ID, Revision: p.rule.Revision}
 	finish := func(outcome Outcome) Result { result.outcome = outcome; return result }
@@ -281,7 +281,7 @@ var (
 	errInputLimit     = errors.New("evaluation input limit exceeded")
 )
 
-// Classifies by error type, never by message text, for decision and explanation alike.
+// failureOf classifies by error type, never message text, for decision and explanation alike.
 func failureOf(ctx context.Context, err error) Failure {
 	var cancelled interpreter.EvalCancelledError
 	switch {

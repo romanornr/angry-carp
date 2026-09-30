@@ -12,13 +12,13 @@ import (
 // Version names the result report format, and callers reject reports with any other value.
 const Version = "mql-subset-2"
 
-// One cost unit is one step of Go's regex engine over one input byte, its worst case.
-// At worst 10 million units took about 0.1 seconds on a desktop, with a 1024-byte pattern.
-// Decision and explanation each get this budget, and the 2-second deadline still applies.
+// evaluationCostLimit counts one unit per step of Go's regex engine over one input byte.
+// At worst, 10 million units took about 0.1 seconds on desktop, with 1024-byte pattern.
+// Decision and explanation each get this budget, and 2-second deadline also applies.
 const evaluationCostLimit = 10_000_000
 
-// Rule is one detection rule as published upstream, with the revision and path it came from.
-// Revision and Path come from the caller, and the engine does not verify either of them.
+// Rule is one detection rule as published upstream, with revision and path it came from.
+// Revision and Path come from caller, and engine does not verify either of them.
 type Rule struct {
 	ID       string `json:"id" yaml:"id"`
 	Name     string `json:"name" yaml:"name"`
@@ -43,7 +43,7 @@ func (p *Program) Requirements() Requirements {
 	return Requirements{Fields: append([]string{}, p.needed.Fields...), Functions: append([]string{}, p.needed.Functions...)}
 }
 
-// Compile rejects the whole rule if any part falls outside the supported subset.
+// Compile rejects whole rule if any part falls outside supported subset.
 func Compile(rule Rule) (*Program, *Diagnostic) {
 	if !validID(rule.ID) || !validID(rule.Name) || !validID(rule.Revision) || !validID(rule.Path) {
 		return nil, diagnostic(rule.Source, 0, "rule requires bounded, nonempty id, name, revision, and path")
@@ -72,7 +72,7 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		if ast.NodeCount(native) > maxCELNodes {
 			return nil, fmt.Errorf("generated expression exceeds node limit")
 		}
-		// Checking changes expressions in place, so each program gets its own copy of the tree.
+		// Checking changes expressions in place, so each program gets separate copy of tree.
 		// Copies keep source locations, even when one rule expression appears in several places.
 		// https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/cel/optimizer.go#L80-L129
 		copied := c.factory.CopyExpr(expression)

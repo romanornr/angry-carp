@@ -11,8 +11,8 @@ import (
 	"github.com/romanornr/angry-carp/mql/internal/syntax"
 )
 
-// Needs lists what a rule refers to, read from its words even when the parser rejects it.
-// It helps plan engine work, and it does not prove the engine can run the rule.
+// Needs lists what rule refers to, read from its words even when parser rejects it.
+// It helps plan engine work, and does not prove engine can run that rule.
 type Needs struct {
 	Functions    []string `json:"functions"`
 	Fields       []string `json:"fields"`
@@ -22,8 +22,8 @@ type Needs struct {
 	Capabilities []string `json:"capabilities"`
 }
 
-// Function name prefixes for rules that need more than the email, such as sender history.
-// Matching by prefix is a heuristic, and says nothing about where that work would run.
+// capabilityPrefixes marks rules needing more than email, such as sender history.
+// Matching by prefix is heuristic, and says nothing about where that work would run.
 var capabilityPrefixes = []struct{ prefix, capability string }{
 	{"ml.", "model_inference"}, {"beta.ml_", "model_inference"}, {"beta.ocr", "model_inference"},
 	{"profile.", "profile_data"}, {"beta.profile.", "profile_data"},
@@ -31,8 +31,8 @@ var capabilityPrefixes = []struct{ prefix, capability string }{
 	{"file.", "file_processing"}, {"beta.file.", "file_processing"}, {"beta.parse_exif", "file_processing"}, {"beta.scan_qr", "file_processing"},
 }
 
-// Text the grammar cannot read, mapped to the documented MQL construct it belongs to.
-// Unlisted text stays in Unreadable only, since naming it would be a guess.
+// constructText maps text grammar cannot read to documented MQL construct it belongs to.
+// Unlisted text stays in Unreadable only, since naming it would be guessing.
 var constructText = map[string]string{
 	"<": "comparison", ">": "comparison", ">=": "comparison",
 	"=~": "case_insensitive_equality", "!~": "case_insensitive_equality",
@@ -41,8 +41,8 @@ var constructText = map[string]string{
 
 var errScanTooLarge = errors.New("rule source exceeds scan limit")
 
-// ScanNeeds inventories one MQL source. Sources larger than a rule document are refused, not truncated.
-// Unreadable text is whatever the lexer skipped between tokens, so no error message is parsed.
+// ScanNeeds inventories one MQL source, and refuses oversized sources rather than truncating.
+// Unreadable text is whatever lexer skipped between tokens, so no error message is parsed.
 func ScanNeeds(source string) (Needs, error) {
 	if len(source) > MaxRuleBytes {
 		return Needs{}, errScanTooLarge
@@ -83,7 +83,7 @@ func ScanNeeds(source string) (Needs, error) {
 					capabilities[capability] = true
 				}
 			case name == ".":
-				// The current item of the enclosing loop, not a field.
+				// Current item of enclosing loop, not field.
 			default:
 				fields[name] = true
 				if name == "attachments" || strings.HasPrefix(name, "attachments.") {
@@ -108,7 +108,7 @@ func capabilityOf(name string) string {
 	return ""
 }
 
-// Skipped comments sit in the gaps between tokens too, and are not unreadable text.
+// uncommented drops skipped comments from gaps between tokens, since they are not unreadable text.
 func uncommented(gap string) string {
 	lines := strings.Split(gap, "\n")
 	for i, line := range lines {
@@ -119,7 +119,7 @@ func uncommented(gap string) string {
 	return strings.Join(lines, "\n")
 }
 
-// ScanYAMLNeeds scans one rule document's source. Unreadable documents return an error, never empty needs.
+// ScanYAMLNeeds scans one rule document's source, and unreadable documents return error, never empty needs.
 func ScanYAMLNeeds(data []byte) (Needs, error) {
 	if len(data) > MaxRuleBytes {
 		return Needs{}, errScanTooLarge
@@ -145,14 +145,14 @@ func (s set) sorted() []string {
 	return values
 }
 
-// Functions and fields this engine version implements, used only to predict coverage gaps.
-// Compilation stays the authority. A test compiles an example of every function listed here.
+// supportedFunctions lists functions this engine version implements, used only to predict coverage gaps.
+// Compilation stays authoritative, and tests compile an example of every function listed here.
 var supportedFunctions = set{
 	"any": true, "length": true, "keys": true, "values": true, "flatten": true, "strings.scan_base64": true,
 	"strings.contains": true, "strings.icontains": true, "strings.ends_with": true, "regex.imatch": true, "regex.icontains": true,
 }
 
-// Relative paths are read inside body.links, or after recipients.to[0].
+// supportedRelativeFields are read inside body.links, or after recipients.to[0].
 var supportedRelativeFields = set{".email.email": true, ".email.domain.valid": true}
 
 func init() {
@@ -172,16 +172,16 @@ func supportedField(name string) bool {
 	return ok
 }
 
-// Gap is one feature this engine lacks for a rule, such as a function or a field.
+// Gap is one feature this engine lacks for rule, such as function or field.
 type Gap struct {
 	Kind GapKind `json:"kind"`
 	Name string  `json:"name"`
 }
 
-// GapKind groups gaps. Capability gaps need services outside the engine, such as a trained model.
+// GapKind groups gaps, and capability gaps need services outside engine, like trained models.
 type GapKind string
 
-// Unreadable gaps are characters the parser could not read, such as a symbol MQL has and this engine lacks.
+// Unreadable gaps are characters parser could not read, such as symbol MQL has and engine lacks.
 const (
 	GapConstruct  GapKind = "construct"
 	GapFunction   GapKind = "function"
@@ -190,7 +190,7 @@ const (
 	GapCapability GapKind = "capability"
 )
 
-// String writes a gap as kind:name, the label coverage reports count by.
+// String writes gap as kind:name, used as label in coverage report counts.
 func (g Gap) String() string { return string(g.Kind) + ":" + g.Name }
 
 // Gaps predicts what this engine lacks to import a rule with these needs, one entry per missing feature.

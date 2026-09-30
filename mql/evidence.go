@@ -1,9 +1,9 @@
 package mql
 
-// Evidence separates a missing value from a value the caller could not extract.
-// A missing value is MQL null, and the rule still runs with that null value.
-// A value the caller could not extract stops evaluation, which reports incomplete.
-// This package does not verify where any of the caller's evidence came from.
+// Evidence separates missing value from value caller could not extract.
+// Missing value is MQL null, and rule runs anyway with that null value.
+// Value caller could not extract stops evaluation, which reports incomplete.
+// This package does not verify where any caller evidence came from.
 
 import (
 	"bytes"
@@ -19,8 +19,8 @@ const MaxEvidenceBytes = 1024 * 1024
 const maxStringBytes = 16 * 1024
 const maxLinks = 512
 
-// Fields the evidence may contain, with the kind of value each one holds.
-// Decoding, translation and evaluation all read these same two tables.
+// rootFields lists fields evidence may contain, with kind of value each one holds.
+// Decoding, translation and evaluation all read this table and linkFields.
 var rootFields = map[string]valueKind{
 	"type.inbound":                        booleanValue,
 	"recipients.to[0].email.domain.valid": booleanValue,
@@ -272,8 +272,8 @@ func strictJSON(data []byte, target any) error {
 	return nil
 }
 
-// Reject duplicate keys, keys that can be spelled more than one way, and deeply nested data.
-// encoding/json alone keeps the last duplicate, which loses evidence ambiguity.
+// checkJSON rejects duplicate keys, keys with several spellings, and deeply nested data.
+// encoding/json alone keeps last duplicate, which would hide ambiguous evidence from rules.
 func checkJSON(data []byte) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	var read func(int) error

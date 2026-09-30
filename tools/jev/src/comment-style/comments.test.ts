@@ -28,7 +28,7 @@ test('flags a sentence wrapped onto the next line, and uneven lines', () => {
 		'run();',
 	].join('\n');
 
-	assert.deepEqual(rules(source), [['wrapped_sentence', 'uneven_lines']]);
+	assert.deepEqual(rules(source), [['wrapped_sentence', 'two_sentences', 'uneven_lines']]);
 });
 
 test('flags semicolons outside code spans, doc paths and ADR numbers', () => {
@@ -75,4 +75,16 @@ test('flags articles and filler for telegraphic style, ignoring code spans and q
 	assert.deepEqual(rules('run();\n// Returns `the a` or "the an", never empty string.\nrun();'), [[]]);
 	const [block] = findComments('x.ts', 'run();\n// The cost of the search is just a guess.\nrun();');
 	assert.equal(block === undefined ? '' : codeIssues(block).find(issue => issue.rule === 'not_telegraphic')?.detail, 'Drop where meaning survives: the ×2, just ×1, a ×1.');
+});
+
+test('flags two sentences on one line, but not decimals, dotted names or quotes', () => {
+	assert.deepEqual(rules('run();\n// Groups gaps. Capability gaps need outside services.\nrun();'), [['two_sentences']]);
+	assert.deepEqual(rules('run();\n// Took 0.1 seconds, like cel.bind in Go.\nrun();'), [[]]);
+	assert.deepEqual(rules('run();\n// Returns "done. Next" on success.\nrun();'), [[]]);
+});
+
+test('Go comments start with the name declared below them', () => {
+	const source = 'package mql\n\n// Turns any into loop.\nfunc lowerAny() {}\n\n// lowerAll turns all into loop.\nfunc lowerAll() {}\n\n// Kind returns match.\nfunc (Matched) Kind() string { return "" }\n\n// Groups of values.\nconst (\n\tx = 1\n)\n';
+	assert.deepEqual(findComments('x.go', source).map(block => codeIssues(block).map(issue => issue.rule)), [['name_first'], [], [], []]);
+	assert.deepEqual(findComments('x.ts', '// Turns any into loop.\nfunction lowerAny() {}\n').map(block => block.goName), [null]);
 });

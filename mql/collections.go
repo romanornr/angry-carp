@@ -8,9 +8,9 @@ import (
 	"cel.dev/cel-go/common/types"
 )
 
-// Turns MQL any(list, condition) into a loop, and each loop step counts against the cost limit.
-// Each nested any gets its own loop variable, and each loop stops at the first matching item.
-// Only a top-level any over body.links reports matching links, found by a second pass over them.
+// lowerAny turns MQL any(list, condition) into loop, and each step counts against cost limit.
+// Each nested any gets separate loop variable, and each loop stops at first matching item.
+// Only top-level any over body.links reports matching links, found by second pass over them.
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/macro.go#L517-L525
 func (c *compiler) lowerAny(n call, outer *iteration, depth int) (lowered, *Diagnostic) {
 	if len(n.args) != 2 {
@@ -52,9 +52,9 @@ func (b expressionBuilder) collect(input ast.Expr, name string, values ast.Expr)
 		b.call(operators.Add, b.ident(accumulator), values), b.ident(accumulator))
 }
 
-// Supported collection operations keep the type of their elements.
+// lowerCollection supports collection operations that keep their element type.
 // Empty query maps become empty arrays, so length is 0 and any is false.
-// Arbitrary JSON and arrays that mix element types are not supported.
+// Arbitrary JSON, and arrays that mix element types, remain unsupported.
 func (c *compiler) lowerCollection(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
 	if len(n.args) != 1 {
 		return lowered{}, c.fail(n, "collection function requires one argument")

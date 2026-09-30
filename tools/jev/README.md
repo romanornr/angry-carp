@@ -42,10 +42,12 @@ Plain code checks the measurable rules, with no Jev request:
 
 - `wrapped_sentence`: a sentence continues on the next line. Keep each sentence on one line, however long.
 - `semicolon`: a semicolon joins two sentences.
+- `two_sentences`: two sentences share one line. Decimals such as 0.1 and dotted names such as cel.bind do not count.
 - `doc_path`: the comment points to a document or ADR instead of stating the reason.
 - `too_long`: more than 4 lines of text inside code. Lines holding only a link, file overviews and `/** */` contracts are exempt.
 - `uneven_lines`: line lengths differ by more than 15%. Rebalance the sentences so the block reads evenly.
 - `not_telegraphic`: two or more articles or filler words, such as "the", "a" or "just". Drop them where meaning survives. The check names the words and cannot tell when one is needed.
+- `name_first`: a Go comment directly above a function, method, type, constant or variable does not start with that name. Unexported names count too, since revive checks only exported ones.
 
 Jev judges what code cannot, one request per comment, with the code that follows it:
 

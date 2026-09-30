@@ -16,7 +16,7 @@ const (
 	maxDepth       = 64
 )
 
-// Diagnostic says why a rule was rejected and where in the original MQL text.
+// Diagnostic says why rule was rejected and where in original MQL text.
 // Offset counts bytes from zero, while Line and Column count characters from one.
 type Diagnostic struct {
 	Code    string `json:"code"`
@@ -35,8 +35,8 @@ func diagnostic(source string, offset int, message string) *Diagnostic {
 	return &Diagnostic{Code: "unsupported_rule", Message: message, Offset: offset, Line: line, Column: utf8.RuneCountInString(source[start:offset]) + 1}
 }
 
-// Each call owns its lexer, token stream, parse tree and diagnostics.
-// Only expected rule failures are recovered, and programming faults still panic.
+// parse gives each call its own lexer, token stream, parse tree and diagnostics.
+// Only expected rule failures are recovered, while programming faults panic.
 func parse(source string) (root expression, failure *Diagnostic) {
 	defer func() {
 		if value := recover(); value != nil {
@@ -99,8 +99,8 @@ func (l *boundedLexer) NextToken() antlr.Token {
 	return t
 }
 
-// Stops at the first error, before error recovery can invent a usable expression.
-// This also covers unsupported clauses in branches that would never run.
+// syntaxListener stops at first error, before error recovery can invent usable expression.
+// This also covers unsupported clauses inside branches that evaluation would never reach.
 type syntaxListener struct {
 	*antlr.DefaultErrorListener
 	builder *syntaxBuilder
@@ -122,10 +122,10 @@ func (l *syntaxListener) SyntaxError(_ antlr.Recognizer, _ any, line, column int
 	l.builder.fail(offset, "unsupported_syntax", message)
 }
 
-// Limits nesting depth, counted in the same way that CEL-Go counts it:
+// nestingListener limits nesting depth, counted in same way as CEL-Go counts it:
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/parser.go#L201-L240
-// One counter is enough, since this grammar never refers to itself on the left.
-// Parentheses, calls and repeated not each count as one more level of nesting.
+// One counter suffices, since no grammar rule starts by referring to itself.
+// Parentheses, calls and each repeated not add one more level of nesting.
 type nestingListener struct {
 	*antlr.BaseParseTreeListener
 	builder *syntaxBuilder
@@ -227,8 +227,8 @@ func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) expression {
 	return tuple{n, args}
 }
 
-// Escapes in MQL strings differ from both JSON escapes and Go string escapes.
-// The lexer checks each escape form, and this decoder rejects invalid characters.
+// stringValue decodes MQL string escapes, which differ from JSON and Go escapes.
+// Lexer checks each escape form, and this decoder rejects invalid characters.
 // https://docs.sublime.security/docs/syntax#escape-sequences
 func (b *syntaxBuilder) stringValue(raw string, offset int) string {
 	text := raw[1 : len(raw)-1]

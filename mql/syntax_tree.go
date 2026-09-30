@@ -1,7 +1,7 @@
 package mql
 
-// The translator reads only the MQL forms defined here, and rejects every other form.
-// ANTLR, the parser generator, owns the raw parse tree, and this tree stays independent of it.
+// expression is one MQL form defined here, and translator rejects every other form.
+// ANTLR, parser generator, owns raw parse tree, and this tree stays independent of it.
 type expression interface{ position() int }
 type node struct{ offset int }
 

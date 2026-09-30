@@ -12,9 +12,9 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 )
 
-// Sublime's default Base64 scanner uses the standard padded alphabet and joins lines first.
-// Finding candidates is our own code, checked against Sublime's answers for synthetic messages.
-// Go's standard encoding/base64 package does the decoding, including checking the padding.
+// base64Candidates finds text like Sublime's default scanner: padded alphabet, lines joined.
+// Candidate search is original code, checked against Sublime's answers on synthetic mail.
+// Go's standard encoding/base64 package decodes candidates, including padding checks.
 // https://docs.sublime.security/docs/strings-module#scan_base64
 var base64Candidates = regexp.MustCompile(`[A-Za-z0-9+/]{6,}(?:\r?\n[A-Za-z0-9+/]+)*(?:\r?\n)?=*`)
 

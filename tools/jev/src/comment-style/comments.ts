@@ -1,15 +1,15 @@
 // Finds comments in TypeScript and Go source, and checks style rules plain code can measure.
 // Judgments code cannot make, such as jargon or restated code, go to Jev in check.ts.
 
-export type CommentBlock = { path: string; line: number; endLine: number; kind: 'line' | 'block' | 'doc'; overview: boolean; exportedGoDoc: boolean; text: string[]; codeAfter: string };
-export type Issue = { rule: 'wrapped_sentence' | 'semicolon' | 'doc_path' | 'too_long' | 'not_telegraphic' | 'uneven_lines'; detail: string };
+export type CommentBlock = { path: string; line: number; endLine: number; kind: 'line' | 'block' | 'doc'; overview: boolean; goName: string | null; text: string[]; codeAfter: string };
+export type Issue = { rule: 'wrapped_sentence' | 'two_sentences' | 'semicolon' | 'doc_path' | 'too_long' | 'not_telegraphic' | 'name_first' | 'uneven_lines'; detail: string };
 
 const maxInlineLines = 4;
 const minLineRatio = 0.85;
 const urlOnly = /^https?:\/\/\S+$/;
 
-// Go declares an exported name with a capital first letter, including methods.
-const exportedGoDeclaration = /^(?:func (?:\([^)]*\) )?|type |const |var )\p{Lu}/u;
+// Name of a Go function, method, type, constant or variable declared on this line. Groups have no single name.
+const goDeclaration = /^(?:func (?:\([^)]*\) )?|type |const |var )([\p{L}_][\p{L}\p{N}_]*)/u;
 const listItem = /^(?:[-*] |\d+\. )/;
 
 // Tool directives and licence notices follow their own required formats.
@@ -58,8 +58,8 @@ export function findComments(path: string, content: string): CommentBlock[] {
 		if (text.length === 0 || exempt.test(text.join('\n'))) continue;
 
 		const codeAfter = lines.slice(i).filter(line => line.trim() !== '').slice(0, 12).join('\n');
-		const exportedGoDoc = path.endsWith('.go') && exportedGoDeclaration.test(lines[i] ?? '');
-		blocks.push({ path, line: start + 1, endLine: i, kind, overview: !seenCode, exportedGoDoc, text, codeAfter });
+		const goName = path.endsWith('.go') ? goDeclaration.exec(lines[i] ?? '')?.[1] ?? null : null;
+		blocks.push({ path, line: start + 1, endLine: i, kind, overview: !seenCode, goName, text, codeAfter });
 	}
 
 	return blocks;
@@ -80,7 +80,7 @@ function proseLines(text: string[]): string[] {
 
 // Telegraphic style drops these where meaning survives. Two or more in one comment is a flag.
 // A word list cannot tell when one is needed, such as "the first link", so it names them and people decide.
-const droppable = new Set(['a', 'an', 'the', 'just', 'really', 'basically', 'actually', 'simply', 'very', 'quite', 'still', 'own']);
+const droppable = new Set(['a', 'an', 'the', 'just', 'really', 'basically', 'actually', 'simply', 'very', 'quite', 'still']);
 const minDroppable = 2;
 
 export function codeIssues(block: CommentBlock): Issue[] {
@@ -95,6 +95,16 @@ export function codeIssues(block: CommentBlock): Issue[] {
 	if (wrapped.length > 0) issues.push({ rule: 'wrapped_sentence', detail: `${wrapped.length} sentence(s) continue on the next line. Keep each sentence on one line.` });
 
 	if (prose.some(line => /;\s/.test(line.replace(/`[^`]*`/g, '')))) issues.push({ rule: 'semicolon', detail: 'Semicolon joins two sentences. Split them.' });
+
+	// A period ends a sentence only after a letter, so "0.1 seconds" and "cel.bind" stay one sentence.
+	if (prose.some(line => /\p{L}[.!?]["')]* +\p{Lu}/u.test(line.replace(/`[^`]*`|"[^"]*"/g, '')))) {
+		issues.push({ rule: 'two_sentences', detail: 'Two sentences share one line. Give each its own line.' });
+	}
+
+	// Go doc comments start with the exact name they document, as go doc and revive expect.
+	if (block.goName !== null && prose[0] !== undefined && prose[0].split(' ')[0] !== block.goName) {
+		issues.push({ rule: 'name_first', detail: `Start with ${block.goName}, the name this comment documents.` });
+	}
 
 	const docPath = prose.join('\n').match(/(?<![\w/])(?:docs|\.scratch)\/[\w./-]+|\bADR[ -]?\d{2,4}\b/);
 	if (docPath) issues.push({ rule: 'doc_path', detail: `Points to ${docPath[0]}. State the reason in the comment instead.` });

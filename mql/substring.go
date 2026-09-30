@@ -8,8 +8,8 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 )
 
-// Patterns taken from evidence fields ignore case the same way literal patterns do.
-// MQL's rule for null patterns is documented at the Sublime link below:
+// lowerDynamicIContains ignores case for evidence patterns, same way as for literal patterns.
+// MQL's rule for null patterns, from Sublime's strings module docs, is linked below:
 // https://docs.sublime.security/docs/strings-module#contains--icontains
 func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
 	b := expressionBuilder{c, n.position()}
@@ -52,8 +52,8 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 		b.choose(found, b.integer(1), b.integer(0)), b.integer(2))}, nil
 }
 
-// A quoted literal compiles to at most one regex step per input byte, plus a fixed amount.
-// The cost covers compiling the pattern as well as scanning all of the input text.
+// dynamicSubstringCost assumes one regex step per pattern byte, plus fixed amount.
+// Cost covers compiling pattern as well as scanning every byte of input text once.
 func dynamicSubstringCost(source, pattern types.String) uint64 {
 	return uint64(len(source)+1)*uint64(len(pattern)+4) + uint64(len(pattern)+1)*8
 }

@@ -1,10 +1,10 @@
 package mql
 
-// Translates MQL syntax into CEL's own expression tree with CEL-Go's public building blocks.
-// Those same public building blocks also power the policy composer inside CEL-Go itself:
+// Translates MQL syntax into CEL's expression tree using CEL-Go's public building blocks.
+// Those same public building blocks also power policy composer inside CEL-Go itself:
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/common/ast/factory.go#L20-L103
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/policy/composer.go#L158-L180
-// The MQL translation below is original code, not a port of Sublime's own compiler.
+// MQL translation below is original code, written without any Sublime compiler source.
 import (
 	"fmt"
 	"regexp"
@@ -82,7 +82,7 @@ func (c *compiler) fail(e expression, message string) *Diagnostic {
 	return diagnostic(c.source, e.position(), message)
 }
 
-// Each builder tags generated expressions with their place in the original MQL text.
+// expressionBuilder tags generated expressions with their place in original MQL text.
 // CEL counts that place in characters, while MQL diagnostics count it in bytes.
 type expressionBuilder struct {
 	compiler *compiler

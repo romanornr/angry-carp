@@ -32,7 +32,7 @@ test('reports code issues and Jev answers above the threshold, one request per c
 test('does not ask whether a Go doc comment on an exported name restates the code', async () => {
 	const source = 'package mql\n\n// Kind returns "match".\nfunc (Matched) Kind() string { return "match" }\n\n// Keeps each lookup short.\nfunc lookup() {}\n';
 	const blocks = findComments('evaluate.go', source);
-	assert.deepEqual(blocks.map(block => block.exportedGoDoc), [true, false]);
+	assert.deepEqual(blocks.map(block => block.goName), ['Kind', 'lookup']);
 	const request: CommentStyleRequest = { pack: 'comment-style/test', comments: blocks.map(block => ({ ...block, issues: codeIssues(block), packageDoc: '' })) };
 	const asked: string[][] = [];
 

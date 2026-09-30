@@ -10,8 +10,8 @@ import (
 	"github.com/romanornr/angry-carp/mql"
 )
 
-// Coverage says, per rule, whether it imports, what first stopped the parser, and what it references.
-// Gaps and completions are lexical predictions for planning. Re-importing after a change is the proof.
+// coverageReport says per rule whether it imports, what first stopped parser, and what it references.
+// Gaps and completions are lexical predictions for planning, and re-importing after changes proves them.
 type coverageReport struct {
 	Version  string          `json:"engine_version"`
 	Revision string          `json:"revision"`
@@ -29,7 +29,8 @@ type coveredRule struct {
 	Gaps       []mql.Gap       `json:"gaps,omitempty"`
 }
 
-// Counts are rules. Completions count rules without capability gaps whose only predicted gap is the key.
+// coverageSummary counts rules, and completions count rules without capability gaps.
+// Completion key is rule's only predicted gap, or its only two gaps as pair.
 type coverageSummary struct {
 	Rules                  int            `json:"rules"`
 	Statuses               map[string]int `json:"statuses"`
@@ -43,7 +44,7 @@ type coverageSummary struct {
 	PredictionMisses       predictionMiss `json:"prediction_misses"`
 }
 
-// Both counts should stay near zero. Otherwise the gap model is missing something the compiler knows.
+// predictionMiss counts should stay near zero, or else gap model misses something compiler knows.
 type predictionMiss struct {
 	SupportedWithGaps   int `json:"supported_with_gaps"`
 	RejectedWithoutGaps int `json:"rejected_without_gaps"`
@@ -114,7 +115,7 @@ func summarizeCoverage(rules []coveredRule) coverageSummary {
 	return summary
 }
 
-// Groups the parser's first error for display, since later errors stay hidden behind it.
+// blockerGroup labels parser's first error for display, since later errors stay hidden behind it.
 // It reads ANTLR's English messages, so these labels are for people, not stable codes.
 func blockerGroup(d *mql.Diagnostic) string {
 	switch d.Code {

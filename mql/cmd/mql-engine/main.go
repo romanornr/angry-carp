@@ -115,8 +115,8 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	return encoder.Encode(result)
 }
 
-// Closing stdin cannot interrupt every read, so cancellation never waits for the read.
-// main exits even when the operating system leaves that stdin read blocked forever.
+// readEvidence never makes cancellation wait, since closing stdin cannot interrupt every read.
+// main then exits even when operating system leaves that stdin read blocked forever.
 func readEvidence(ctx context.Context, input io.ReadCloser) ([]byte, error) {
 	type readResult struct {
 		data []byte

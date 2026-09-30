@@ -16,7 +16,7 @@ const MaxRuleBytes = 128 * 1024
 
 // ImportYAML reads one detection rule document, exactly as published upstream.
 // Extra metadata is allowed, but documents that are not detection rules are rejected.
-// The digest covers the original YAML bytes, including metadata and comments.
+// Digest covers original YAML bytes, including all metadata and YAML comments.
 func ImportYAML(data []byte, revision, path string) (*Program, string, *Diagnostic) {
 	if len(data) > MaxRuleBytes {
 		return nil, "", &Diagnostic{Code: "invalid_rule_document", Message: "rule document exceeds byte limit; digest not computed", Line: 1, Column: 1}
@@ -41,7 +41,7 @@ type ruleDocument struct {
 	Type   string `yaml:"type"`
 }
 
-// Import and coverage share this, so both read exactly one detection document by the same rules.
+// decodeRule serves import and coverage, so both accept exactly same detection documents.
 func decodeRule(data []byte) (ruleDocument, error) {
 	var document ruleDocument
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
