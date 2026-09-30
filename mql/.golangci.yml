@@ -1,0 +1,12 @@
+# Doc comment rules from Go's conventions: every exported name has a comment starting with that name.
+# Other linters stay off until their findings are fixed.
+version: "2"
+linters:
+  default: none
+  enable:
+    - revive
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments

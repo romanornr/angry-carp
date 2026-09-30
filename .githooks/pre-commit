@@ -5,5 +5,14 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 	echo "Install it from https://github.com/gitleaks/gitleaks#installing, then commit again." >&2
 	exit 1
 fi
+gitleaks git --staged --redact --no-banner --config .gitleaks.toml . || exit 1
 
-exec gitleaks git --staged --redact --no-banner --config .gitleaks.toml .
+# Go doc comments, checked only when engine Go files are staged.
+if git diff --cached --name-only --diff-filter=ACMR -- 'mql/*.go' | grep -q .; then
+	if ! command -v golangci-lint >/dev/null 2>&1; then
+		echo "pre-commit: golangci-lint is not installed, so Go doc comments cannot be checked." >&2
+		echo "Install it from https://golangci-lint.run/welcome/install/, then commit again." >&2
+		exit 1
+	fi
+	(cd mql && golangci-lint run ./...) || exit 1
+fi

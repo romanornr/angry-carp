@@ -85,10 +85,17 @@ export async function runCommentStyle(request: CommentStyleRequest, ask: Ask): P
 	for (let index = 0; index < request.comments.length; index += concurrency) {
 		const batch = request.comments.slice(index, index + concurrency);
 		answered.push(...await Promise.all(batch.map(async comment => {
-			const result = await ask({ file: comment.path, comment: comment.text.join('\n'), code_after: comment.codeAfter, package_doc: comment.packageDoc }, questions);
+			// Go requires a doc comment on each exported name, and saying what the name does is its job.
+			const names = comment.exportedGoDoc ? questionNames.filter(name => name !== 'restates_code') : questionNames;
+			const result = await ask({ file: comment.path, comment: comment.text.join('\n'), code_after: comment.codeAfter, package_doc: comment.packageDoc },
+				Object.fromEntries(names.map(name => [name, questions[name]])));
 			cost += costOf(result);
 
-			const flags = questionNames.filter(name => result.answers[name].noul >= flagProbability).map(name => ({ name, probability: result.answers[name].noul }));
+			const flags = names.flatMap(name => {
+				const probability = result.answers[name]?.noul ?? 0;
+
+				return probability >= flagProbability ? [{ name, probability }] : [];
+			});
 
 			return { ...comment, result, flags };
 		})));

@@ -29,6 +29,8 @@ npm run mql:check      # run Go vet on the engine
 
 `npm ci` switches on a pre-commit hook that runs [gitleaks](https://github.com/gitleaks/gitleaks) on staged changes. It blocks commits containing API keys or other secrets and masks them in its output. Install gitleaks itself once, since npm cannot. [.gitleaks.toml](.gitleaks.toml) adds rules for keys the defaults miss, such as OpenRouter's.
 
+When staged changes touch Go files in `mql/`, the hook also runs [golangci-lint](https://golangci-lint.run/welcome/install/) with [mql/.golangci.yml](mql/.golangci.yml). It checks Go's doc comment convention: every exported name has a comment that starts with that name. Install golangci-lint once as well.
+
 ## Conventions
 
 - TypeScript follows the [style guide](docs/typescript-style.md).

@@ -1,12 +1,15 @@
 // Finds comments in TypeScript and Go source, and checks style rules plain code can measure.
 // Judgments code cannot make, such as jargon or restated code, go to Jev in check.ts.
 
-export type CommentBlock = { path: string; line: number; endLine: number; kind: 'line' | 'block' | 'doc'; overview: boolean; text: string[]; codeAfter: string };
-export type Issue = { rule: 'wrapped_sentence' | 'semicolon' | 'doc_path' | 'too_long' | 'uneven_lines'; detail: string };
+export type CommentBlock = { path: string; line: number; endLine: number; kind: 'line' | 'block' | 'doc'; overview: boolean; exportedGoDoc: boolean; text: string[]; codeAfter: string };
+export type Issue = { rule: 'wrapped_sentence' | 'semicolon' | 'doc_path' | 'too_long' | 'not_telegraphic' | 'uneven_lines'; detail: string };
 
 const maxInlineLines = 4;
 const minLineRatio = 0.85;
 const urlOnly = /^https?:\/\/\S+$/;
+
+// Go declares an exported name with a capital first letter, including methods.
+const exportedGoDeclaration = /^(?:func (?:\([^)]*\) )?|type |const |var )\p{Lu}/u;
 const listItem = /^(?:[-*] |\d+\. )/;
 
 // Tool directives and licence notices follow their own required formats.
@@ -55,7 +58,8 @@ export function findComments(path: string, content: string): CommentBlock[] {
 		if (text.length === 0 || exempt.test(text.join('\n'))) continue;
 
 		const codeAfter = lines.slice(i).filter(line => line.trim() !== '').slice(0, 12).join('\n');
-		blocks.push({ path, line: start + 1, endLine: i, kind, overview: !seenCode, text, codeAfter });
+		const exportedGoDoc = path.endsWith('.go') && exportedGoDeclaration.test(lines[i] ?? '');
+		blocks.push({ path, line: start + 1, endLine: i, kind, overview: !seenCode, exportedGoDoc, text, codeAfter });
 	}
 
 	return blocks;
@@ -74,6 +78,11 @@ function proseLines(text: string[]): string[] {
 	return prose;
 }
 
+// Telegraphic style drops these where meaning survives. Two or more in one comment is a flag.
+// A word list cannot tell when one is needed, such as "the first link", so it names them and people decide.
+const droppable = new Set(['a', 'an', 'the', 'just', 'really', 'basically', 'actually', 'simply', 'very', 'quite', 'still', 'own']);
+const minDroppable = 2;
+
 export function codeIssues(block: CommentBlock): Issue[] {
 	const prose = proseLines(block.text);
 	const issues: Issue[] = [];
@@ -91,6 +100,16 @@ export function codeIssues(block: CommentBlock): Issue[] {
 	if (docPath) issues.push({ rule: 'doc_path', detail: `Points to ${docPath[0]}. State the reason in the comment instead.` });
 
 	if (!block.overview && block.kind !== 'doc' && prose.length > maxInlineLines) issues.push({ rule: 'too_long', detail: `${prose.length} lines of text inside code, above ${maxInlineLines}. Links do not count.` });
+
+	// Code spans and quoted strings are data, not prose.
+	const words = prose.join(' ').replace(/`[^`]*`|"[^"]*"/g, ' ').toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
+	const counts = new Map<string, number>();
+
+	for (const word of words) if (droppable.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
+
+	if ([...counts.values()].reduce((sum, count) => sum + count, 0) >= minDroppable) {
+		issues.push({ rule: 'not_telegraphic', detail: `Drop where meaning survives: ${[...counts].map(([word, count]) => `${word} ×${count}`).join(', ')}.` });
+	}
 
 	if (prose.length >= 2 && !block.text.some(line => listItem.test(line) || line.startsWith('```'))) {
 		const lengths = prose.map(line => line.length);

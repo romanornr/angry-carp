@@ -23,8 +23,8 @@ test('passes an even, one-sentence-per-line comment inside code', () => {
 test('flags a sentence wrapped onto the next line, and uneven lines', () => {
 	const source = [
 		'const x = 1;',
-		'// Each MQL scope receives a unique CEL binding. Evaluation stops at the first true',
-		'// element. Only an outer loop produces witnesses.',
+		'// Each MQL scope receives unique CEL binding. Evaluation stops at first true',
+		'// element. Only outer loop produces witnesses.',
 		'run();',
 	].join('\n');
 
@@ -67,4 +67,12 @@ test('comment rules import nothing', async () => {
 	const source = await readFile(new URL('comments.ts', import.meta.url), 'utf8');
 
 	assert.doesNotMatch(source, /^import /m);
+});
+
+test('flags articles and filler for telegraphic style, ignoring code spans and quotes', () => {
+	assert.deepEqual(rules('run();\n// Evaluates the right side only when the left side does not decide.\nrun();'), [['not_telegraphic']]);
+	assert.deepEqual(rules('run();\n// Evaluates right side only when left side does not decide.\nrun();'), [[]]);
+	assert.deepEqual(rules('run();\n// Returns `the a` or "the an", never empty string.\nrun();'), [[]]);
+	const [block] = findComments('x.ts', 'run();\n// The cost of the search is just a guess.\nrun();');
+	assert.equal(block === undefined ? '' : codeIssues(block).find(issue => issue.rule === 'not_telegraphic')?.detail, 'Drop where meaning survives: the ×2, just ×1, a ×1.');
 });

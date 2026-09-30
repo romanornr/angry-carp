@@ -28,3 +28,22 @@ test('reports code issues and Jev answers above the threshold, one request per c
 	assert.doesNotMatch(report.findings[0] ?? '', /jargon/);
 	assert.match(report.findings[1] ?? '', /jargon: uses a term a newcomer would need to look up \(Jev, 0\.90\)/);
 });
+
+test('does not ask whether a Go doc comment on an exported name restates the code', async () => {
+	const source = 'package mql\n\n// Kind returns "match".\nfunc (Matched) Kind() string { return "match" }\n\n// Keeps each lookup short.\nfunc lookup() {}\n';
+	const blocks = findComments('evaluate.go', source);
+	assert.deepEqual(blocks.map(block => block.exportedGoDoc), [true, false]);
+	const request: CommentStyleRequest = { pack: 'comment-style/test', comments: blocks.map(block => ({ ...block, issues: codeIssues(block), packageDoc: '' })) };
+	const asked: string[][] = [];
+
+	await runCommentStyle(request, jev('test-key', async (_url, init) => {
+		const body: unknown = JSON.parse(String(init?.body));
+		const questions = typeof body === 'object' && body !== null && 'questions' in body && typeof body.questions === 'object' && body.questions !== null ? Object.keys(body.questions) : [];
+		asked.push(questions);
+
+		return Response.json({ model: 'jev', answers: Object.fromEntries(questions.map(name => [name, { type: 'noul', noul: 0.1 }])),
+			usage: { input_tokens: 10, output_tokens: 1, cost: 0.0001 } });
+	}));
+
+	assert.deepEqual(asked.map(names => names.includes('restates_code')), [false, true]);
+});

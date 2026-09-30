@@ -45,11 +45,12 @@ Plain code checks the measurable rules, with no Jev request:
 - `doc_path`: the comment points to a document or ADR instead of stating the reason.
 - `too_long`: more than 4 lines of text inside code. Lines holding only a link, file overviews and `/** */` contracts are exempt.
 - `uneven_lines`: line lengths differ by more than 15%. Rebalance the sentences so the block reads evenly.
+- `not_telegraphic`: two or more articles or filler words, such as "the", "a" or "just". Drop them where meaning survives. The check names the words and cannot tell when one is needed.
 
 Jev judges what code cannot, one request per comment, with the code that follows it:
 
 - `jargon`: a term a newcomer would need to look up.
-- `restates_code`: only repeats what the code does.
+- `restates_code`: only repeats what the code does. Not asked for a Go doc comment directly above an exported name, since Go requires one there.
 - `status`: describes status or progress instead of a lasting fact.
 - `unexplained_source`: cites a source without saying which idea it takes.
 
