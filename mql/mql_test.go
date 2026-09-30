@@ -305,7 +305,8 @@ func TestDecidedOperandsSkipExpensiveWork(t *testing.T) {
 			"href_url.fragment": present(fragment, id), "href_url.path": present("/about", id),
 		}})
 	}
-	scan := `any(strings.scan_base64(.href_url.fragment), . == "x")`
+	// Each decoded fragment costs about 6 million units to search, so three exceed the budget.
+	scan := `any(strings.scan_base64(.href_url.fragment), regex.icontains(., 'x[a-z]{0,300}y'))`
 	for _, tc := range []struct {
 		source  string
 		inbound bool

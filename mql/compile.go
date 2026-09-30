@@ -1,5 +1,3 @@
-// Package mql imports a documented subset of Sublime MQL into CEL-Go.
-// It evaluates explicit evidence locally, without extracting mail or assigning verdicts.
 package mql
 
 import (
@@ -11,11 +9,16 @@ import (
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 )
 
+// Version names the result report format, and callers reject reports with any other value.
 const Version = "mql-subset-2"
-const evaluationCostLimit = 200_000
 
-// Rule keeps original MQL and attribution. Revision and Path describe the source
-// supplied by the caller; the engine does not authenticate a remote repository.
+// One cost unit is one step of Go's regex engine over one input byte, its worst case.
+// At worst 10 million units took about 0.1 seconds on a desktop, with a 1024-byte pattern.
+// Decision and explanation each get this budget, and the 2-second deadline still applies.
+const evaluationCostLimit = 10_000_000
+
+// Rule is one detection rule as published upstream, with the revision and path it came from.
+// Revision and Path come from the caller, and the engine does not verify either of them.
 type Rule struct {
 	ID       string `json:"id" yaml:"id"`
 	Name     string `json:"name" yaml:"name"`
@@ -32,7 +35,10 @@ type Program struct {
 	witnesses []witnessProgram
 }
 
+// Rule returns the rule this program was compiled from.
 func (p *Program) Rule() Rule { return p.rule }
+
+// Requirements lists the evidence fields and functions this program reads.
 func (p *Program) Requirements() Requirements {
 	return Requirements{Fields: append([]string{}, p.needed.Fields...), Functions: append([]string{}, p.needed.Functions...)}
 }
@@ -66,8 +72,8 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		if ast.NodeCount(native) > maxCELNodes {
 			return nil, fmt.Errorf("generated expression exceeds node limit")
 		}
-		// Checking mutates expressions. Give each executable its own tree and IDs,
-		// retaining locations when a source expression occurs in more than one place.
+		// Checking changes expressions in place, so each program gets its own copy of the tree.
+		// Copies keep source locations, even when one rule expression appears in several places.
 		// https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/cel/optimizer.go#L80-L129
 		copied := c.factory.CopyExpr(expression)
 		info := ast.NewSourceInfo(source)

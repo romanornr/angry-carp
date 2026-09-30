@@ -12,10 +12,9 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 )
 
-// Sublime's default scanner uses standard, padded Base64 with ASCII/UTF-8
-// output and multiline joining. Candidate selection is an independent
-// implementation checked against the synthetic upstream fixtures in testdata.
-// Go's maintained encoding/base64 owns decoding, including padding validation.
+// Sublime's default Base64 scanner uses the standard padded alphabet and joins lines first.
+// Finding candidates is our own code, checked against Sublime's answers for synthetic messages.
+// Go's standard encoding/base64 package does the decoding, including checking the padding.
 // https://docs.sublime.security/docs/strings-module#scan_base64
 var base64Candidates = regexp.MustCompile(`[A-Za-z0-9+/]{6,}(?:\r?\n[A-Za-z0-9+/]+)*(?:\r?\n)?=*`)
 
@@ -25,7 +24,7 @@ func scanBase64(value ref.Val) ref.Val {
 		return types.NewErr("expected scanner string")
 	}
 	if len(text) > maxStringBytes {
-		return types.NewErr("scanner input exceeds string limit")
+		return types.WrapErr(errInputLimit)
 	}
 	decoded := []string{}
 	appendDecoded := func(token string) bool {
@@ -45,7 +44,7 @@ func scanBase64(value ref.Val) ref.Val {
 			}
 		}
 		if len(decoded) > 512 {
-			return types.NewErr("too many decoded Base64 strings")
+			return types.WrapErr(errInputLimit)
 		}
 	}
 	return types.DefaultTypeAdapter.NativeToValue(decoded)

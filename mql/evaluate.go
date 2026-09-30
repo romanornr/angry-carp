@@ -15,63 +15,93 @@ import (
 	"cel.dev/cel-go/interpreter"
 )
 
-// Outcome is a closed set of engine results. A match is not a phishing verdict.
-// The structured result design follows Protovalidate's IDs and separate failures:
+// Outcome is one of five engine results, and a match is never a phishing verdict.
+// Separate types for results and failures follow Protovalidate's validator design.
 // https://github.com/bufbuild/protovalidate-go/blob/8a2ad0560bc96cec15ab69092616b0e2c85733d7/validator.go#L45-L52
 type Outcome interface {
+	// Kind names the result in JSON: match, no_match, null, incomplete or evaluation_error.
 	Kind() string
 	outcome()
 }
 
-// When explanation fails after a decided match, the match stands with no witnesses and a failure reason.
-// Missing witnesses then mean "not explained", never that no links were involved in the match.
+// Matched means rule condition is true. Witnesses name links behind match.
+// If explanation fails, match stands with no witnesses and failure reason.
+// Missing witnesses then mean "not explained", never "no links involved".
 type Matched struct {
 	Inputs            []EvidenceReference `json:"inputs"`
 	Witnesses         []Witness           `json:"witnesses"`
 	WitnessesComplete bool                `json:"witnesses_complete"`
-	WitnessFailure    string              `json:"witness_failure,omitempty"`
+	WitnessFailure    Failure             `json:"witness_failure,omitempty"`
 }
 
+// Kind returns "match".
 func (Matched) Kind() string { return "match" }
 func (Matched) outcome()     {}
 
+// NoMatch means the rule condition is false, which does not make the email safe.
 type NoMatch struct{}
 
+// Kind returns "no_match".
 func (NoMatch) Kind() string { return "no_match" }
 func (NoMatch) outcome()     {}
 
+// Null means evaluation finished with MQL null, such as a comparison with a missing value.
 type Null struct{}
 
+// Kind returns "null".
 func (Null) Kind() string { return "null" }
 func (Null) outcome()     {}
 
+// Incomplete means a field the rule needs was not supplied, so the rule did not run.
 type Incomplete struct {
 	Missing []MissingField `json:"missing"`
 }
 
+// Kind returns "incomplete".
 func (Incomplete) Kind() string { return "incomplete" }
 func (Incomplete) outcome()     {}
 
+// EvaluationError means evaluation stopped, such as on the cost limit or the deadline.
 type EvaluationError struct {
-	Reason string `json:"reason"`
+	Reason Failure `json:"reason"`
 }
 
+// Failure says why evaluation or explanation stopped, from a closed set of reasons.
+type Failure string
+
+// Input limits are rule-driven, such as a pattern read from evidence that exceeds 1024 bytes.
+// Internal means an engine bug, since generated programs guard every other runtime error.
+const (
+	FailureCostLimit  Failure = "cost_limit"
+	FailureInputLimit Failure = "input_limit"
+	FailureDeadline   Failure = "deadline"
+	FailureCancelled  Failure = "cancelled"
+	FailureInternal   Failure = "internal"
+)
+
+// Kind returns "evaluation_error".
 func (EvaluationError) Kind() string { return "evaluation_error" }
 func (EvaluationError) outcome()     {}
 
+// EvidenceReference names a field the rule read and the evidence IDs behind its value.
 type EvidenceReference struct {
 	Field       string   `json:"field"`
 	EvidenceIDs []string `json:"evidence_ids"`
 }
+
+// MissingField names a field the rule needed and why the caller could not supply it.
 type MissingField struct {
 	Field  string `json:"field"`
 	Reason string `json:"reason"`
 }
+
+// Witness lists the links that satisfied one any() over body.links, at its place in the rule.
 type Witness struct {
 	SourceOffset int      `json:"source_offset"`
 	EvidenceIDs  []string `json:"evidence_ids"`
 }
 
+// Result is one rule outcome, tagged with the rule ID and its source revision.
 type Result struct {
 	RuleID   string
 	Revision string
@@ -81,6 +111,7 @@ type Result struct {
 // Outcome returns the evaluation outcome, or nil for an uninitialized result.
 func (r Result) Outcome() Outcome { return r.outcome }
 
+// MarshalJSON writes the outcome with its kind, so readers can tell the five results apart.
 func (r Result) MarshalJSON() ([]byte, error) {
 	if r.outcome == nil {
 		return nil, fmt.Errorf("result requires an outcome")
@@ -93,16 +124,16 @@ func (r Result) MarshalJSON() ([]byte, error) {
 	}{r.RuleID, r.Revision, r.outcome.Kind(), r.outcome})
 }
 
-// Evaluate requires complete extraction for every referenced field, including
-// every link's referenced fields. This conservative precondition applies before
-// boolean short-circuiting and is separate from MQL's null semantics.
+// Evaluate needs every field the rule reads, including each link's fields, before it starts.
+// A missing field makes the result incomplete, even in a branch that would never run.
+// This check is stricter than MQL null, which covers values the caller did supply.
 func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 	result := Result{RuleID: p.rule.ID, Revision: p.rule.Revision}
 	finish := func(outcome Outcome) Result { result.outcome = outcome; return result }
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if ctx.Err() != nil {
-		return finish(EvaluationError{ctx.Err().Error()})
+		return finish(EvaluationError{failureOf(ctx, ctx.Err())})
 	}
 	activation, inputs, links, missing := p.prepare(message)
 	if len(missing) != 0 {
@@ -118,10 +149,10 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 			return nil, err
 		}
 		if details != nil && details.ActualCost() != nil {
+			if *details.ActualCost() > evaluationCostLimit-*spent {
+				return nil, errBudgetExceeded
+			}
 			*spent += *details.ActualCost()
-		}
-		if *spent > evaluationCostLimit {
-			return nil, errBudgetExceeded
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -131,7 +162,7 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 	var decisionCost, explanationCost uint64
 	value, err := eval(p.program, &decisionCost)
 	if err != nil {
-		return finish(EvaluationError{err.Error()})
+		return finish(EvaluationError{failureOf(ctx, err)})
 	}
 	switch value {
 	case types.Int(0):
@@ -140,25 +171,25 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence) Result {
 		return finish(Null{})
 	case types.Int(1):
 	default:
-		return finish(EvaluationError{"invalid generated truth value"})
+		return finish(EvaluationError{FailureInternal})
 	}
 	matched := Matched{Inputs: inputs, Witnesses: []Witness{}, WitnessesComplete: true}
 	for _, witness := range p.witnesses {
 		values, err := eval(witness.program, &explanationCost)
 		if err != nil {
-			matched.Witnesses, matched.WitnessesComplete, matched.WitnessFailure = []Witness{}, false, witnessFailure(ctx, err)
+			matched.Witnesses, matched.WitnessesComplete, matched.WitnessFailure = []Witness{}, false, failureOf(ctx, err)
 			return finish(matched)
 		}
 		list, ok := values.(traits.Lister)
 		if !ok {
-			return finish(EvaluationError{"invalid witness result"})
+			return finish(EvaluationError{FailureInternal})
 		}
 		ids := []string{}
 		index := 0
 		for it := list.Iterator(); it.HasNext() == types.True; index++ {
 			value := it.Next()
 			if index >= len(links) {
-				return finish(EvaluationError{"invalid witness index"})
+				return finish(EvaluationError{FailureInternal})
 			}
 			if value == types.Int(1) {
 				ids = append(ids, links[index].id)
@@ -244,19 +275,24 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 	return map[string]any{"fields": fields, "truths": truths, "queries": queries, "links": linkValues, "links_present": linksPresent}, inputs, links, missing
 }
 
-var errBudgetExceeded = errors.New("evaluation cost limit exceeded")
+// CEL functions return these wrapped in types.WrapErr, so failureOf can tell them apart.
+var (
+	errBudgetExceeded = errors.New("evaluation cost limit exceeded")
+	errInputLimit     = errors.New("evaluation input limit exceeded")
+)
 
-// Explanation evaluates branches the decision skipped, so it can fail where the decision did not.
-// Example: an oversized pattern in a branch that short-circuiting made irrelevant to the result.
-func witnessFailure(ctx context.Context, err error) string {
+// Classifies by error type, never by message text, for decision and explanation alike.
+func failureOf(ctx context.Context, err error) Failure {
 	var cancelled interpreter.EvalCancelledError
 	switch {
 	case errors.Is(err, errBudgetExceeded), errors.As(err, &cancelled) && cancelled.Cause == interpreter.CostLimitExceeded:
-		return "cost_limit"
+		return FailureCostLimit
+	case errors.Is(err, errInputLimit):
+		return FailureInputLimit
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return "deadline"
+		return FailureDeadline
 	case ctx.Err() != nil:
-		return "cancelled"
+		return FailureCancelled
 	}
-	return "evaluation_error"
+	return FailureInternal
 }

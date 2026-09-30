@@ -139,7 +139,8 @@ func TestSubstringLimitsAndInvalidArguments(t *testing.T) {
 		{`strings.icontains(sender.display_name, sender.email.domain.domain, 'x')`, "x", strings.Repeat("a", 1025), "match"},
 		{`strings.icontains(sender.display_name, 'x', sender.email.domain.domain)`, "x", strings.Repeat("a", 1025), "match"},
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, strings.Repeat("x", 16384), strings.Repeat("a", 1024), "evaluation_error"},
-		{`strings.icontains(sender.display_name, sender.email.domain.domain, sender.email.domain.domain, sender.email.domain.domain)`, strings.Repeat("x", 4000), strings.Repeat("a", 20), "evaluation_error"},
+		// Each search fits the budget alone, and three of them do not.
+		{`strings.icontains(sender.display_name, sender.email.domain.domain, sender.email.domain.domain, sender.email.domain.domain)`, strings.Repeat("x", 16384), strings.Repeat("a", 300), "evaluation_error"},
 	} {
 		got := compile(t, tc.source).Evaluate(context.Background(), evidence(t, map[string]any{
 			"sender.display_name": present(tc.text, "from"), "sender.email.domain.domain": present(tc.pattern, "from"),

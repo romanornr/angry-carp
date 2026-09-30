@@ -1,8 +1,9 @@
 package mql
 
-// The evidence boundary keeps unavailable extraction distinct from an established
-// missing value. The latter is MQL null; the former prevents evaluation. No
-// provenance supplied here is independently authenticated by this evaluator.
+// Evidence separates a missing value from a value the caller could not extract.
+// A missing value is MQL null, and the rule still runs with that null value.
+// A value the caller could not extract stops evaluation, which reports incomplete.
+// This package does not verify where any of the caller's evidence came from.
 
 import (
 	"bytes"
@@ -13,12 +14,13 @@ import (
 	"unicode/utf8"
 )
 
+// MaxEvidenceBytes limits the evidence JSON for one message.
 const MaxEvidenceBytes = 1024 * 1024
 const maxStringBytes = 16 * 1024
 const maxLinks = 512
 
-// Every MQL path accepted by evidence protocol version 1, with its value kind.
-// Decoding, translation, and evaluation all read these tables.
+// Fields the evidence may contain, with the kind of value each one holds.
+// Decoding, translation and evaluation all read these same two tables.
 var rootFields = map[string]valueKind{
 	"type.inbound":                        booleanValue,
 	"recipients.to[0].email.domain.valid": booleanValue,
@@ -26,6 +28,8 @@ var rootFields = map[string]valueKind{
 	"sender.display_name":                 stringValue,
 	"sender.email.domain.domain":          stringValue,
 	"sender.email.domain.root_domain":     stringValue,
+	"subject.base":                        stringValue,
+	"body.html.raw":                       stringValue,
 	"body.links":                          linksValue,
 }
 var linkFields = map[string]valueKind{
@@ -34,6 +38,9 @@ var linkFields = map[string]valueKind{
 	"href_url.fragment":             stringValue,
 	"href_url.domain.domain":        stringValue,
 	"href_url.query_params_decoded": queryValue,
+	"href_url.query_params":         stringValue,
+	"href_url.domain.root_domain":   stringValue,
+	"display_text":                  stringValue,
 }
 
 type datum interface{ isDatum() }
@@ -79,8 +86,8 @@ type link struct {
 	fields map[string]inputField
 }
 
-// Evidence is immutable after DecodeEvidence. Its zero value has no available
-// fields; it never asserts that missing input means an absent email field.
+// Evidence holds one message's fields, and it is read-only after DecodeEvidence.
+// Its zero value supplies no fields, so every rule that reads a field is incomplete.
 type Evidence struct{ fields map[string]inputField }
 
 type wireMessage struct {
@@ -265,7 +272,7 @@ func strictJSON(data []byte, target any) error {
 	return nil
 }
 
-// Reject duplicate keys, noncanonical key spelling, and deep structures.
+// Reject duplicate keys, keys that can be spelled more than one way, and deeply nested data.
 // encoding/json alone keeps the last duplicate, which loses evidence ambiguity.
 func checkJSON(data []byte) error {
 	d := json.NewDecoder(bytes.NewReader(data))

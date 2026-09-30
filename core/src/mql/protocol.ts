@@ -1,7 +1,8 @@
 /**
- * Validates the Go CLI's report before it enters analysis. Go owns the evidence protocol version 1 and result reports mql-subset-2.
- * The real-binary integration tests exercise this receiving schema against it.
- * Summaries deliberately omit rule text and diagnostics from model disclosure.
+ * Checks the Go engine's report before analysis uses it.
+ * Go defines evidence version 1 and the mql-subset-2 report.
+ * Tests run the real engine binary against this schema.
+ * Summaries hide rule text and diagnostics from the model.
  */
 import * as v from 'valibot';
 
@@ -14,6 +15,7 @@ export type DecodedQuery = { key: string; values: string[] }[];
 type Link = { evidence_id: string; fields: {
   'href_url.fragment': EvidenceField<string>; 'href_url.query_params_decoded': EvidenceField<DecodedQuery>;
   'href_url.url': EvidenceField<string>; 'href_url.path': EvidenceField<string>; 'href_url.domain.domain': EvidenceField<string>;
+  'href_url.query_params': EvidenceField<string>; 'href_url.domain.root_domain': EvidenceField<string>; 'display_text': EvidenceField<string>;
 } };
 
 export type MqlEvidence = { version: 1; fields: {
@@ -23,6 +25,8 @@ export type MqlEvidence = { version: 1; fields: {
   'sender.display_name': EvidenceField<string>;
   'sender.email.domain.domain': EvidenceField<string>;
   'sender.email.domain.root_domain': EvidenceField<string>;
+  'subject.base': EvidenceField<string>;
+  'body.html.raw': EvidenceField<string>;
   'body.links': EvidenceField<Link[]>;
 } };
 
@@ -30,14 +34,17 @@ const identifier = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
 const strings = v.array(v.string());
 const reference = v.strictObject({ field: v.string(), evidence_ids: strings });
 const common = { rule_id: identifier, revision: identifier };
+
+// Mirrors the engine's Failure constants, and any other reason fails report validation.
+const failure = v.picklist(['cost_limit', 'input_limit', 'deadline', 'cancelled', 'internal']);
 const resultSchema = v.variant('kind', [
   v.strictObject({ ...common, kind: v.literal('match'), details: v.strictObject({ inputs: v.array(reference),
     witnesses: v.array(v.strictObject({ source_offset: v.pipe(v.number(), v.integer(), v.minValue(0)), evidence_ids: strings })), witnesses_complete: v.boolean(),
-    witness_failure: v.optional(v.picklist(['cost_limit', 'deadline', 'cancelled', 'evaluation_error'])) }) }),
+    witness_failure: v.optional(failure) }) }),
   v.strictObject({ ...common, kind: v.literal('no_match'), details: v.strictObject({}) }),
   v.strictObject({ ...common, kind: v.literal('null'), details: v.strictObject({}) }),
   v.strictObject({ ...common, kind: v.literal('incomplete'), details: v.strictObject({ missing: v.array(v.strictObject({ field: v.string(), reason: v.string() })) }) }),
-  v.strictObject({ ...common, kind: v.literal('evaluation_error'), details: v.strictObject({ reason: v.string() }) }),
+  v.strictObject({ ...common, kind: v.literal('evaluation_error'), details: v.strictObject({ reason: failure }) }),
 ]);
 const reportSchema = v.strictObject({
   engine_version: v.literal('mql-subset-2'),
@@ -60,7 +67,7 @@ export type MqlEvaluation = { kind: 'not_requested' }
 export type MqlExecution = Exclude<MqlEvaluation, { kind: 'not_requested' }>;
 export type MqlEvaluator = (message: MqlEvidence, signal: AbortSignal) => Promise<MqlExecution>;
 
-/** Check cross-record identities as well as shape; never accept invented evidence IDs. */
+/** Checks that results match the listed rules, not only their shape. Evidence IDs must exist in the message. */
 export function parseMqlReport(value: unknown, message: MqlEvidence, revision: string): MqlExecution {
   const parsed = v.safeParse(reportSchema, value);
   if (!parsed.success) return { kind: 'unavailable', reason: 'invalid_report' };

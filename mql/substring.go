@@ -8,8 +8,8 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 )
 
-// Dynamic needles retain the same RE2 folding as literal strings.icontains.
-// MQL's null-pattern rule is documented at:
+// Patterns taken from evidence fields ignore case the same way literal patterns do.
+// MQL's rule for null patterns is documented at the Sublime link below:
 // https://docs.sublime.security/docs/strings-module#contains--icontains
 func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
 	b := expressionBuilder{c, n.position()}
@@ -52,8 +52,8 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 		b.choose(found, b.integer(1), b.integer(0)), b.integer(2))}, nil
 }
 
-// A quoted literal compiles to at most one rune instruction per input byte,
-// plus fixed overhead. Include compilation work as well as the input scan.
+// A quoted literal compiles to at most one regex step per input byte, plus a fixed amount.
+// The cost covers compiling the pattern as well as scanning all of the input text.
 func dynamicSubstringCost(source, pattern types.String) uint64 {
 	return uint64(len(source)+1)*uint64(len(pattern)+4) + uint64(len(pattern)+1)*8
 }
@@ -65,10 +65,10 @@ func matchDynamicSubstring(a, b ref.Val) ref.Val {
 		return types.NewErr("expected string arguments")
 	}
 	if len(pattern) > maxPatternBytes {
-		return types.NewErr("pattern exceeds 1024 bytes")
+		return types.WrapErr(errInputLimit)
 	}
-	if dynamicSubstringCost(source, pattern) > 1_000_000 {
-		return types.NewErr("pattern work limit exceeded")
+	if refused := overBudget(dynamicSubstringCost(source, pattern)); refused != nil {
+		return refused
 	}
 	re, err := regexp.Compile("(?i:" + regexp.QuoteMeta(string(pattern)) + ")")
 	if err != nil {

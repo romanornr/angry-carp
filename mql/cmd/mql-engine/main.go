@@ -115,8 +115,8 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	return encoder.Encode(result)
 }
 
-// A close cannot interrupt every inherited stdin descriptor. Keep cancellation
-// independent of the read; main exits even when the OS leaves that read blocked.
+// Closing stdin cannot interrupt every read, so cancellation never waits for the read.
+// main exits even when the operating system leaves that stdin read blocked forever.
 func readEvidence(ctx context.Context, input io.ReadCloser) ([]byte, error) {
 	type readResult struct {
 		data []byte

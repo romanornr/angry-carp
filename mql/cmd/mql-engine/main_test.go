@@ -184,7 +184,7 @@ func TestCoverageReportsGapsCompletionsAndUnreadableDocuments(t *testing.T) {
 	rules := map[string]string{
 		"supported.yml":  "type: rule\nid: a\nname: A\nsource: 'type.inbound and any(body.links, regex.icontains(.href_url.path, \"/wp-content\"))'\n",
 		"comparison.yml": "type: rule\nid: b\nname: B\nsource: 'type.inbound and length(body.links) > 2'\n",
-		"field.yml":      "type: rule\nid: c\nname: C\nsource: 'strings.icontains(subject.base, \"invoice\")'\n",
+		"field.yml":      "type: rule\nid: c\nname: C\nsource: 'strings.icontains(body.current_thread.text, \"invoice\")'\n",
 		"hosted.yml":     "type: rule\nid: d\nname: D\nsource: 'any(ml.nlu_classifier(body.current_thread.text).intents, .name == \"cred_theft\")'\n",
 		"invalid.yml":    "type: rule\nsource: [unclosed\n",
 	}
@@ -205,7 +205,7 @@ func TestCoverageReportsGapsCompletionsAndUnreadableDocuments(t *testing.T) {
 	if summary.Rules != 5 || summary.ScanUnavailable != 1 || summary.NoCapabilitiesDetected != 3 {
 		t.Fatalf("counts: %#v", summary)
 	}
-	if !reflect.DeepEqual(summary.CompletedBy, map[string]int{"construct:comparison": 1, "field:subject.base": 1}) {
+	if !reflect.DeepEqual(summary.CompletedBy, map[string]int{"construct:comparison": 1, "field:body.current_thread.text": 1}) {
 		t.Fatalf("completed by: %#v", summary.CompletedBy)
 	}
 	if summary.PredictionMisses != (predictionMiss{}) {

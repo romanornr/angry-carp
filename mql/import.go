@@ -11,10 +11,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// MaxRuleBytes limits one rule document, the YAML file as published upstream.
 const MaxRuleBytes = 128 * 1024
 
-// ImportYAML reads one unchanged upstream detection document. Other metadata is
-// allowed, but non-detection documents are rejected rather than executed as rules.
+// ImportYAML reads one detection rule document, exactly as published upstream.
+// Extra metadata is allowed, but documents that are not detection rules are rejected.
 // The digest covers the original YAML bytes, including metadata and comments.
 func ImportYAML(data []byte, revision, path string) (*Program, string, *Diagnostic) {
 	if len(data) > MaxRuleBytes {

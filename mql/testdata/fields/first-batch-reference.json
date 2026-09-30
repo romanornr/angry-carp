@@ -1,0 +1,345 @@
+{
+ "observed": "2026-09-29, Sublime analyzer https://analyzer.sublime.security/v0/messages/analyze, synthetic messages only",
+ "cases": [
+  {
+   "name": "plain-text-links",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Plain\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nSee https://sub.example.co.uk/a?x=1&x=2 and www.example.com/b\r\n\r\n",
+   "subject_base": "Plain",
+   "html_raw": null,
+   "links": [
+    {
+     "url": "https://sub.example.co.uk/a?x=1&x=2",
+     "display_text": null,
+     "query_params": "x=1&x=2",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "www.example.com/b",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    }
+   ]
+  },
+  {
+   "name": "subject-fwd_tag",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Fwd: [EXTERNAL] Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-german",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: AW: WG: Rechnung 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Rechnung 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-nospace",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re:Re:Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-plain",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-re",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re: Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-re_fw",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: RE: FW: Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-spaced",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject:   Re:   Invoice   123  \r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-tag_only",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: [SPAM] Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-tag_re",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: [EXT] Re: Invoice 123\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  },
+  {
+   "name": "subject-trailing_tag",
+   "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Invoice 123 [External]\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "subject_base": "Invoice 123 [External]",
+   "html_raw": "<html><body><p>Hello</p><a href=\"https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag\">Open the document</a> <a href=\"https://example.com/login\">https://example.com/login</a> <a href=\"https://EXAMPLE.org/p?empty=&flag\">   spaced   text   </a> <a href=\"http://192.0.2.10/x?q=1\"><img src=\"https://cdn.example.net/i.png\" alt=\"img\"></a></body></html>\r\n",
+   "links": [
+    {
+     "url": "https://sub.mail.example.co.uk/path/doc?b=2&a=1&a=3&c=%2Fx+y#frag",
+     "display_text": "Open the document",
+     "query_params": "b=2&a=1&a=3&c=%2Fx+y",
+     "root_domain": "example.co.uk"
+    },
+    {
+     "url": "https://example.com/login",
+     "display_text": null,
+     "query_params": null,
+     "root_domain": "example.com"
+    },
+    {
+     "url": "https://EXAMPLE.org/p?empty=&flag",
+     "display_text": "spaced text",
+     "query_params": "empty=&flag",
+     "root_domain": "example.org"
+    },
+    {
+     "url": "http://192.0.2.10/x?q=1",
+     "display_text": null,
+     "query_params": "q=1",
+     "root_domain": null
+    }
+   ]
+  }
+ ]
+}

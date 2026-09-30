@@ -26,7 +26,7 @@ type coveredRule struct {
 	Blocker    string          `json:"first_blocker,omitempty"`
 	ScanError  string          `json:"scan_error,omitempty"`
 	Needs      *mql.Needs      `json:"needs,omitempty"`
-	Gaps       []string        `json:"gaps,omitempty"`
+	Gaps       []mql.Gap       `json:"gaps,omitempty"`
 }
 
 // Counts are rules. Completions count rules without capability gaps whose only predicted gap is the key.
@@ -102,20 +102,20 @@ func summarizeCoverage(rules []coveredRule) coverageSummary {
 			summary.PredictionMisses.SupportedWithGaps++
 		case !supported && len(rule.Gaps) == 0:
 			summary.PredictionMisses.RejectedWithoutGaps++
-		case !supported && !slices.ContainsFunc(rule.Gaps, func(gap string) bool { return strings.HasPrefix(gap, "capability:") }):
+		case !supported && !slices.ContainsFunc(rule.Gaps, func(gap mql.Gap) bool { return gap.Kind == mql.GapCapability }):
 			switch len(rule.Gaps) {
 			case 1:
-				summary.CompletedBy[rule.Gaps[0]]++
+				summary.CompletedBy[rule.Gaps[0].String()]++
 			case 2:
-				summary.CompletedByPair[rule.Gaps[0]+" + "+rule.Gaps[1]]++
+				summary.CompletedByPair[rule.Gaps[0].String()+" + "+rule.Gaps[1].String()]++
 			}
 		}
 	}
 	return summary
 }
 
-// Groups the parser's first error for display. Parsers stop at their first error, so later blockers stay hidden.
-// It reads ANTLR's English messages, so the labels are presentation, not stable machine codes.
+// Groups the parser's first error for display, since later errors stay hidden behind it.
+// It reads ANTLR's English messages, so these labels are for people, not stable codes.
 func blockerGroup(d *mql.Diagnostic) string {
 	switch d.Code {
 	case "unsupported_rule":

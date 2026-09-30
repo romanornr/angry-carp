@@ -26,6 +26,9 @@ test('projection preserves top-level sender and link evidence, including quotes,
     'href_url.url': { state: 'present', value: 'https://target.example.com/redirect/redirect/?secret=1', evidence_ids: ['message/p0/html0'] },
     'href_url.path': { state: 'present', value: '/redirect/redirect/', evidence_ids: ['message/p0/html0'] },
     'href_url.domain.domain': { state: 'present', value: 'target.example.com', evidence_ids: ['message/p0/html0'] },
+    'href_url.query_params': { state: 'present', value: 'secret=1', evidence_ids: ['message/p0/html0'] },
+    'href_url.domain.root_domain': { state: 'present', value: 'example.com', evidence_ids: ['message/p0/html0'] },
+    'display_text': { state: 'absent', evidence_ids: ['message/p0/html0'] },
   } }] });
 });
 
@@ -112,4 +115,55 @@ test('query resource limits and unsupported key decoding remain unavailable', as
     assert.deepEqual(links.value[0].fields['href_url.query_params_decoded'], { state: 'unavailable',
       reason: query.startsWith('%00') ? 'query_key_decoding_unavailable' : 'engine_query_limit' });
   }
+});
+
+test('subject base, HTML source and link fields reproduce the synthetic upstream observations', async () => {
+  const nullableString = v.nullable(v.string());
+  const reference = v.parse(v.object({ cases: v.array(v.strictObject({ name: v.string(), eml: v.string(), subject_base: nullableString, html_raw: nullableString,
+    links: v.array(v.strictObject({ url: v.string(), display_text: nullableString, query_params: nullableString, root_domain: nullableString })) })) }),
+  JSON.parse(await readFile(new URL('../../../mql/testdata/fields/first-batch-reference.json', import.meta.url), 'utf8')));
+  const valueOf = (field: { state: string; value?: unknown }) => (field.state === 'present' ? field.value : field.state === 'absent' ? null : `unavailable:${field.state}`);
+
+  for (const fixture of reference.cases) {
+    const input = await project(fixture.eml);
+    assert.equal(valueOf(input.fields['subject.base']), fixture.subject_base, `${fixture.name} subject.base`);
+    assert.equal(valueOf(input.fields['body.html.raw']), fixture.html_raw, `${fixture.name} body.html.raw`);
+    const links = input.fields['body.links'];
+
+    if (links.state !== 'present') assert.fail(`${fixture.name} links`);
+
+    for (const expected of fixture.links) {
+      const link: (typeof links.value)[number] | undefined = links.value.find(({ fields }) => valueOf(fields['href_url.url']) === expected.url);
+      if (!link) assert.fail(`${fixture.name} missing ${expected.url}`);
+      assert.equal(valueOf(link.fields.display_text), expected.display_text, `${fixture.name} ${expected.url} display_text`);
+      assert.equal(valueOf(link.fields['href_url.query_params']), expected.query_params, `${fixture.name} ${expected.url} query_params`);
+      assert.equal(valueOf(link.fields['href_url.domain.root_domain']), expected.root_domain, `${fixture.name} ${expected.url} root_domain`);
+    }
+  }
+});
+
+test('unobserved subject markers and URL-shaped link text stay unavailable', async () => {
+  const input = await project('From: a@example.org\r\nSubject: SV: Faktura\r\nContent-Type: text/html\r\n\r\n<a href="https://example.com/">example.com/login</a>');
+  assert.deepEqual(input.fields['subject.base'], { state: 'unavailable', reason: 'subject_prefix_unverified' });
+  const links = input.fields['body.links'];
+  if (links.state !== 'present') assert.fail('links');
+  assert.deepEqual(links.value[0]?.fields.display_text, { state: 'unavailable', reason: 'display_text_url_form_unverified' });
+});
+
+test('plain-text links follow upstream extraction, including scheme-less hosts and email addresses', async () => {
+  const input = await project('From: a@example.org\r\nContent-Type: text/plain\r\n\r\nVisit www.example.com, see d.example.co.uk/login?x=1 or ftp://j.example.com/f and write g@Example.com\r\n');
+  const links = input.fields['body.links'];
+  if (links.state !== 'present') assert.fail(JSON.stringify(links));
+  const shown = links.value.map(({ fields }) => [fields['href_url.url'], fields['href_url.domain.root_domain'], fields['href_url.path']].map(field => (field.state === 'present' ? field.value : field.state)));
+  assert.deepEqual(shown, [
+    ['www.example.com', 'example.com', 'absent'],
+    ['d.example.co.uk/login?x=1', 'example.co.uk', '/login'],
+    ['j.example.com/f', 'example.com', '/f'],
+    ['g@Example.com', 'example.com', 'absent'],
+  ]);
+});
+
+test('plain text outside observed upstream behaviour leaves body.links unavailable', async () => {
+  const input = await project('From: a@example.org\r\nContent-Type: text/plain\r\n\r\nVisit bücher.de today\r\n');
+  assert.deepEqual(input.fields['body.links'], { state: 'unavailable', reason: 'body_extraction_incomplete' });
 });

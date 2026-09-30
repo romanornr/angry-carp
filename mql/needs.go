@@ -2,6 +2,7 @@ package mql
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -10,8 +11,8 @@ import (
 	"github.com/romanornr/angry-carp/mql/internal/syntax"
 )
 
-// Needs lists what a rule references, read from MQL tokens even when grammar cannot parse the rule.
-// It is a lexical inventory for planning, not a dependency analysis or a compatibility claim.
+// Needs lists what a rule refers to, read from its words even when the parser rejects it.
+// It helps plan engine work, and it does not prove the engine can run the rule.
 type Needs struct {
 	Functions    []string `json:"functions"`
 	Fields       []string `json:"fields"`
@@ -21,8 +22,8 @@ type Needs struct {
 	Capabilities []string `json:"capabilities"`
 }
 
-// Families whose functions depend on data or processing beyond the message fields themselves.
-// Prefixes are heuristics over Sublime function names, not a statement of where computation runs.
+// Function name prefixes for rules that need more than the email, such as sender history.
+// Matching by prefix is a heuristic, and says nothing about where that work would run.
 var capabilityPrefixes = []struct{ prefix, capability string }{
 	{"ml.", "model_inference"}, {"beta.ml_", "model_inference"}, {"beta.ocr", "model_inference"},
 	{"profile.", "profile_data"}, {"beta.profile.", "profile_data"},
@@ -74,7 +75,7 @@ func ScanNeeds(source string) (Needs, error) {
 				lists[name] = true
 				capabilities["named_lists"] = true
 			case name == "of" && call:
-				// Quorum, as in "2 of (a, b, c)": an operator, not a function.
+				// Quorum, as in "2 of (a, b, c)", is true when at least two conditions hold, so it is no function.
 				constructs["quorum_of"] = true
 			case call:
 				functions[name] = true
@@ -171,33 +172,55 @@ func supportedField(name string) bool {
 	return ok
 }
 
+// Gap is one feature this engine lacks for a rule, such as a function or a field.
+type Gap struct {
+	Kind GapKind `json:"kind"`
+	Name string  `json:"name"`
+}
+
+// GapKind groups gaps. Capability gaps need services outside the engine, such as a trained model.
+type GapKind string
+
+// Unreadable gaps are characters the parser could not read, such as a symbol MQL has and this engine lacks.
+const (
+	GapConstruct  GapKind = "construct"
+	GapFunction   GapKind = "function"
+	GapField      GapKind = "field"
+	GapUnreadable GapKind = "unreadable"
+	GapCapability GapKind = "capability"
+)
+
+// String writes a gap as kind:name, the label coverage reports count by.
+func (g Gap) String() string { return string(g.Kind) + ":" + g.Name }
+
 // Gaps predicts what this engine lacks to import a rule with these needs, one entry per missing feature.
-// Entries are kind:name, where kind is construct, function, field, unreadable or capability.
-func Gaps(needs Needs) []string {
-	gaps := set{}
+func Gaps(needs Needs) []Gap {
+	gaps := map[Gap]bool{}
 	for _, construct := range needs.Constructs {
-		gaps["construct:"+construct] = true
+		gaps[Gap{GapConstruct, construct}] = true
 	}
 	if len(needs.Lists) > 0 {
-		gaps["construct:named_list"] = true
+		gaps[Gap{GapConstruct, "named_list"}] = true
 	}
 	for _, text := range needs.Unreadable {
 		if _, named := constructText[text]; !named && text != "$" && text != "~" {
-			gaps["unreadable:"+text] = true
+			gaps[Gap{GapUnreadable, text}] = true
 		}
 	}
 	for _, function := range needs.Functions {
 		if !supportedFunctions[function] {
-			gaps["function:"+function] = true
+			gaps[Gap{GapFunction, function}] = true
 		}
 	}
 	for _, field := range needs.Fields {
 		if !supportedField(field) {
-			gaps["field:"+field] = true
+			gaps[Gap{GapField, field}] = true
 		}
 	}
 	for _, capability := range needs.Capabilities {
-		gaps["capability:"+capability] = true
+		gaps[Gap{GapCapability, capability}] = true
 	}
-	return gaps.sorted()
+	sorted := slices.Collect(maps.Keys(gaps))
+	slices.SortFunc(sorted, func(a, b Gap) int { return strings.Compare(a.String(), b.String()) })
+	return sorted
 }

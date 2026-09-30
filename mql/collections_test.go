@@ -3,6 +3,7 @@ package mql_test
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,12 +109,12 @@ func TestQueryMapAbsenceAndKeyCount(t *testing.T) {
 }
 
 func TestNestedCollectionCostLimit(t *testing.T) {
-	entries := make([]any, 512)
+	entries := make([]any, 128)
 	for i := range entries {
-		entries[i] = queryLink("link"+strconv.Itoa(i), "/wp-content", map[string]any{"key": "x", "values": []string{strings.Repeat("a", 1024)}})
+		entries[i] = queryLink("link"+strconv.Itoa(i), "/wp-content", map[string]any{"key": "x", "values": slices.Repeat([]string{strings.Repeat("a", 1024)}, 2)})
 	}
 	message := evidence(t, map[string]any{"body.links": present(entries, "body")})
-	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., 'missing')))`)
+	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., 'missing-missing-missing-missing-missing-missing-missing-missing-')))`)
 	got := p.Evaluate(context.Background(), message).Outcome()
 	if got.Kind() != "evaluation_error" {
 		t.Fatalf("nested work escaped budget: %#v", got)

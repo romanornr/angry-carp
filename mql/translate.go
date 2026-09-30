@@ -1,11 +1,10 @@
 package mql
 
-// Translate MQL syntax into CEL's own expression representation. The factory,
-// copying, ID traversal, source metadata, and checker are dependency APIs, not
-// local versions of CEL's compiler. The same APIs underpin CEL-Go policy composition:
+// Translates MQL syntax into CEL's own expression tree with CEL-Go's public building blocks.
+// Those same public building blocks also power the policy composer inside CEL-Go itself:
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/common/ast/factory.go#L20-L103
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/policy/composer.go#L158-L180
-// The MQL translation below is original code, not a port of Sublime's compiler.
+// The MQL translation below is original code, not a port of Sublime's own compiler.
 import (
 	"fmt"
 	"regexp"
@@ -83,8 +82,8 @@ func (c *compiler) fail(e expression, message string) *Diagnostic {
 	return diagnostic(c.source, e.position(), message)
 }
 
-// Each builder tags generated expressions with their original MQL location.
-// CEL offsets count Unicode code points; MQL diagnostics retain UTF-8 byte offsets.
+// Each builder tags generated expressions with their place in the original MQL text.
+// CEL counts that place in characters, while MQL diagnostics count it in bytes.
 type expressionBuilder struct {
 	compiler *compiler
 	offset   int
@@ -357,7 +356,7 @@ func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered
 	if source.kind == nullValue || len(patterns) == 0 {
 		return lowered{kind: booleanValue, expr: b.literal(types.Int(2))}, nil
 	}
-	name := fmt.Sprintf("pattern_%d", c.patterns)
+	name := fmt.Sprintf("mql_pattern_%d", c.patterns)
 	c.patterns++
 	if c.patterns > 64 {
 		return lowered{}, c.fail(n, "too many pattern functions")
@@ -369,8 +368,8 @@ func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered
 			if !ok {
 				return types.NewErr("expected string")
 			}
-			if uint64(len(text)+1)*patternWork > 1_000_000 {
-				return types.NewErr("pattern work limit exceeded")
+			if refused := overBudget(uint64(len(text)+1) * patternWork); refused != nil {
+				return refused
 			}
 			for _, pattern := range patterns {
 				if pattern.MatchString(string(text)) {

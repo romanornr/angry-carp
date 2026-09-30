@@ -1,7 +1,7 @@
 package mql
 
-// The translator consumes only these supported syntax forms. ANTLR owns the
-// parse tree; this tree keeps MQL positions and values independent of its runtime.
+// The translator reads only the MQL forms defined here, and rejects every other form.
+// ANTLR, the parser generator, owns the raw parse tree, and this tree stays independent of it.
 type expression interface{ position() int }
 type node struct{ offset int }
 

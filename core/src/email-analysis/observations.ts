@@ -62,7 +62,10 @@ export function observeMessage(message: ParsedMessage) {
   const names: { sourceId: string; value: string; context: HostObservation['context'] }[] = [];
   const gaps: CoverageGap[] = [...message.limitations];
   const text: { sourceId: string; context: HostObservation['context']; field: 'subject' | 'plain_body' | 'html_body'; unicode: ReturnType<typeof inspectDefaultIgnorables> }[] = [];
-  const links: { id: string; context: HostObservation['context']; destination: { original: string; path: string; hostname: string; fragment: string; query: string }; result: ReturnType<typeof inspectSignInLink> }[] = [];
+
+  // Anchor text is null for links found in plain text, which have no anchor.
+  const links: { id: string; context: HostObservation['context']; destination: { original: string; path: string; hostname: string; fragment: string; query: string };
+    anchorText: { text: string; truncated: boolean } | null; result: ReturnType<typeof inspectSignInLink> }[] = [];
   const recipients = new Map<string, { sourceId: string; address: string; domain: string }[]>();
   const incompleteRecipients = new Set<string>();
 
@@ -89,7 +92,7 @@ export function observeMessage(message: ParsedMessage) {
     }
   }
 
-  function inspectLink(original: string, observation: Pick<HostObservation, 'id' | 'context' | 'messageId'>) {
+  function inspectLink(original: string, observation: Pick<HostObservation, 'id' | 'context' | 'messageId'>, anchorText: { text: string; truncated: boolean } | null) {
     if (links.length >= 512) {
       if (!gaps.some(({ reason }) => reason === 'link_inspection_limit')) gaps.push({ sourceId: 'message', reason: 'link_inspection_limit' });
       return;
@@ -108,7 +111,7 @@ export function observeMessage(message: ParsedMessage) {
         gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_incomplete' });
       }
     }
-    links.push({ id: observation.id, context: observation.context, destination: { original, path: url.pathname, hostname: url.hostname, fragment: url.hash.slice(1), query: url.search.slice(1) }, result });
+    links.push({ id: observation.id, context: observation.context, destination: { original, path: url.pathname, hostname: url.hostname, fragment: url.hash.slice(1), query: url.search.slice(1) }, anchorText, result });
   }
 
   function add(observation: Omit<HostObservation, 'host'>, host: string) {
@@ -170,7 +173,10 @@ export function observeMessage(message: ParsedMessage) {
         if (occurrence.kind === 'image' && occurrence.alt) names.push({ sourceId: `${part.id}/html${occurrence.id}`, value: occurrence.alt, context });
         add({ id: `${part.id}/html${occurrence.id}`, sourceId: part.id, messageId: part.messageId,
           role, context, enclosingActionId }, reference.hostname);
-        if (reference.value !== null && role !== 'image') inspectLink(reference.value, { id: `${part.id}/html${occurrence.id}`, messageId: part.messageId, context });
+
+        if (reference.value !== null && occurrence.kind === 'anchor') {
+          inspectLink(reference.value, { id: `${part.id}/html${occurrence.id}`, messageId: part.messageId, context }, { text: occurrence.text, truncated: occurrence.textTruncated });
+        }
       }
     } else {
       // Recognize literal HTTP(S) references only.
@@ -188,7 +194,7 @@ export function observeMessage(message: ParsedMessage) {
         if (part.messageId !== 'message') context = 'embedded_message';
         add({ id: `${part.id}/text${match.index}`, sourceId: part.id, messageId: part.messageId,
           role: 'text-reference', context, enclosingActionId: null }, url.hostname);
-        inspectLink(match[0], { id: `${part.id}/text${match.index}`, messageId: part.messageId, context });
+        inspectLink(match[0], { id: `${part.id}/text${match.index}`, messageId: part.messageId, context }, null);
       }
 
       gaps.push({ sourceId: part.id, reason: 'plain_text_link_and_quote_boundaries_heuristic' });

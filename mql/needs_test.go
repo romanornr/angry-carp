@@ -116,8 +116,12 @@ func TestSupportedFunctionsCompile(t *testing.T) {
 func TestGapsNameEachMissingFeature(t *testing.T) {
 	got := mql.Gaps(scan(t, `2 of (subject.base =~ "x", sender.email.domain.root_domain in $org_domains, ml.nlu_classifier(body.current_thread.text).intents == 1)`))
 	want := []string{"capability:model_inference", "capability:named_lists", "construct:case_insensitive_equality", "construct:named_list", "construct:quorum_of",
-		"field:.intents", "field:body.current_thread.text", "field:subject.base", "function:ml.nlu_classifier"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got  %#v\nwant %#v", got, want)
+		"field:.intents", "field:body.current_thread.text", "function:ml.nlu_classifier"}
+	labels := []string{}
+	for _, gap := range got {
+		labels = append(labels, gap.String())
+	}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("got  %#v\nwant %#v", labels, want)
 	}
 }

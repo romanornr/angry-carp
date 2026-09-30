@@ -1,0 +1,122 @@
+[
+ {
+  "rule": "gophish_abuse_pixel_tracking",
+  "name": "double-quotes",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hi</p><img alt=\"\" style=\"display: none\" src=\"https://t.example.net/track?rid=abc123\">",
+  "expected": true
+ },
+ {
+  "rule": "gophish_abuse_pixel_tracking",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hi</p><img alt='' style='display: none' src='https://t.example.net/track?rid=abc123'>",
+  "expected": true
+ },
+ {
+  "rule": "gophish_abuse_pixel_tracking",
+  "name": "no-track",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hi</p><img alt='' style='display: none' src='https://t.example.net/pixel.png'>",
+  "expected": false
+ },
+ {
+  "rule": "link_hidden_span_split_url",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Go to https:/<span style=\"display:none\">ABC123XYZ</span>/example.com/login</p>",
+  "expected": true
+ },
+ {
+  "rule": "link_hidden_span_split_url",
+  "name": "visible-span",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Go to https:/<span style=\"color:red\">ABC123XYZ</span>/example.com/login</p>",
+  "expected": false
+ },
+ {
+  "rule": "link_telegraph",
+  "name": "graph-subdomain",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://sub.graph.org/page\">View</a>",
+  "expected": true
+ },
+ {
+  "rule": "link_telegraph",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://telegra.ph/Invoice-09-29\">View</a>",
+  "expected": true
+ },
+ {
+  "rule": "link_telegraph",
+  "name": "other-host",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://telegraph.example.com/page\">View</a>",
+  "expected": false
+ },
+ {
+  "rule": "open_redirect_meta_youtube",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://l.work.meta.com/l.php?u=https%3A%2F%2Fyoutube.com%2Flogout%3Fnext%3D1%26continue%3Dhttps%3A%2F%2Fexample.com\">Open</a>",
+  "expected": false
+ },
+ {
+  "rule": "open_redirect_meta_youtube",
+  "name": "match-literal",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://l.work.meta.com/l.php?u=https://youtube.com/logout&amp;continue=https://example.com\">Open</a>",
+  "expected": true
+ },
+ {
+  "rule": "open_redirect_meta_youtube",
+  "name": "no-logout",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://l.work.meta.com/l.php?u=https%3A%2F%2Fyoutube.com%2Fwatch%3Fcontinue%3Dhttps%3A%2F%2Fexample.com\">Open</a>",
+  "expected": false
+ },
+ {
+  "rule": "open_redirect_shibboleth",
+  "name": "login-path",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://sso.example.edu/Shibboleth.sso/Login?return=https://example.com/x\">Sign in</a>",
+  "expected": false
+ },
+ {
+  "rule": "open_redirect_shibboleth",
+  "name": "match-encoded",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://sso.example.edu/start?target=%2FShibboleth.sso%2fLogout%3Freturn%3dhttps%3A%2F%2Fexample.com\">Sign out</a>",
+  "expected": true
+ },
+ {
+  "rule": "open_redirect_shibboleth",
+  "name": "match-query",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://sso.example.edu/Shibboleth.sso/Logout?return=https://example.com/x\">Sign out</a>",
+  "expected": true
+ },
+ {
+  "rule": "open_redirect_youtube_google",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://www.youtube.com/logout?x=1&amp;continue=https://google.com/amp/s/example.com\">Watch</a>",
+  "expected": true
+ },
+ {
+  "rule": "open_redirect_youtube_google",
+  "name": "other-target",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Synthetic rule fixture\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<a href=\"https://www.youtube.com/logout?x=1&amp;continue=https://example.com/amp/s/x\">Watch</a>",
+  "expected": false
+ },
+ {
+  "rule": "recon_numeric_hex_subject",
+  "name": "match",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re: Invoice #12345678-deadbeef\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello</p>",
+  "expected": false
+ },
+ {
+  "rule": "recon_numeric_hex_subject",
+  "name": "match-whole",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re: #12345678-deadbeef\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello</p>",
+  "expected": true
+ },
+ {
+  "rule": "recon_numeric_hex_subject",
+  "name": "reply-only",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re: Invoice 12345678\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello</p>",
+  "expected": false
+ },
+ {
+  "rule": "recon_numeric_hex_subject",
+  "name": "short-number",
+  "eml": "From: sender@example.org\r\nTo: alex@example.com\r\nSubject: Re: Invoice #1234567-deadbeef\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello</p>",
+  "expected": false
+ }
+]

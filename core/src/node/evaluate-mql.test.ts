@@ -104,6 +104,23 @@ test('unchanged WordPress rule agrees with upstream on complete synthetic EML fi
   }
 });
 
+test('rules unlocked by the first field batch agree with upstream verdicts end to end', async () => {
+  const rulesDirectory = fileURLToPath(new URL('../../../mql/testdata/fields/rules', import.meta.url));
+  const fixtures = v.parse(v.array(v.strictObject({ rule: v.string(), name: v.string(), eml: v.string(), expected: v.boolean() })),
+    JSON.parse(await readFile(join(rulesDirectory, 'message-reference.json'), 'utf8')));
+  const evaluate = createMqlEvaluator({ executable: binary, rulesDirectory, revision });
+
+  for (const fixture of fixtures) {
+    const result = await analyzeEmail(Buffer.from(fixture.eml), { directory, network, mql: { evaluate, direction: 'inbound' } });
+    if (result.kind !== 'analyzed' || result.mqlEvaluation.kind !== 'evaluated') assert.fail(`${fixture.rule} ${fixture.name}: evaluation unavailable`);
+    const report = result.mqlEvaluation.report;
+    assert.equal(report.unsupported.length, 0, 'every unlocked rule imports');
+    const id = report.supported.find(({ rule }) => rule.path === `${fixture.rule}.yml`)?.rule.id;
+    const outcome = report.results.find(({ rule_id }) => rule_id === id);
+    assert.equal(outcome?.kind, fixture.expected ? 'match' : 'no_match', `${fixture.rule} ${fixture.name}: ${JSON.stringify(outcome)}`);
+  }
+});
+
 test('large accepted rule packs do not repeat source text in evaluation reports', async () => {
   const rulesDirectory = join(folder, 'large-pack');
   await mkdir(rulesDirectory);

@@ -24,10 +24,13 @@ test('report parsing rejects identity mismatches and invented evidence; summarie
     { ...report, results: [{ ...report.results[0], details: { inputs: [{ field: 'type.inbound', evidence_ids: ['operator/direction'] }], witnesses: [] } }] },
     { ...report, results: [{ ...report.results[0], details: { ...report.results[0].details, witness_failure: 'cost_limit' } }] },
     { ...report, results: [{ ...report.results[0], details: { ...report.results[0].details, witnesses_complete: false } }] },
-    { ...report, results: [{ ...report.results[0], details: { ...report.results[0].details, witnesses_complete: false, witness_failure: 'guess' } }] }];
+    { ...report, results: [{ ...report.results[0], details: { ...report.results[0].details, witnesses_complete: false, witness_failure: 'guess' } }] },
+    { ...report, results: [{ rule_id: 'rule1', revision: 'local', kind: 'evaluation_error', details: { reason: 'pattern exceeds 1024 bytes' } }] }];
 
   for (const invalid of badCases) assert.deepEqual(parseMqlReport(invalid, input, 'local'), { kind: 'unavailable', reason: 'invalid_report' });
 
   const unexplained = { ...report, results: [{ ...report.results[0], details: { ...report.results[0].details, witnesses_complete: false, witness_failure: 'cost_limit' } }] };
   assert.equal(parseMqlReport(unexplained, input, 'local').kind, 'evaluated');
+  const stopped = { ...report, results: [{ rule_id: 'rule1', revision: 'local', kind: 'evaluation_error', details: { reason: 'input_limit' } }] };
+  assert.equal(parseMqlReport(stopped, input, 'local').kind, 'evaluated');
 });

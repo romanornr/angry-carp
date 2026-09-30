@@ -1,12 +1,13 @@
 package mql
 
-// MQL truth values are CEL ints: 0 false, 1 true, 2 null.
-// MQL null logic differs from CEL null, so each operation is built from CEL's
-// own lazy conditionals rather than custom functions, which receive every
-// argument already evaluated. A false left operand of "and" therefore skips the right.
+// MQL truth values are stored as integers, where 0 is false, 1 is true and 2 is null.
+// MQL null logic differs from CEL's own, so each operation uses CEL's lazy if-then-else.
+// A custom function would get every argument already evaluated, so it could never skip one.
+// This way a false left side of "and" skips the right side entirely, as MQL requires.
 // https://docs.sublime.security/docs/null-handling
 import (
 	"fmt"
+	"strings"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
@@ -17,20 +18,31 @@ import (
 
 type functionCost map[string]uint64
 
+// CEL's own functions keep CEL's estimate, and every mql_ function needs a cost here.
+// A missing cost spends the whole budget, so the rule fails instead of running unmetered.
 func (costs functionCost) CallCost(_ string, overload string, args []ref.Val, _ ref.Val) *uint64 {
+	if !strings.HasPrefix(overload, "mql_") {
+		return nil
+	}
+	cost := uint64(evaluationCostLimit + 1)
 	if overload == "mql_icontains_string_string" && len(args) == 2 {
 		source, okSource := args[0].(types.String)
 		pattern, okPattern := args[1].(types.String)
 		if okSource && okPattern {
-			cost := dynamicSubstringCost(source, pattern)
-			return &cost
+			cost = dynamicSubstringCost(source, pattern)
+		}
+	} else if factor, ok := costs[overload]; ok && len(args) == 1 {
+		if text, ok := args[0].(types.String); ok {
+			cost = uint64(len(text)+1) * factor
 		}
 	}
-	if factor, ok := costs[overload]; ok && len(args) == 1 {
-		if text, ok := args[0].(types.String); ok {
-			cost := uint64(len(text)+1) * factor
-			return &cost
-		}
+	return &cost
+}
+
+// Functions check their cost before running, since CEL counts a call only after it returns.
+func overBudget(cost uint64) ref.Val {
+	if cost > evaluationCostLimit {
+		return types.WrapErr(errBudgetExceeded)
 	}
 	return nil
 }
@@ -57,17 +69,17 @@ func (b expressionBuilder) choose(test, yes, no ast.Expr) ast.Expr {
 	return b.call(operators.Conditional, test, yes, no)
 }
 
-// Bind evaluates init once and names it within body, as CEL's cel.bind macro does.
+// Bind evaluates init once and names the value inside body, like CEL's cel.bind macro.
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/ext/bindings.go#L170-L190
-// Body receives a constructor so each use of the name is its own expression node.
+// Body gets a constructor, so each use of the name becomes its own expression.
 func (b expressionBuilder) bind(name string, init ast.Expr, body func(func() ast.Expr) ast.Expr) ast.Expr {
 	use := func() ast.Expr { return b.ident(name) }
 	return b.compiler.factory.NewComprehension(b.id(), b.list(), "#unused", name, init,
 		b.literal(types.False), use(), body(use))
 }
 
-// Logic evaluates the right operand only when the left does not decide the result.
-// For "and", false decides and true is neutral; "or" swaps them.
+// Logic evaluates the right side only when the left side does not decide the result.
+// For "and", false decides and true is neutral, and for "or" the two swap roles.
 func (b expressionBuilder) logic(op string, left, right ast.Expr) ast.Expr {
 	decides, neutral := int64(0), int64(1)
 	if op == "or" {
@@ -100,8 +112,8 @@ func (b expressionBuilder) equal(left, right ast.Expr) ast.Expr {
 	return b.call(operators.Index, b.call(operators.Index, table, left), right)
 }
 
-// Exists stops at the first true predicate, following CEL's exists macro.
-// Null predicate results count as false, as Sublime's API does for any.
+// Exists stops at the first item whose condition is true, like CEL's exists macro.
+// A null condition counts as false, as Sublime's analyzer does for any().
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/macro.go#L578-L583
 func (b expressionBuilder) exists(input ast.Expr, name string, predicate ast.Expr) ast.Expr {
 	accumulator := "@exists_" + name
