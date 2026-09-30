@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { NoulQuestion } from '@typesafe-ai/sdk';
 import { changedLines, codeIssues, findComments, type CommentBlock, type Issue } from './comments.ts';
 import { checkRange, git } from '../git.ts';
 import { costOf, judgeOnly, type Ask, type Report } from '../request.ts';
 
 // Bump the version whenever a question changes, so saved runs stay comparable.
-const pack = 'comment-style/1';
+const pack = 'comment-style/2';
 
 // Well above 0.5, so a near coin-flip answer does not count as a finding.
 const flagProbability = 0.65;
@@ -31,24 +32,27 @@ const labels: Record<(typeof questionNames)[number], string> = {
 
 // Each asks whether a rule is broken, so a high probability of yes is a flag.
 export const questions: Record<(typeof questionNames)[number], NoulQuestion & { instructions: string }> = {
-	jargon: question('Does `state.comment` use a technical term or abbreviation that a developer new to this codebase would need to look up, without explaining it? Terms named in `state.code_after` do not count.'),
+	jargon: question('Does `state.comment` use a technical term or abbreviation that a developer new to this codebase would need to look up, without explaining it? Terms named in `state.code_after` or explained in `state.package_doc` do not count.'),
 	restates_code: question('Does `state.comment` only describe what `state.code_after` visibly does, adding no reason, constraint or consequence?'),
 	status: question('Does `state.comment` describe project status or progress, such as planned work, recent changes or rollout state, instead of a fact that stays true?'),
 	unexplained_source: question('Does `state.comment` cite an outside source, such as a link, paper or project, without stating which idea it takes from that source?'),
 };
 
-export type CheckedComment = CommentBlock & { issues: Issue[] };
+export type CheckedComment = CommentBlock & { issues: Issue[]; packageDoc: string };
 export type CommentStyleRequest = { pack: string; comments: CheckedComment[] };
 
 // Whole files check every comment. Otherwise only comments touching changed lines, staged by default.
 export function readCommentStyle(options: { files: string[]; diff?: string }): CommentStyleRequest {
 	const blocks: CommentBlock[] = [];
 
+	// Git revision the files are read from: undefined for the working tree, '' for the staged index.
+	let target: string | undefined;
+
 	if (options.files.length > 0) {
 		for (const path of options.files) blocks.push(...findComments(path, readFileSync(path, 'utf8')));
 	} else {
 		const range = options.diff === undefined ? undefined : checkRange(options.diff);
-		const target = range === undefined ? '' : range.split('..').at(-1);
+		target = range === undefined ? '' : range.split('..').at(-1);
 		if (range !== undefined && (!range.includes('..') || range.includes('...') || !target)) throw new Error(`Diff range ${JSON.stringify(range)} must name both ends, such as main~3..main.`);
 
 		const diff = git(['diff', '-U0', '--no-color', ...(range === undefined ? ['--cached'] : ['--end-of-options', range]), '--', ...sourceFiles]);
@@ -61,7 +65,17 @@ export function readCommentStyle(options: { files: string[]; diff?: string }): C
 		}
 	}
 
-	return { pack, comments: blocks.map(block => ({ ...block, issues: codeIssues(block) })) };
+	// Go explains shared terms once in the package doc, which a newcomer reads before any other comment.
+	const docs = new Map<string, string>();
+	const packageDoc = (path: string) => {
+		const directory = dirname(path);
+		if (!path.endsWith('.go')) return '';
+		if (!docs.has(directory)) docs.set(directory, readPackageDoc(join(directory, 'doc.go'), target));
+
+		return docs.get(directory) ?? '';
+	};
+
+	return { pack, comments: blocks.map(block => ({ ...block, issues: codeIssues(block), packageDoc: packageDoc(block.path) })) };
 }
 
 export async function runCommentStyle(request: CommentStyleRequest, ask: Ask): Promise<Report> {
@@ -71,7 +85,7 @@ export async function runCommentStyle(request: CommentStyleRequest, ask: Ask): P
 	for (let index = 0; index < request.comments.length; index += concurrency) {
 		const batch = request.comments.slice(index, index + concurrency);
 		answered.push(...await Promise.all(batch.map(async comment => {
-			const result = await ask({ file: comment.path, comment: comment.text.join('\n'), code_after: comment.codeAfter }, questions);
+			const result = await ask({ file: comment.path, comment: comment.text.join('\n'), code_after: comment.codeAfter, package_doc: comment.packageDoc }, questions);
 			cost += costOf(result);
 
 			const flags = questionNames.filter(name => result.answers[name].noul >= flagProbability).map(name => ({ name, probability: result.answers[name].noul }));
@@ -91,4 +105,17 @@ export async function runCommentStyle(request: CommentStyleRequest, ask: Ask): P
 		findings,
 		record: { pack: request.pack, comments: answered },
 	};
+}
+
+// The comment above the package clause of doc.go. Missing files give no context rather than an error.
+function readPackageDoc(path: string, target: string | undefined): string {
+	let content: string;
+
+	try {
+		content = target === undefined ? readFileSync(path, 'utf8') : git(['show', `${target}:${path}`]);
+	} catch {
+		return '';
+	}
+
+	return findComments(path, content).filter(block => block.overview).map(block => block.text.join('\n')).join('\n');
 }

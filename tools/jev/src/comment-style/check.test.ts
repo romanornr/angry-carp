@@ -6,7 +6,7 @@ import { jev } from '../request.ts';
 
 test('reports code issues and Jev answers above the threshold, one request per comment', async () => {
 	const blocks = findComments('example.ts', 'run();\n// Flags, not counts; several can apply.\nrun();\n// Keeps the retry budget per host.\nrun();');
-	const request: CommentStyleRequest = { pack: 'comment-style/test', comments: blocks.map(block => ({ ...block, issues: codeIssues(block) })) };
+	const request: CommentStyleRequest = { pack: 'comment-style/test', comments: blocks.map(block => ({ ...block, issues: codeIssues(block), packageDoc: 'Package example explains shared terms.' })) };
 	const states: unknown[] = [];
 
 	const report = await runCommentStyle(request, jev('test-key', async (_url, init) => {
@@ -22,7 +22,7 @@ test('reports code issues and Jev answers above the threshold, one request per c
 	}));
 
 	assert.equal(states.length, 2);
-	assert.deepEqual(states[0], { file: 'example.ts', comment: 'Flags, not counts; several can apply.', code_after: 'run();\n// Keeps the retry budget per host.\nrun();' });
+	assert.deepEqual(states[0], { file: 'example.ts', comment: 'Flags, not counts; several can apply.', code_after: 'run();\n// Keeps the retry budget per host.\nrun();', package_doc: 'Package example explains shared terms.' });
 	assert.equal(report.summary, 'comment-style: 2 of 2 comments need a look ($0.000200)');
 	assert.match(report.findings[0] ?? '', /semicolon/);
 	assert.doesNotMatch(report.findings[0] ?? '', /jargon/);

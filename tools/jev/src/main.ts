@@ -48,39 +48,50 @@ function prepare(): Prepared | undefined {
 	return undefined;
 }
 
-const prepared = prepare();
+// Returns the exit code instead of calling process.exit, which can cut off output still flowing into a pipe.
+async function main(): Promise<number> {
+	const prepared = prepare();
 
-if (prepared === undefined) {
-	console.error(usage);
-	process.exit(2);
-}
+	if (prepared === undefined) {
+		console.error(usage);
 
-if (values.preview) {
-	console.log(JSON.stringify(prepared.preview, null, 2));
-	process.exit(0);
-}
-
-const apiKey = process.env.JEV_API_KEY?.trim();
-
-if (!apiKey) {
-	console.error('Set JEV_API_KEY before sending a request. See tools/jev/README.md.');
-	process.exit(2);
-}
-
-try {
-	const report = await prepared.run(jev(apiKey));
-
-	if (values.json) {
-		console.log(JSON.stringify(report.record, null, 2));
-	} else {
-		console.log(report.summary);
-
-		for (const finding of report.findings) console.log(`\n${finding}`);
+		return 2;
 	}
-} catch (error) {
-	// The service enforces its own state limit and names it in the body, such as max_tokens_exceeded.
-	if (error instanceof APIError) console.error(`Jev request failed: ${error.name}, HTTP ${error.status}: ${JSON.stringify(error.body)}`);
-	else if (error instanceof TypeSafeError) console.error(`Jev request failed: ${error.name}`);
-	else throw error;
-	process.exitCode = 1;
+
+	if (values.preview) {
+		console.log(JSON.stringify(prepared.preview, null, 2));
+
+		return 0;
+	}
+
+	const apiKey = process.env.JEV_API_KEY?.trim();
+
+	if (!apiKey) {
+		console.error('Set JEV_API_KEY before sending a request. See tools/jev/README.md.');
+
+		return 2;
+	}
+
+	try {
+		const report = await prepared.run(jev(apiKey));
+
+		if (values.json) {
+			console.log(JSON.stringify(report.record, null, 2));
+		} else {
+			console.log(report.summary);
+
+			for (const finding of report.findings) console.log(`\n${finding}`);
+		}
+
+		return 0;
+	} catch (error) {
+		// The service enforces its own state limit and names it in the body, such as max_tokens_exceeded.
+		if (error instanceof APIError) console.error(`Jev request failed: ${error.name}, HTTP ${error.status}: ${JSON.stringify(error.body)}`);
+		else if (error instanceof TypeSafeError) console.error(`Jev request failed: ${error.name}`);
+		else throw error;
+
+		return 1;
+	}
 }
+
+process.exitCode = await main();
