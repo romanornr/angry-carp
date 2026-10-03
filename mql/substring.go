@@ -9,7 +9,7 @@ import (
 )
 
 // lowerDynamicIContains ignores case for evidence patterns, same way as for literal patterns.
-// MQL's rule for null patterns, from Sublime's strings module docs, is linked below:
+// Any match is true. Otherwise a null pattern makes result null, as Sublime returned on 2026-10-03.
 // https://docs.sublime.security/docs/strings-module#contains--icontains
 func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
 	b := expressionBuilder{c, n.position()}
@@ -20,13 +20,14 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 	if source.kind != stringValue && source.kind != nullValue {
 		return lowered{}, c.fail(n.args[0], "function source must be a string")
 	}
-	present, found := b.literal(types.False), b.literal(types.False)
+	allPresent, found := b.literal(types.True), b.literal(types.False)
 	for _, arg := range n.args[1:] {
 		pattern, err := c.lower(arg, iterator, depth+1)
 		if err != nil {
 			return lowered{}, err
 		}
 		if pattern.kind == nullValue {
+			allPresent = b.literal(types.False)
 			continue
 		}
 		if pattern.kind != stringValue {
@@ -35,7 +36,7 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 		if literal, ok := arg.(literal); ok && len(literal.value) > maxPatternBytes {
 			return lowered{}, c.fail(arg, "pattern exceeds 1024 bytes")
 		}
-		present = b.call(operators.LogicalOr, present, pattern.present)
+		allPresent = b.call(operators.LogicalAnd, allPresent, pattern.present)
 		if source.kind != nullValue {
 			test := b.call(operators.LogicalAnd, pattern.present, b.call("mql_icontains", source.expr, pattern.expr))
 			found = b.call(operators.LogicalOr, found, test)
@@ -48,8 +49,8 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 	if c.patterns > 64 {
 		return lowered{}, c.fail(n, "too many pattern functions")
 	}
-	return lowered{kind: booleanValue, expr: b.choose(b.call(operators.LogicalAnd, source.present, present),
-		b.choose(found, b.integer(1), b.integer(0)), b.integer(2))}, nil
+	return lowered{kind: booleanValue, expr: b.choose(source.present,
+		b.choose(found, b.integer(1), b.choose(allPresent, b.integer(0), b.integer(2))), b.integer(2))}, nil
 }
 
 // dynamicSubstringCost assumes one regex step per pattern byte, plus fixed amount.

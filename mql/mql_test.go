@@ -76,7 +76,7 @@ func TestLiteralPatternSemantics(t *testing.T) {
 		{`strings.ends_with('personCC:', 'cc:', 'CC:')`, "match"},
 		{`strings.ends_with('personCc:', 'cc:', 'CC:')`, "no_match"},
 		{`strings.contains('abc', null, 'b')`, "match"},
-		{`strings.contains('abc', null, 'z')`, "no_match"},
+		{`strings.contains('abc', null, 'z')`, "null"},
 		{`strings.contains('abc', null)`, "null"},
 		{`strings.contains(null, 'b')`, "null"},
 		{`strings.contains('AbC', 'abc')`, "no_match"},
@@ -322,5 +322,39 @@ func TestDecidedOperandsSkipExpensiveWork(t *testing.T) {
 		if result.Outcome().Kind() != tc.want {
 			t.Fatalf("%s with inbound=%v: got %#v, want %s", tc.source, tc.inbound, result.Outcome(), tc.want)
 		}
+	}
+}
+
+func TestPatternFunctionsReproduceSublime(t *testing.T) {
+	data, err := os.ReadFile("testdata/fields/pattern-functions-reference.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reference struct {
+		Cases []struct {
+			Name, Source string
+			Result       any
+		}
+	}
+	if err := json.Unmarshal(data, &reference); err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[any]string{true: "match", false: "no_match", nil: "null"}
+	for _, tc := range reference.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			p, diagnostic := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: tc.Source, Revision: "local-test", Path: "test.yml"})
+			if tc.Result == "error" {
+				if diagnostic == nil {
+					t.Fatal("compiled source Sublime fails on")
+				}
+				return
+			}
+			if diagnostic != nil {
+				t.Fatal(diagnostic)
+			}
+			if got := p.Evaluate(context.Background(), mql.Evidence{}).Outcome().Kind(); got != outcomes[tc.Result] {
+				t.Fatalf("got %s, Sublime returned %v", got, tc.Result)
+			}
+		})
 	}
 }

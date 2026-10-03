@@ -16,9 +16,8 @@ func TestRegexSubstringMatching(t *testing.T) {
 		{`regex.icontains('/prefix/WP-content/document', '/wp-(admin|content)')`, "match"},
 		{`regex.imatch('/prefix/WP-content/document', '/wp-(admin|content)')`, "no_match"},
 		{`regex.icontains('/wp-news/document', '/wp-(admin|content)')`, "no_match"},
-		{`regex.icontains('prefix RIPPLE suffix', null, '\bripple\b')`, "match"},
-		{`regex.icontains('prefix', null, '\bripple\b')`, "no_match"},
-		{`regex.icontains('prefix', null)`, "null"},
+		{`regex.icontains("a\nB", 'a.b')`, "match"},
+		{`regex.icontains("a\nb", '^b')`, "no_match"},
 		{`regex.icontains(null, 'x')`, "null"},
 		{`regex.icontains('abc', '')`, "match"},
 	} {
@@ -40,7 +39,7 @@ func TestDynamicSubstringSemantics(t *testing.T) {
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, "KſÉ", "ksé", "match"},
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, "", "", "match"},
 		{`strings.icontains(sender.display_name, null, sender.email.domain.domain, 'other')`, "OTHER", "missing", "match"},
-		{`strings.icontains(sender.display_name, null, sender.email.domain.domain, 'other')`, "unrelated", "missing", "no_match"},
+		{`strings.icontains(sender.display_name, null, sender.email.domain.domain, 'other')`, "unrelated", "missing", "null"},
 		{`strings.icontains(null, sender.email.domain.domain)`, "unused", "x", "null"},
 	} {
 		t.Run(tc.source+"/"+tc.text, func(t *testing.T) {
@@ -66,7 +65,7 @@ func TestDynamicSubstringAvailability(t *testing.T) {
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, present("x", "from"), absent, "null"},
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, absent, present("x", "from"), "null"},
 		{`strings.icontains(sender.display_name, sender.email.domain.domain, 'x')`, present("x", "from"), absent, "match"},
-		{`strings.icontains(sender.display_name, sender.email.domain.domain, 'z')`, present("x", "from"), absent, "no_match"},
+		{`strings.icontains(sender.display_name, sender.email.domain.domain, 'z')`, present("x", "from"), absent, "null"},
 		{`true or strings.icontains(sender.display_name, sender.email.domain.domain)`, present("x", "from"), map[string]any{"state": "unavailable", "reason": "parse_failed"}, "incomplete"},
 	} {
 		got := compile(t, tc.source).Evaluate(context.Background(), evidence(t, map[string]any{

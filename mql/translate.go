@@ -290,9 +290,41 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 	}
 }
 
+// patternFunctions turn one literal argument into Go RE2 syntax, the regex flavour Sublime documents.
+// Sublime's regex functions and strings.ilike wildcards match line breaks, observed on 2026-10-03. The s flag copies that.
+// https://docs.sublime.security/docs/regex-module
+var patternFunctions = map[string]func(string) string{
+	"strings.contains":   regexp.QuoteMeta,
+	"strings.icontains":  func(p string) string { return "(?i:" + regexp.QuoteMeta(p) + ")" },
+	"strings.ends_with":  func(p string) string { return regexp.QuoteMeta(p) + `\z` },
+	"strings.iends_with": func(p string) string { return "(?i:" + regexp.QuoteMeta(p) + `)\z` },
+	"strings.ilike":      func(p string) string { return `(?is:\A` + wildcards(p) + `\z)` },
+	"regex.contains":     func(p string) string { return "(?s:" + p + ")" },
+	"regex.icontains":    func(p string) string { return "(?is:" + p + ")" },
+	"regex.imatch":       func(p string) string { return `(?is:\A(?:` + p + `)\z)` },
+}
+
+// wildcards reads strings.ilike pattern, where * is any text and ? one character.
+// Sublime reads every other character literally, including [, { and backslash.
+func wildcards(pattern string) string {
+	var out strings.Builder
+	for _, r := range pattern {
+		switch r {
+		case '*':
+			out.WriteString(".*")
+		case '?':
+			out.WriteString(".")
+		default:
+			out.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	return out.String()
+}
+
 func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
 	b := expressionBuilder{c, n.position()}
-	if n.name != "strings.contains" && n.name != "strings.icontains" && n.name != "strings.ends_with" && n.name != "regex.imatch" && n.name != "regex.icontains" {
+	build, ok := patternFunctions[n.name]
+	if !ok {
 		return lowered{}, c.fail(n, "unsupported function: "+n.name)
 	}
 	if len(n.args) < 2 || len(n.args) > 33 {
@@ -314,30 +346,26 @@ func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered
 	}
 	var patterns []*regexp.Regexp
 	var patternWork uint64
+	miss := types.Int(0)
 	for _, arg := range n.args[1:] {
 		lit, ok := arg.(literal)
 		if !ok || !lit.quoted && lit.text != "null" {
 			return lowered{}, c.fail(arg, "dynamic patterns are not supported")
 		}
+
+		// Sublime fails on null pattern in regex functions and strings.ilike.
+		// Other string functions turn a miss into null instead, observed on 2026-10-03.
 		if !lit.quoted {
+			if strings.HasPrefix(n.name, "regex.") || n.name == "strings.ilike" {
+				return lowered{}, c.fail(arg, n.name+" fails on null pattern")
+			}
+			miss = types.Int(2)
 			continue
 		}
-		pattern := lit.value
-		if len(pattern) > maxPatternBytes {
+		if len(lit.value) > maxPatternBytes {
 			return lowered{}, c.fail(arg, "pattern exceeds 1024 bytes")
 		}
-		switch n.name {
-		case "strings.contains":
-			pattern = regexp.QuoteMeta(pattern)
-		case "strings.icontains":
-			pattern = "(?i:" + regexp.QuoteMeta(pattern) + ")"
-		case "strings.ends_with":
-			pattern = regexp.QuoteMeta(pattern) + "\\z"
-		case "regex.imatch":
-			pattern = "(?i:\\A(?:" + pattern + ")\\z)"
-		case "regex.icontains":
-			pattern = "(?i:" + pattern + ")"
-		}
+		pattern := build(lit.value)
 		tree, parseErr := syntax.Parse(pattern, syntax.Perl)
 		if parseErr != nil {
 			return lowered{}, c.fail(arg, "invalid regular expression: "+parseErr.Error())
@@ -379,7 +407,7 @@ func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered
 			return types.False
 		}))))
 	return lowered{kind: booleanValue, expr: b.call(operators.Conditional, source.present,
-		b.call(operators.Conditional, b.call(name, source.expr), b.literal(types.Int(1)), b.literal(types.Int(0))), b.literal(types.Int(2)))}, nil
+		b.call(operators.Conditional, b.call(name, source.expr), b.literal(types.Int(1)), b.literal(miss)), b.literal(types.Int(2)))}, nil
 }
 
 func keys(set map[string]bool) []string {

@@ -1,0 +1,345 @@
+{
+  "observed": "2026-10-03, Sublime analyzer https://analyzer.sublime.security/v0/messages/analyze, literal MQL queries on one synthetic message",
+  "cases": [
+    {
+      "name": "ilike-star-newline",
+      "source": "strings.ilike(\"a\\nb\", \"a*b\")",
+      "result": true
+    },
+    {
+      "name": "ilike-star-crlf",
+      "source": "strings.ilike(\"a\\r\\nb\", \"a*b\")",
+      "result": true
+    },
+    {
+      "name": "ilike-qmark-newline",
+      "source": "strings.ilike(\"a\\nb\", \"a?b\")",
+      "result": true
+    },
+    {
+      "name": "ilike-qmark-rune",
+      "source": "strings.ilike(\"é\", \"?\")",
+      "result": true
+    },
+    {
+      "name": "ilike-qmark-bytes",
+      "source": "strings.ilike(\"é\", \"??\")",
+      "result": false
+    },
+    {
+      "name": "ilike-empty-star",
+      "source": "strings.ilike(\"\", \"*\")",
+      "result": true
+    },
+    {
+      "name": "ilike-empty-qmark",
+      "source": "strings.ilike(\"\", \"?\")",
+      "result": false
+    },
+    {
+      "name": "ilike-ascii-case",
+      "source": "strings.ilike(\"ABC\", \"a*c\")",
+      "result": true
+    },
+    {
+      "name": "ilike-anchored",
+      "source": "strings.ilike(\"abc\", \"*b\")",
+      "result": false
+    },
+    {
+      "name": "ilike-multi",
+      "source": "strings.ilike(\"abc\", \"x*\", \"*c\")",
+      "result": true
+    },
+    {
+      "name": "ilike-class",
+      "source": "strings.ilike(\"a\", \"[ab]\")",
+      "result": false
+    },
+    {
+      "name": "ilike-bracket-literal",
+      "source": "strings.ilike(\"[ab]\", \"[ab]\")",
+      "result": true
+    },
+    {
+      "name": "ilike-dot-other",
+      "source": "strings.ilike(\"abc\", \"a.c\")",
+      "result": false
+    },
+    {
+      "name": "ilike-dot-self",
+      "source": "strings.ilike(\"a.c\", \"a.c\")",
+      "result": true
+    },
+    {
+      "name": "ilike-plus",
+      "source": "strings.ilike(\"aa\", \"a+\")",
+      "result": false
+    },
+    {
+      "name": "ilike-pipe",
+      "source": "strings.ilike(\"a\", \"a|b\")",
+      "result": false
+    },
+    {
+      "name": "ilike-caret",
+      "source": "strings.ilike(\"a^b\", \"a^b\")",
+      "result": true
+    },
+    {
+      "name": "ilike-dollar",
+      "source": "strings.ilike(\"a$\", \"a$\")",
+      "result": true
+    },
+    {
+      "name": "ilike-brace",
+      "source": "strings.ilike(\"ab\", \"{a,x}b\")",
+      "result": false
+    },
+    {
+      "name": "ilike-backslash-star",
+      "source": "strings.ilike('a*b', 'a\\*b')",
+      "result": false
+    },
+    {
+      "name": "ilike-backslash-other",
+      "source": "strings.ilike('axb', 'a\\*b')",
+      "result": false
+    },
+    {
+      "name": "ilike-percent",
+      "source": "strings.ilike(\"abc\", \"a%\")",
+      "result": false
+    },
+    {
+      "name": "ilike-underscore",
+      "source": "strings.ilike(\"ab\", \"a_\")",
+      "result": false
+    },
+    {
+      "name": "ilike-null-input",
+      "source": "strings.ilike(null, \"*\")",
+      "result": null
+    },
+    {
+      "name": "ilike-null-pattern",
+      "source": "strings.ilike(\"abc\", null)",
+      "result": "error"
+    },
+    {
+      "name": "ilike-null-and-match",
+      "source": "strings.ilike(\"abc\", null, \"*b*\")",
+      "result": "error"
+    },
+    {
+      "name": "iends-empty",
+      "source": "strings.iends_with(\"abc\", \"\")",
+      "result": true
+    },
+    {
+      "name": "iends-null",
+      "source": "strings.iends_with(\"abc\", null)",
+      "result": null
+    },
+    {
+      "name": "iends-null-and-match",
+      "source": "strings.iends_with(\"abc\", null, \"BC\")",
+      "result": true
+    },
+    {
+      "name": "iends-null-source",
+      "source": "strings.iends_with(null, \"c\")",
+      "result": null
+    },
+    {
+      "name": "iends-trailing-newline",
+      "source": "strings.iends_with(\"ab\\n\", \"b\")",
+      "result": false
+    },
+    {
+      "name": "rcontains-case",
+      "source": "regex.contains(\"ABC\", \"b\")",
+      "result": false
+    },
+    {
+      "name": "rcontains-caret-line",
+      "source": "regex.contains(\"a\\nb\", \"^b\")",
+      "result": false
+    },
+    {
+      "name": "rcontains-dot-newline",
+      "source": "regex.contains(\"a\\nb\", \"a.b\")",
+      "result": true
+    },
+    {
+      "name": "rcontains-hex",
+      "source": "regex.contains('é', '\\x{e9}')",
+      "result": true
+    },
+    {
+      "name": "rcontains-null",
+      "source": "regex.contains(null, \"a\")",
+      "result": null
+    },
+    {
+      "name": "rcontains-null-pattern",
+      "source": "regex.contains(\"a\", null)",
+      "result": "error"
+    },
+    {
+      "name": "rcontains-multi",
+      "source": "regex.contains(\"abc\", \"x\", \"c$\")",
+      "result": true
+    },
+    {
+      "name": "fold-accent-ilike",
+      "source": "strings.ilike(\"É\", \"é\")",
+      "result": true
+    },
+    {
+      "name": "fold-accent-iends",
+      "source": "strings.iends_with(\"ÉCOLE\", \"école\")",
+      "result": true
+    },
+    {
+      "name": "fold-accent-icontains",
+      "source": "strings.icontains(\"É\", \"é\")",
+      "result": true
+    },
+    {
+      "name": "fold-accent-ricontains",
+      "source": "regex.icontains(\"É\", \"é\")",
+      "result": true
+    },
+    {
+      "name": "fold-long-s-ilike",
+      "source": "strings.ilike(\"ſ\", \"s\")",
+      "result": true
+    },
+    {
+      "name": "fold-long-s-iends",
+      "source": "strings.iends_with(\"ſ\", \"s\")",
+      "result": true
+    },
+    {
+      "name": "fold-long-s-icontains",
+      "source": "strings.icontains(\"ſ\", \"s\")",
+      "result": true
+    },
+    {
+      "name": "fold-long-s-ricontains",
+      "source": "regex.icontains(\"ſ\", \"s\")",
+      "result": true
+    },
+    {
+      "name": "fold-kelvin-icontains",
+      "source": "strings.icontains(\"K\", \"k\")",
+      "result": true
+    },
+    {
+      "name": "fold-kelvin-ricontains",
+      "source": "regex.icontains(\"K\", \"k\")",
+      "result": true
+    },
+    {
+      "name": "fold-sharp-s-icontains",
+      "source": "strings.icontains(\"ß\", \"ss\")",
+      "result": false
+    },
+    {
+      "name": "ricontains-dot-newline",
+      "source": "regex.icontains(\"a\\nb\", \"a.b\")",
+      "result": true
+    },
+    {
+      "name": "rimatch-dot-newline",
+      "source": "regex.imatch(\"a\\nb\", \"a.b\")",
+      "result": true
+    },
+    {
+      "name": "rcontains-dollar-before-newline",
+      "source": "regex.contains(\"ab\\n\", \"b$\")",
+      "result": false
+    },
+    {
+      "name": "ricontains-caret-line",
+      "source": "regex.icontains(\"a\\nb\", \"^b\")",
+      "result": false
+    },
+    {
+      "name": "rcontains-inline-not-dotall",
+      "source": "regex.contains(\"a\\nb\", \"(?-s)a.b\")",
+      "result": false
+    },
+    {
+      "name": "rcontains-inline-multiline",
+      "source": "regex.contains(\"a\\nb\", \"(?m)^b\")",
+      "result": true
+    },
+    {
+      "name": "rcontains-null-and-match",
+      "source": "regex.contains(\"a\", null, \"a\")",
+      "result": "error"
+    },
+    {
+      "name": "iends-null-and-miss",
+      "source": "strings.iends_with(\"abc\", null, \"x\")",
+      "result": null
+    },
+    {
+      "name": "ilike-backslash-self-single",
+      "source": "strings.ilike('a\\b', 'a\\b')",
+      "result": true
+    },
+    {
+      "name": "ilike-backslash-self-double",
+      "source": "strings.ilike(\"a\\\\b\", \"a\\\\b\")",
+      "result": true
+    },
+    {
+      "name": "ilike-backslash-before-star",
+      "source": "strings.ilike('a\\xb', 'a\\*b')",
+      "result": true
+    },
+    {
+      "name": "ilike-star-only-backslash",
+      "source": "strings.ilike('a\\', '*\\')",
+      "result": true
+    },
+    {
+      "name": "contains-null-and-miss",
+      "source": "strings.contains(\"abc\", null, \"x\")",
+      "result": null
+    },
+    {
+      "name": "contains-null-and-match",
+      "source": "strings.contains(\"abc\", null, \"b\")",
+      "result": true
+    },
+    {
+      "name": "icontains-null-and-miss",
+      "source": "strings.icontains(\"abc\", null, \"x\")",
+      "result": null
+    },
+    {
+      "name": "icontains-null-only",
+      "source": "strings.icontains(\"abc\", null)",
+      "result": null
+    },
+    {
+      "name": "ends-null-and-miss",
+      "source": "strings.ends_with(\"abc\", null, \"x\")",
+      "result": null
+    },
+    {
+      "name": "ricontains-null-pattern",
+      "source": "regex.icontains(\"a\", null)",
+      "result": "error"
+    },
+    {
+      "name": "rimatch-null-pattern",
+      "source": "regex.imatch(\"a\", null)",
+      "result": "error"
+    }
+  ]
+}

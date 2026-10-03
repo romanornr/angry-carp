@@ -62,6 +62,14 @@ func TestScanNeedsKeepsAttachmentPathsExact(t *testing.T) {
 	}
 }
 
+func TestGapsTellWholeListFromIndexedField(t *testing.T) {
+	got := mql.Gaps(scan(t, `length(recipients.to) == 1 and recipients.to[0].email.email == "me@aol.com" and recipients.to[1].email.email == "x"`))
+	want := []mql.Gap{{Kind: mql.GapField, Name: "recipients.to"}, {Kind: mql.GapField, Name: "recipients.to[1].email.email"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func TestScanNeedsOfSupportedRuleNeedsNothingExtra(t *testing.T) {
 	got := scan(t, `type.inbound and any(body.links, regex.icontains(.href_url.path, '/wp-content'))`)
 	if len(got.Unreadable) != 0 || len(got.Capabilities) != 0 || len(got.Constructs) != 0 || !reflect.DeepEqual(got.Functions, []string{"any", "regex.icontains"}) {
@@ -105,6 +113,9 @@ func TestSupportedFunctionsCompile(t *testing.T) {
 		`strings.ends_with(sender.display_name, "a")`,
 		`regex.imatch(sender.display_name, "a")`,
 		`regex.icontains(sender.display_name, "a")`,
+		`regex.contains(sender.display_name, "a")`,
+		`strings.iends_with(sender.display_name, "a")`,
+		`strings.ilike(sender.display_name, "a*")`,
 	} {
 		compile(t, source)
 		for _, gap := range mql.Gaps(scan(t, source)) {

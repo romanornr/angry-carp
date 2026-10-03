@@ -54,7 +54,7 @@ func ScanNeeds(source string) (Needs, error) {
 
 	functions, fields, lists, constructs, unreadable, capabilities := set{}, set{}, set{}, set{}, set{}, set{}
 	var previous antlr.Token
-	end := 0
+	end, joined := 0, -1
 	for i, token := range tokens {
 		gap := uncommented(string(runes[end:token.GetStart()]))
 		for _, text := range strings.FieldsFunc(gap, unicode.IsSpace) {
@@ -67,9 +67,16 @@ func ScanNeeds(source string) (Needs, error) {
 		}
 		end = token.GetStop() + 1
 
-		if token.GetTokenType() == syntax.MQLLexerPATH {
-			name := token.GetText()
-			call := i+1 < len(tokens) && tokens[i+1].GetTokenType() == syntax.MQLLexerLPAREN
+		if token.GetTokenType() == syntax.MQLLexerPATH && i != joined {
+			name, last := token.GetText(), i
+
+			// Index joins both paths into one field, as parser does. Whole list, as in length(recipients.to), stays separate field.
+			if i+4 < len(tokens) && tokens[i+1].GetTokenType() == syntax.MQLLexerLBRACKET && tokens[i+2].GetTokenType() == syntax.MQLLexerINTEGER &&
+				tokens[i+3].GetTokenType() == syntax.MQLLexerRBRACKET && tokens[i+4].GetTokenType() == syntax.MQLLexerPATH {
+				name += "[" + tokens[i+2].GetText() + "]" + tokens[i+4].GetText()
+				last, joined = i+4, i+4
+			}
+			call := last+1 < len(tokens) && tokens[last+1].GetTokenType() == syntax.MQLLexerLPAREN
 			switch {
 			case strings.HasSuffix(strings.TrimSpace(gap), "$"):
 				lists[name] = true
@@ -149,11 +156,12 @@ func (s set) sorted() []string {
 // Compilation stays authoritative, and tests compile an example of every function listed here.
 var supportedFunctions = set{
 	"any": true, "length": true, "keys": true, "values": true, "flatten": true, "strings.scan_base64": true,
-	"strings.contains": true, "strings.icontains": true, "strings.ends_with": true, "regex.imatch": true, "regex.icontains": true,
+	"strings.contains": true, "strings.icontains": true, "strings.ends_with": true, "strings.iends_with": true, "strings.ilike": true,
+	"regex.contains": true, "regex.imatch": true, "regex.icontains": true,
 }
 
-// supportedRelativeFields are read inside body.links, or after recipients.to[0].
-var supportedRelativeFields = set{".email.email": true, ".email.domain.valid": true}
+// supportedRelativeFields are read inside body.links.
+var supportedRelativeFields = set{}
 
 func init() {
 	for path := range linkFields {
@@ -164,9 +172,6 @@ func init() {
 func supportedField(name string) bool {
 	if strings.HasPrefix(name, ".") {
 		return supportedRelativeFields[name]
-	}
-	if name == "recipients.to" {
-		return true
 	}
 	_, ok := rootFields[name]
 	return ok
