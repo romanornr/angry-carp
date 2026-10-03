@@ -24,7 +24,7 @@ test('accepts exactly the upstream endings on links without a scheme', () => {
 });
 
 test('marks unobserved shapes uncertain instead of guessing', () => {
-  for (const text of ['Visit bücher.de today', 'Write to user@shop.store', 'See https://a.example.com/p:', 'user.com@example.com']) {
+  for (const text of ['Visit bücher.de today', 'See (https://a.example.com/a]) done', 'first.last\u00a0f@x.example.com', 'a-b\u00a0l@x.example.com', 'See https://a.example.com/p% done']) {
     assert.equal(findPlainTextLinks(text).uncertain, true, text);
   }
 });

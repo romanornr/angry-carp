@@ -1,5 +1,5 @@
 {
- "observed": "2026-09-29, Sublime analyzer https://analyzer.sublime.security/v0/messages/analyze, synthetic plain-text bodies only",
+ "observed": "2026-09-29 and 2026-10-03, Sublime analyzer https://analyzer.sublime.security/v0/messages/analyze, synthetic plain-text bodies only",
  "cases": [
   {
    "text": "A https://a.example.com/x done\r\nB www.b.example.com done\r\nC www.c.example.com/path?q=1 done\r\nD d.example.com/login done\r\nE e.example.org done\r\nF f.example.co.uk/x done\r\nG mail g@g.example.com done\r\n(https://h.example.com/p).\r\nI https://i.example.com/p, next\r\nJ ftp://j.example.com/f done\r\nK hxxp://k.example.com done\r\nL WWW.L.EXAMPLE.COM done\r\nM <https://m.example.com/x> done\r\nN http://192.0.2.7/x done\r\nO o.example done\r\nP file.txt and archive.zip done\r\n",
@@ -386,6 +386,256 @@
    "text": "probe.app.io",
    "links": [
     "probe.app.io"
+   ]
+  },
+  {
+   "text": "see https://a.example.com/page] done",
+   "links": [
+    "https://a.example.com/page"
+   ]
+  },
+  {
+   "text": "[https://b.example.com/page]",
+   "links": [
+    "https://b.example.com/page"
+   ]
+  },
+  {
+   "text": "see https://c.example.com/x_ done",
+   "links": [
+    "https://c.example.com/x_"
+   ]
+  },
+  {
+   "text": "see https://d.example.com/x& done",
+   "links": [
+    "https://d.example.com/x"
+   ]
+  },
+  {
+   "text": "see https://e.example.com/x; done",
+   "links": [
+    "https://e.example.com/x;"
+   ]
+  },
+  {
+   "text": "see https://f.example.com/x- done",
+   "links": [
+    "https://f.example.com/x-"
+   ]
+  },
+  {
+   "text": "see https://g.example.com/x: done",
+   "links": [
+    "https://g.example.com/x:"
+   ]
+  },
+  {
+   "text": "see https://h.example.com/x~ done",
+   "links": [
+    "https://h.example.com/x~"
+   ]
+  },
+  {
+   "text": "see https://i.example.com/x! done",
+   "links": [
+    "https://i.example.com/x"
+   ]
+  },
+  {
+   "text": "see https://j.example.com/x* done",
+   "links": [
+    "https://j.example.com/x*"
+   ]
+  },
+  {
+   "text": "see https://k.example.com/x+ done",
+   "links": [
+    "https://k.example.com/x+"
+   ]
+  },
+  {
+   "text": "see https://l.example.com/x@ done",
+   "links": [
+    "https://l.example.com/x@"
+   ]
+  },
+  {
+   "text": "see https://m.example.com/x$ done",
+   "links": [
+    "https://m.example.com/x$"
+   ]
+  },
+  {
+   "text": "see https://n.example.com/x[ done",
+   "links": [
+    "https://n.example.com/x["
+   ]
+  },
+  {
+   "text": "[www.o.example.com]",
+   "links": [
+    "www.o.example.com"
+   ]
+  },
+  {
+   "text": "see https://p.example.com/] done",
+   "links": [
+    "https://p.example.com/"
+   ]
+  },
+  {
+   "text": "see https://r.example.com/a]b done",
+   "links": [
+    "https://r.example.com/a]b"
+   ]
+  },
+  {
+   "text": "see https://s.example.com/x done",
+   "links": [
+    "https://s.example.com/x"
+   ]
+  },
+  {
+   "text": "see •https://t.example.com/x done",
+   "links": [
+    "https://t.example.com/x"
+   ]
+  },
+  {
+   "text": "see «https://u.example.com/x» done",
+   "links": [
+    "https://u.example.com/x"
+   ]
+  },
+  {
+   "text": "see éhttps://w.example.com/x done",
+   "links": [
+    "https://w.example.com/x"
+   ]
+  },
+  {
+   "text": "see www.v.example.com done",
+   "links": [
+    "www.v.example.com"
+   ]
+  },
+  {
+   "text": "mail a@z.example.tf done",
+   "links": [
+    "a@z.example.tf"
+   ]
+  },
+  {
+   "text": "mail b@z.example.st done",
+   "links": [
+    "b@z.example.st"
+   ]
+  },
+  {
+   "text": "mail c@z.example.app done",
+   "links": [
+    "c@z.example.app"
+   ]
+  },
+  {
+   "text": "mail d@z.example.nospam done",
+   "links": [
+    "d@z.example.nospam"
+   ]
+  },
+  {
+   "text": "see www.aa.example.com@bb.example.org done",
+   "links": [
+    "www.aa.example.com@bb.example.org"
+   ]
+  },
+  {
+   "text": "mail a@x.example.com done",
+   "links": [
+    "mail a@x.example.com",
+    "a@x.example.com"
+   ]
+  },
+  {
+   "text": "Contact: b@x.example.com done",
+   "links": [
+    "b@x.example.com"
+   ]
+  },
+  {
+   "text": "one two c@x.example.com done",
+   "links": [
+    "two c@x.example.com",
+    "c@x.example.com"
+   ]
+  },
+  {
+   "text": " d@x.example.com done",
+   "links": [
+    "d@x.example.com"
+   ]
+  },
+  {
+   "text": "mail  e@x.example.com done",
+   "links": [
+    "mail  e@x.example.com",
+    "e@x.example.com"
+   ]
+  },
+  {
+   "text": "mail •g@x.example.com done",
+   "links": [
+    "g@x.example.com"
+   ]
+  },
+  {
+   "text": "mail éh@x.example.com done",
+   "links": [
+    "h@x.example.com"
+   ]
+  },
+  {
+   "text": "mail ·i@x.example.com done",
+   "links": [
+    "i@x.example.com"
+   ]
+  },
+  {
+   "text": "mail mailto:j@x.example.com done",
+   "links": [
+    "mailto:j@x.example.com"
+   ]
+  },
+  {
+   "text": "call 555 k@x.example.com done",
+   "links": [
+    "555 k@x.example.com",
+    "k@x.example.com"
+   ]
+  },
+  {
+   "text": "mail  m@x.example.com done",
+   "links": [
+    "m@x.example.com"
+   ]
+  },
+  {
+   "text": "mail   n@x.example.com done",
+   "links": [
+    "n@x.example.com"
+   ]
+  },
+  {
+   "text": "mail   o@x.example.com done",
+   "links": [
+    "o@x.example.com"
+   ]
+  },
+  {
+   "text": "mail  p@x.example.com done",
+   "links": [
+    "p@x.example.com"
    ]
   }
  ],
