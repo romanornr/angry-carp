@@ -30,34 +30,14 @@ Each question asks whether an obligation holds, is violated, or is not shown by 
 
 ## Check comment style
 
-Run it by hand when you want a comment review. It is not part of the commit hook. From the repository root:
+Comment checks moved to their own tool, [telegrapher](https://github.com/romanornr/telegrapher), so they work in any repository. Run it from this repository's root:
 
 ```sh
-npm run jev -- comment-style                        # comments touched by staged changes
-npm run jev -- comment-style --diff main~3..main    # comments touched by a commit range
-npm run jev -- comment-style --file mql/collections.go
+npx github:romanornr/telegrapher comment-style --diff main~3..main
 ```
 
-Plain code checks the measurable rules, with no Jev request:
-
-- `wrapped_sentence`: a sentence continues on the next line. Keep each sentence on one line, however long.
-- `semicolon`: a semicolon joins two sentences.
-- `two_sentences`: two sentences share one line. Decimals such as 0.1 and dotted names such as cel.bind do not count.
-- `doc_path`: the comment points to a document or ADR instead of stating the reason.
-- `too_long`: more than 4 lines of text inside code. Lines holding only a link, file overviews and `/** */` contracts are exempt.
-- `uneven_lines`: line lengths differ by more than 15%. Rebalance the sentences so the block reads evenly.
-- `not_telegraphic`: two or more articles or filler words, such as "the", "a" or "just". Drop them where meaning survives. The check names the words and cannot tell when one is needed.
-- `name_first`: a Go comment directly above a function, method, type, constant or variable does not start with that name. Unexported names count too, since revive checks only exported ones.
-
-Jev judges what code cannot, one request per comment, with the code that follows it:
-
-- `jargon`: a term a newcomer would need to look up.
-- `restates_code`: only repeats what the code does. Not asked for a Go doc comment directly above an exported name, since Go requires one there.
-- `status`: describes status or progress instead of a lasting fact.
-- `unexplained_source`: cites a source without saying which idea it takes.
-
-A Jev answer counts when its probability is at least 0.65. `--preview` runs the code rules and prints the requests without sending them, so it needs no key.
+Its Jev questions use `JEV_API_KEY` from your shell, or a key saved once with `npx github:romanornr/telegrapher auth`. Without a key, its code checks still run.
 
 ## What is sent and kept
 
-Only the files, diff and rule you pass are sent, to TypeSafe through OpenRouter. Never pass email content or credentials. Nothing is saved. `--json` prints every answer, including unflagged ones, for tuning thresholds. Redirect it outside the repository, such as `mkdir -p /tmp/jev && npm run jev -- comment-style --json > /tmp/jev/run.json`, because TypeSafe's terms forbid publishing benchmarks of the service. Keep Jev's accuracy out of committed documents for the same reason.
+Only the files, diff and rule you pass are sent, to TypeSafe through OpenRouter. Never pass email content or credentials. Nothing is saved. `--json` prints every answer, including unflagged ones, for tuning thresholds. Redirect it outside the repository, such as `mkdir -p /tmp/jev && npm run jev -- rule-port --rule <upstream.yml> --diff <range> --json > /tmp/jev/run.json`, because TypeSafe's terms forbid publishing benchmarks of the service. Keep Jev's accuracy out of committed documents for the same reason.

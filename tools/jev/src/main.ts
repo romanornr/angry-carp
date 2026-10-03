@@ -1,16 +1,13 @@
 import { parseArgs } from 'node:util';
 import { APIError, TypeSafeError } from '@typesafe-ai/sdk';
-import { questions as commentQuestions, readCommentStyle, runCommentStyle } from './comment-style/check.ts';
 import { jev, model, type Ask, type Report } from './request.ts';
 import { readRulePort, runRulePort } from './rule-port.ts';
 
 const usage = `Usage:
   npm run jev -- rule-port --rule <upstream.yml> [--file <path>]... [--diff <range>] [--questions <extra.json>] [--preview | --json]
-  npm run jev -- comment-style [--file <path>]... [--diff <from>..<to>] [--preview | --json]
 
 rule-port asks whether a rule port keeps the upstream rule's obligations.
-comment-style checks comments in whole files, a commit range, or by default the staged changes.
-Both print only what needs a look. --preview prints the request without sending it.
+It prints only what needs a look. --preview prints the request without sending it.
 --json prints every answer, including unflagged ones, for tuning. Keep that output out of committed files.
 Sending needs JEV_API_KEY, for example in the root .env.`;
 
@@ -37,12 +34,6 @@ function prepare(): Prepared | undefined {
 		const request = readRulePort({ rule: values.rule, files: values.file, diff: values.diff, questions: values.questions });
 
 		return { preview: { model, ...request }, run: ask => runRulePort(request, ask) };
-	}
-
-	if (check === 'comment-style') {
-		const request = readCommentStyle({ files: values.file, diff: values.diff });
-
-		return { preview: { model, questions: commentQuestions, ...request }, run: ask => runCommentStyle(request, ask) };
 	}
 
 	return undefined;
