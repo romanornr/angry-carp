@@ -33,7 +33,7 @@ func TestMQLGrammarAndEscapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
-			result := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{})
+			result, _ := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
 			if got := result.Outcome().Kind(); got != tc.want {
 				t.Fatalf("got %s, want %s", got, tc.want)
 			}
@@ -72,13 +72,15 @@ func TestParserLimitsIncludeUnaryAndCallNesting(t *testing.T) {
 		strings.Repeat("(", 63) + "true" + strings.Repeat(")", 63),
 		strings.Repeat("not ", 62) + "true",
 	} {
-		if got := compile(t, source).Evaluate(context.Background(), mql.Evidence{}).Outcome().Kind(); got != "match" {
+		result, _ := compile(t, source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+		if got := result.Outcome().Kind(); got != "match" {
 			t.Fatalf("boundary expression: %s", got)
 		}
 	}
 	// Exactly 2,048 emitted tokens, without a deep binary tree in the translator.
 	atLimit := "not '' in (" + strings.Repeat("'',", 1021) + "'')"
-	if got := compile(t, atLimit).Evaluate(context.Background(), mql.Evidence{}).Outcome().Kind(); got != "no_match" {
+	result, _ := compile(t, atLimit).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	if got := result.Outcome().Kind(); got != "no_match" {
 		t.Fatalf("token boundary: %s", got)
 	}
 	for _, source := range []string{
@@ -123,7 +125,8 @@ func TestConcurrentCompilationKeepsParserStateSeparate(t *testing.T) {
 				t.Error(d)
 				return
 			}
-			if got := p.Evaluate(context.Background(), mql.Evidence{}).Outcome().Kind(); got != "match" {
+			result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			if got := result.Outcome().Kind(); got != "match" {
 				t.Errorf("concurrent result: %s", got)
 			}
 		}()
@@ -143,7 +146,8 @@ func FuzzCompileBoundedMQL(f *testing.F) {
 			}
 			return
 		}
-		switch p.Evaluate(context.Background(), mql.Evidence{}).Outcome().Kind() {
+		result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+		switch result.Outcome().Kind() {
 		case "match", "no_match", "null", "incomplete", "evaluation_error":
 		default:
 			t.Fatal("missing evaluation outcome")

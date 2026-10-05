@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -213,5 +214,44 @@ func TestCoverageReportsGapsCompletionsAndUnreadableDocuments(t *testing.T) {
 	}
 	if summary.Capabilities["model_inference"] != 1 {
 		t.Fatalf("capabilities: %#v", summary.Capabilities)
+	}
+}
+
+func TestCLIMessageCostExhaustion(t *testing.T) {
+	directory := t.TempDir()
+	for i := range 12 {
+		source := "regex.icontains(body.html.raw, 'x[a-z]{0,700}y')"
+		if i == 11 {
+			source = "true"
+		}
+		name := fmt.Sprintf("%02d", i+1)
+		data := fmt.Sprintf("type: rule\nid: rule-%s\nname: Rule %s\nsource: %q\n", name, name, source)
+		if err := os.WriteFile(filepath.Join(directory, name+".yml"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := `{"version":1,"fields":{"body.html.raw":{"state":"present","value":"` + strings.Repeat("b", 64*1024) + `","evidence_ids":["html"]}}}`
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"evaluate", "--rules", directory, "--revision", "local"}, io.NopCloser(strings.NewReader(input)), &output); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Version   string     `json:"engine_version"`
+		Supported []imported `json:"supported"`
+		Results   []struct {
+			Kind    string
+			Details struct{ Reason string }
+		}
+	}
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != "mql-subset-3" || len(got.Supported) != 12 || len(got.Results) != 12 {
+		t.Fatalf("%s", output.String())
+	}
+	for i, result := range got.Results {
+		if i < 10 && result.Kind != "no_match" || i >= 10 && (result.Kind != "evaluation_error" || result.Details.Reason != "message_cost_limit") {
+			t.Fatalf("result %d: %#v", i+1, result)
+		}
 	}
 }

@@ -16,7 +16,10 @@ import (
 
 // MaxEvidenceBytes limits the evidence JSON for one message.
 const MaxEvidenceBytes = 1024 * 1024
-const maxStringBytes = 16 * 1024
+const maxStringBytes = 256 * 1024
+
+// Query entries keep 16 KiB. Measurements raised only text fields such as body.html.raw.
+const maxQueryStringBytes = 16 * 1024
 const maxLinks = 512
 
 // rootFields lists fields evidence may contain, with kind of value each one holds.
@@ -203,7 +206,7 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 			if _, exists := value[entry.Key]; exists {
 				return nil, fmt.Errorf("duplicate query key")
 			}
-			if len(entry.Key) > maxStringBytes || entry.Values == nil {
+			if len(entry.Key) > maxQueryStringBytes || entry.Values == nil {
 				return nil, fmt.Errorf("query requires bounded keys and value arrays")
 			}
 			count += len(entry.Values)
@@ -211,7 +214,7 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 				return nil, fmt.Errorf("too many query values")
 			}
 			for _, text := range entry.Values {
-				if len(text) > maxStringBytes {
+				if len(text) > maxQueryStringBytes {
 					return nil, fmt.Errorf("query value exceeds limit")
 				}
 			}

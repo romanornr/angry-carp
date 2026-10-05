@@ -86,6 +86,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	result := report{Version: mql.Version, Exclusions: "individual_rules_only; global simulation exclusions are not applied", Supported: []imported{}, Unsupported: []rejected{}}
 	ids := make(map[string]bool)
 	includeSource, evaluate := args[0] == "import", args[0] == "evaluate"
+	// Thread one message allowance through the existing traversal, as in Kubernetes admission.
+	// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/admission/plugin/cel/condition.go#L65-L91
+	remainingBudget := mql.MessageCostLimit
 	err := walkRuleDocuments(ctx, *directory, func(relative string, data []byte) error {
 		program, hash, diagnostic := mql.ImportYAML(data, *revision, relative)
 		if diagnostic != nil {
@@ -103,7 +106,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 		}
 		result.Supported = append(result.Supported, imported{record, hash, program.Requirements()})
 		if evaluate {
-			result.Results = append(result.Results, program.Evaluate(ctx, message))
+			evaluation, remaining := program.Evaluate(ctx, message, remainingBudget)
+			remainingBudget = remaining
+			result.Results = append(result.Results, evaluation)
 		}
 		return nil
 	})

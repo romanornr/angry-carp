@@ -1,6 +1,6 @@
 /**
  * Checks the Go engine's report before analysis uses it.
- * Go defines evidence version 1 and the mql-subset-2 report.
+ * Go defines evidence version 1 and the mql-subset-3 report.
  * Tests run the real engine binary against this schema.
  * Summaries hide rule text and diagnostics from the model.
  */
@@ -36,7 +36,7 @@ const reference = v.strictObject({ field: v.string(), evidence_ids: strings });
 const common = { rule_id: identifier, revision: identifier };
 
 // Mirrors the engine's Failure constants, and any other reason fails report validation.
-const failure = v.picklist(['cost_limit', 'input_limit', 'deadline', 'cancelled', 'internal']);
+const failure = v.picklist(['cost_limit', 'message_cost_limit', 'input_limit', 'deadline', 'cancelled', 'internal']);
 const resultSchema = v.variant('kind', [
   v.strictObject({ ...common, kind: v.literal('match'), details: v.strictObject({ inputs: v.array(reference),
     witnesses: v.array(v.strictObject({ source_offset: v.pipe(v.number(), v.integer(), v.minValue(0)), evidence_ids: strings })), witnesses_complete: v.boolean(),
@@ -47,7 +47,7 @@ const resultSchema = v.variant('kind', [
   v.strictObject({ ...common, kind: v.literal('evaluation_error'), details: v.strictObject({ reason: failure }) }),
 ]);
 const reportSchema = v.strictObject({
-  engine_version: v.literal('mql-subset-2'),
+  engine_version: v.literal('mql-subset-3'),
   exclusion_policy: v.literal('individual_rules_only; global simulation exclusions are not applied'),
   supported: v.pipe(v.array(v.strictObject({
     rule: v.strictObject({ id: identifier, name: identifier, revision: identifier, path: identifier }),

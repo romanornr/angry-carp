@@ -30,6 +30,9 @@ It rejects missing, edited, unsupported, or extra baseline rules. Global Sublime
 simulation exclusions are not applied. This measures individual imported rules,
 not the behavior of a configured Sublime deployment.
 
+Each pack evaluation gets its own message cost allowance. The baseline and
+candidate are separate alternatives and do not share a total.
+
 Optional arguments:
 
 - `--binary PATH` selects an operator-trusted local executable.

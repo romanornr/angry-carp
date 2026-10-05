@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { parseMessage } from '../email-analysis/parse-message.ts';
+import { observeMessage } from '../email-analysis/observations.ts';
+import { projectMqlEvidence } from '../mql/evidence.ts';
 import { createMqlEvaluator } from './evaluate-mql.ts';
 import { loadBrandDirectory } from './load-brand-directory.ts';
 import { analyzeEmail } from '../email-analysis/analyze-email.ts';
@@ -137,4 +140,19 @@ test('large accepted rule packs do not repeat source text in evaluation reports'
   assert.equal(result.mqlEvaluation.report.supported.length, 2048);
   assert.deepEqual(result.mqlEvaluation.report.results.map(({ kind }) => kind), Array(2048).fill('no_match'));
   assert.ok(result.mqlEvaluation.report.supported.every(({ rule }) => !('source' in rule)));
+});
+
+test('the real binary evaluates projected HTML over 16 KiB and the caller rejects oversized evidence', async () => {
+  const rulesDirectory = join(folder, 'html-pack');
+  await mkdir(rulesDirectory);
+  await writeFile(join(rulesDirectory, 'html.yml'), `type: rule\nid: html\nname: HTML\nsource: "strings.icontains(body.html.raw, 'marker')"\n`);
+  const parsed = await parseMessage(Buffer.from('Content-Type: text/html\r\n\r\n' + 'b'.repeat(32 * 1024) + 'marker'), AbortSignal.timeout(5000));
+  if (parsed.kind !== 'parsed') assert.fail('Expected parsed message');
+  const input = projectMqlEvidence({ message: parsed.message, observations: observeMessage(parsed.message), direction: 'inbound' });
+  const evaluate = createMqlEvaluator({ executable: binary, rulesDirectory, revision });
+  const result = await evaluate(input, AbortSignal.timeout(5000));
+  if (result.kind !== 'evaluated') assert.fail(JSON.stringify(result));
+  assert.deepEqual(result.report.results.map(({ kind }) => kind), ['match']);
+  input.fields['body.html.raw'] = { state: 'present', value: 'b'.repeat(1024 * 1024), evidence_ids: ['message/p0'] };
+  assert.deepEqual(await evaluate(input, AbortSignal.timeout(5000)), { kind: 'unavailable', reason: 'input_limit' });
 });

@@ -197,23 +197,30 @@ Each result has a rule ID, revision, kind, and kind-specific details:
 
 Before evaluation, this version requires all referenced fields to be available,
 including the referenced fields of every link. Even an otherwise irrelevant branch
-can therefore yield `incomplete`. This conservative precondition is separate from
-MQL null and is part of this version's contract.
+can therefore yield `incomplete` while the message allowance remains open.
+This conservative precondition is separate from MQL null and is part of this
+version's contract.
+Cancellation is checked first, then message exhaustion, then evidence availability.
+An exhausted rule returns `evaluation_error` with `message_cost_limit`, even if
+its evidence is missing or its predicate is a constant.
 
 Matched results distinguish input references from witnesses. A witness lists links
 whose quantified predicate is true and the MQL byte offset of that quantifier.
 It is not a claim that those links form a minimal proof of the entire rule. A
-pure explanation pass uses the same immutable input with its own cost budget, and
+pure explanation pass uses the same immutable input with its own phase allowance, and
 explanation never changes a decided match. It can evaluate branches the decision
 skipped, so it can fail where the decision did not. Then the match stands with
 `witnesses_complete: false`, no witnesses, and `witness_failure` set to `cost_limit`,
-`deadline`, `cancelled` or `evaluation_error`. Missing witnesses then mean "not
-explained", not "no links involved". Predicate functions do not mutate evidence.
+`message_cost_limit`, `input_limit`, `deadline`, `cancelled`, or `internal`.
+Missing witnesses then mean "not explained", not "no links involved". Predicate functions do not mutate evidence.
 
 ## Library and checks
 
 The public entry points are `ImportYAML`, `Compile`, `DecodeEvidence`, and
-`Program.Evaluate`. A compiled program is reusable across concurrent evaluations.
+`Program.Evaluate`. Evaluate takes the message's remaining allowance and returns
+what is left: start each message with `MessageCostLimit` and pass the result to
+the next rule. `-1` means the allowance is closed. A compiled program is reusable
+across concurrent evaluations.
 Messages have private validated storage. `Result.Outcome()` exposes separate
 concrete Go variants; JSON serialization derives the kind from the variant.
 
@@ -225,17 +232,32 @@ go build -o /tmp/mql-engine ./cmd/mql-engine
 ```
 
 The library limits MQL to 16 KiB, 2,048 tokens, and depth 64. YAML documents are
-limited to 128 KiB. Each generated CEL tree is limited to 16,384 nodes. Evidence is limited to 1 MiB, with 16 KiB strings and 512 links.
-Regex patterns are limited to 1,024 bytes and 4,096 instructions. A custom pattern
-call rejects estimated work over one million units before matching. CEL tracks
-custom-function cost. The decision has a ceiling of 200,000 units. So does each
-witness program, and the explanation stops once its programs together exceed 200,000,
-so one program can overshoot that total before the check. Both passes share a
-two-second context deadline per rule. The CLI limits collections to
-2,048 files and has a 30-second deadline. Cancellation stops waiting for stdin
-and is checked between rule operations. Host regex
-calls and compilation are bounded but cannot be interrupted mid-operation.
-These controls are not a process memory sandbox.
+limited to 128 KiB. Each generated CEL tree is limited to 16,384 nodes.
+Evidence is limited to 1 MiB, with 256 KiB strings and 512 links. Decoded query
+keys and values and base64 scanner input keep 16 KiB limits. The TypeScript
+projection marks an oversized string unavailable with `engine_string_limit` and
+never truncates it.
+
+Regex patterns are limited to 1,024 bytes and 4,096 compiled instructions.
+Decision and explanation each have 100 million units, and a custom pattern call
+over that is refused before matching. All rules on one message share
+`MessageCostLimit`, one billion units, as Kubernetes shares one budget per object.
+Every CEL evaluation is charged before its result or error is used, including
+work refused before matching. A rule whose cost exceeds what remains fails with
+`message_cost_limit`, even if it matched, and so does every rule after it. The
+check runs after each program returns, so one rule can overshoot the total.
+A match whose explanation runs out stays a match, without witnesses.
+
+The CLI evaluates rules in `filepath.WalkDir` order, so path names decide which
+rules are skipped once the total runs out. It still imports every later rule and
+reports one result for each.
+
+Preparation, decision, and explanation share a two-second deadline per rule.
+Go regex calls cannot be interrupted mid-call. The CLI limits packs to 2,048
+files and has a 30-second deadline, and the TypeScript caller kills it after 35
+seconds. Past the CLI deadline no report is written, and the caller reports
+`process_failure`. Cancellation stops waiting for stdin and is checked between
+rule operations. These controls are not a process memory sandbox.
 
 ## Regenerate the parser
 

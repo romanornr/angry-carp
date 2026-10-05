@@ -10,12 +10,17 @@ import (
 )
 
 // Version names the result report format, and callers reject reports with any other value.
-const Version = "mql-subset-2"
+const Version = "mql-subset-3"
 
 // evaluationCostLimit counts one unit per step of Go's regex engine over one input byte.
-// At worst, 10 million units took about 0.1 seconds on desktop, with 1024-byte pattern.
+// At worst, 100 million units took about 0.9 seconds on desktop, with dense pattern [a-z]{0,500}Q.
 // Decision and explanation each get this budget, and 2-second deadline also applies.
-const evaluationCostLimit = 10_000_000
+const evaluationCostLimit = 100_000_000
+
+// MessageCostLimit is the allowance all rules share for one message, about 9 seconds at worst.
+// Ten times the rule limit copies the ratio of Kubernetes' per-object budget to its per-call limit.
+// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/apis/cel/config.go#L20-L35
+const MessageCostLimit int64 = 1_000_000_000
 
 // Rule is one detection rule as published upstream, with revision and path it came from.
 // Revision and Path come from caller, and engine does not verify either of them.
@@ -97,6 +102,8 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		if issues != nil && issues.Err() != nil {
 			return nil, issues.Err()
 		}
+		// Fixed program limits and cost tracking follow Kubernetes, with local interrupt frequency 16.
+		// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel/compilation.go#L235-L240
 		return env.Program(checked, cel.CostTracking(functionCost(c.patternCosts)), cel.CostLimit(evaluationCostLimit), cel.InterruptCheckFrequency(16))
 	}
 	program, buildErr := build(rootExpr)

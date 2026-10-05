@@ -9,6 +9,9 @@ import type { ParsedMessage } from '../email-analysis/parse-message.ts';
 import type { MqlEvidence, EvidenceField, DecodedQuery } from './protocol.ts';
 import { findPlainTextLinks } from './sublime-plain-links.ts';
 
+const maxStringBytes = 256 * 1024;
+const maxQueryStringBytes = 16 * 1024;
+
 export type MessageDirection = 'inbound' | 'outbound' | 'unknown';
 
 export function projectMqlEvidence({ message, observations, direction }: {
@@ -118,7 +121,7 @@ export function projectMqlEvidence({ message, observations, direction }: {
 
 function stringField(value: string | null, id: string): EvidenceField<string> {
   if (value === null) return { state: 'absent', evidence_ids: [id] };
-  if (Buffer.byteLength(value, 'utf8') > 16 * 1024) return { state: 'unavailable', reason: 'engine_string_limit' };
+  if (Buffer.byteLength(value, 'utf8') > maxStringBytes) return { state: 'unavailable', reason: 'engine_string_limit' };
 
   return { state: 'present', value, evidence_ids: [id] };
 }
@@ -133,7 +136,7 @@ function queryField(query: string, id: string): EvidenceField<DecodedQuery> {
     const key = rawKey;
     const value = rawValue.replaceAll('\0', '\ufffd');
     count++;
-    if (count > 512 || Buffer.byteLength(key) > 16 * 1024 || Buffer.byteLength(value) > 16 * 1024) return { state: 'unavailable', reason: 'engine_query_limit' };
+    if (count > 512 || Buffer.byteLength(key) > maxQueryStringBytes || Buffer.byteLength(value) > maxQueryStringBytes) return { state: 'unavailable', reason: 'engine_query_limit' };
     const values = entries.get(key);
     if (values) values.push(value);
     else entries.set(key, [value]);

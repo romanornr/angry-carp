@@ -10,11 +10,12 @@ import (
 	"github.com/romanornr/angry-carp/mql"
 )
 
-// Searching one link costs about 336 thousand units of the 10 million budget.
-// So 20 links fit and 40 do not. Only the link at match holds the needle.
+// budgetEvidence supplies links whose searches cost about 3.2 million units each.
+// Twenty links fit the 100 million phase allowance and forty do not.
+// Only the link at match holds the needle.
 func budgetEvidence(t *testing.T, count, match int) mql.Evidence {
 	t.Helper()
-	needle := "needle-0123456789"
+	needle := strings.Repeat("n", 196)
 	links := []any{}
 	for i := range count {
 		path := strings.Repeat("b", 16000)
@@ -28,7 +29,8 @@ func budgetEvidence(t *testing.T, count, match int) mql.Evidence {
 
 func TestWitnessPassDoesNotSpendTheDecisionBudget(t *testing.T) {
 	p := compile(t, `any(body.links, strings.icontains(.href_url.url, sender.display_name))`)
-	got := p.Evaluate(context.Background(), budgetEvidence(t, 20, 19)).Outcome()
+	result, _ := p.Evaluate(context.Background(), budgetEvidence(t, 20, 19), mql.MessageCostLimit)
+	got := result.Outcome()
 	match, ok := got.(mql.Matched)
 	if !ok {
 		t.Fatalf("decision plus explanation exceeded one shared budget: %#v", got)
@@ -40,7 +42,8 @@ func TestWitnessPassDoesNotSpendTheDecisionBudget(t *testing.T) {
 
 func TestWitnessBudgetExhaustionKeepsTheMatch(t *testing.T) {
 	p := compile(t, `any(body.links, strings.icontains(.href_url.url, sender.display_name))`)
-	got := p.Evaluate(context.Background(), budgetEvidence(t, 40, 0)).Outcome()
+	result, _ := p.Evaluate(context.Background(), budgetEvidence(t, 40, 0), mql.MessageCostLimit)
+	got := result.Outcome()
 	match, ok := got.(mql.Matched)
 	if !ok {
 		t.Fatalf("explanation budget turned a match into %#v", got)
@@ -53,10 +56,11 @@ func TestWitnessBudgetExhaustionKeepsTheMatch(t *testing.T) {
 // Decision short-circuits on true, so only explanation meets the oversized pattern.
 func TestWitnessErrorAfterShortCircuitKeepsTheMatch(t *testing.T) {
 	p := compile(t, `true or any(body.links, strings.icontains(.href_url.url, sender.display_name))`)
-	got := p.Evaluate(context.Background(), evidence(t, map[string]any{
+	result, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{
 		"sender.display_name": present(strings.Repeat("a", 1025), "from"),
 		"body.links":          present([]any{link("l0", "example.org", "/", "https://example.org/")}, "body"),
-	})).Outcome()
+	}), mql.MessageCostLimit)
+	got := result.Outcome()
 	match, ok := got.(mql.Matched)
 	if !ok || match.WitnessesComplete || len(match.Witnesses) != 0 || match.WitnessFailure != mql.FailureInputLimit {
 		t.Fatalf("explanation error must not undo the decided match: %#v", got)
@@ -66,7 +70,8 @@ func TestWitnessErrorAfterShortCircuitKeepsTheMatch(t *testing.T) {
 // Each quantifier's explanation fits alone, but together they exceed the explanation budget.
 func TestExplanationBudgetSpansQuantifiersAndClearsPartialWitnesses(t *testing.T) {
 	p := compile(t, `any(body.links, strings.icontains(.href_url.url, sender.display_name)) and any(body.links, strings.icontains(.href_url.url, sender.display_name))`)
-	got := p.Evaluate(context.Background(), budgetEvidence(t, 20, 0)).Outcome()
+	result, _ := p.Evaluate(context.Background(), budgetEvidence(t, 20, 0), mql.MessageCostLimit)
+	got := result.Outcome()
 	match, ok := got.(mql.Matched)
 	if !ok || match.WitnessesComplete || len(match.Witnesses) != 0 || match.WitnessFailure != mql.FailureCostLimit {
 		t.Fatalf("combined explanation cost must stop the pass and drop partial witnesses: %#v", got)
@@ -76,9 +81,25 @@ func TestExplanationBudgetSpansQuantifiersAndClearsPartialWitnesses(t *testing.T
 // A pattern too costly for one call is refused before it runs, and that refusal is a cost limit.
 func TestRefusedPatternReportsTheCostLimit(t *testing.T) {
 	p := compile(t, `true or any(body.links, regex.icontains(.href_url.url, 'x[a-z]{0,700}y'))`)
-	got := p.Evaluate(context.Background(), budgetEvidence(t, 1, -1)).Outcome()
+	result, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{"body.links": present([]any{link("l0", "example.org", "/", strings.Repeat("b", 80*1024))}, "body")}), mql.MessageCostLimit)
+	got := result.Outcome()
 	match, ok := got.(mql.Matched)
 	if !ok || match.WitnessesComplete || match.WitnessFailure != mql.FailureCostLimit {
 		t.Fatalf("refused pattern must report the cost limit: %#v", got)
+	}
+}
+
+func TestMessageExplanationOverrunClearsWitnesses(t *testing.T) {
+	p := compile(t, `any(body.links, true) and any(body.links, true)`)
+	message := evidence(t, map[string]any{"body.links": present([]any{link("l0", "example.org", "/", "https://example.org/")}, "body")})
+	result, remaining := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	cost := mql.MessageCostLimit - remaining
+	if matched, ok := result.Outcome().(mql.Matched); !ok || !matched.WitnessesComplete || len(matched.Witnesses) != 2 || cost <= 0 {
+		t.Fatalf("calibration: %#v, cost %d", result.Outcome(), cost)
+	}
+	result, remaining = p.Evaluate(context.Background(), message, cost-1)
+	matched, ok := result.Outcome().(mql.Matched)
+	if !ok || matched.WitnessesComplete || len(matched.Witnesses) != 0 || matched.WitnessFailure != mql.FailureMessageCostLimit || remaining != -1 {
+		t.Fatalf("explanation overrun: %#v, %d", result.Outcome(), remaining)
 	}
 }

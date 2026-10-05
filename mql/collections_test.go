@@ -49,7 +49,8 @@ func TestNestedQueryPredicates(t *testing.T) {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					got := p.Evaluate(context.Background(), message).Outcome()
+					result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+					got := result.Outcome()
 					if got.Kind() != tc.want {
 						t.Errorf("got %#v, want %s", got, tc.want)
 						return
@@ -75,7 +76,8 @@ func TestCollectionNullAndRequirements(t *testing.T) {
 		{map[string]any{"state": "absent", "evidence_ids": []string{"body"}}, "match"},
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, "incomplete"},
 	} {
-		got := compile(t, `length(body.links) == 0`).Evaluate(context.Background(), evidence(t, map[string]any{"body.links": tc.state})).Outcome()
+		result, _ := compile(t, `length(body.links) == 0`).Evaluate(context.Background(), evidence(t, map[string]any{"body.links": tc.state}), mql.MessageCostLimit)
+		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("got %#v, want %s", got, tc.want)
 		}
@@ -84,7 +86,8 @@ func TestCollectionNullAndRequirements(t *testing.T) {
 	if !reflect.DeepEqual(p.Requirements().Fields, []string{"body.links", "body.links[].href_url.query_params_decoded", "recipients.to[0].email.email"}) {
 		t.Fatalf("requirements: %#v", p.Requirements())
 	}
-	got := p.Evaluate(context.Background(), mql.Evidence{}).Outcome()
+	result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	got := result.Outcome()
 	if got.Kind() != "incomplete" {
 		t.Fatalf("dead branch lost prerequisites: %#v", got)
 	}
@@ -101,7 +104,8 @@ func TestQueryMapAbsenceAndKeyCount(t *testing.T) {
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, `length(keys(.href_url.query_params_decoded)) == 0`, "incomplete"},
 	} {
 		message := evidence(t, map[string]any{"body.links": present([]any{map[string]any{"evidence_id": "link", "fields": map[string]any{"href_url.query_params_decoded": tc.query}}}, "body")})
-		got := compile(t, `any(body.links, `+tc.source+`)`).Evaluate(context.Background(), message).Outcome()
+		result, _ := compile(t, `any(body.links, `+tc.source+`)`).Evaluate(context.Background(), message, mql.MessageCostLimit)
+		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("%s: got %#v, want %s", tc.source, got, tc.want)
 		}
@@ -114,8 +118,9 @@ func TestNestedCollectionCostLimit(t *testing.T) {
 		entries[i] = queryLink("link"+strconv.Itoa(i), "/wp-content", map[string]any{"key": "x", "values": slices.Repeat([]string{strings.Repeat("a", 1024)}, 2)})
 	}
 	message := evidence(t, map[string]any{"body.links": present(entries, "body")})
-	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., 'missing-missing-missing-missing-missing-missing-missing-missing-')))`)
-	got := p.Evaluate(context.Background(), message).Outcome()
+	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., '`+strings.Repeat("missing-", 75)+`')))`)
+	result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	got := result.Outcome()
 	if got.Kind() != "evaluation_error" {
 		t.Fatalf("nested work escaped budget: %#v", got)
 	}

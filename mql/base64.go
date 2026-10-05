@@ -12,6 +12,9 @@ import (
 	"cel.dev/cel-go/common/types/ref"
 )
 
+// maxScanBytes keeps scanner input at 16 KiB, below evidence string limit, as no measured rule needs more.
+const maxScanBytes = 16 * 1024
+
 // base64Candidates finds text like Sublime's default scanner: padded alphabet, lines joined.
 // Candidate search is original code, checked against Sublime's answers on synthetic mail.
 // Go's standard encoding/base64 package decodes candidates, including padding checks.
@@ -23,7 +26,7 @@ func scanBase64(value ref.Val) ref.Val {
 	if !ok {
 		return types.NewErr("expected scanner string")
 	}
-	if len(text) > maxStringBytes {
+	if len(text) > maxScanBytes {
 		return types.WrapErr(errInputLimit)
 	}
 	decoded := []string{}

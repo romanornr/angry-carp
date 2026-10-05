@@ -167,3 +167,30 @@ test('plain text outside observed upstream behaviour leaves body.links unavailab
   const input = await project('From: a@example.org\r\nContent-Type: text/plain\r\n\r\nVisit bücher.de today\r\n');
   assert.deepEqual(input.fields['body.links'], { state: 'unavailable', reason: 'body_extraction_incomplete' });
 });
+
+test('ordinary HTML strings use a 256 KiB UTF-8 boundary without truncation', async () => {
+  for (const html of ['b'.repeat(256 * 1024), 'é'.repeat(128 * 1024)]) {
+    const exact = await project('Content-Type: text/html; charset=utf-8\r\n\r\n' + html);
+    assert.deepEqual(exact.fields['body.html.raw'], { state: 'present', value: html, evidence_ids: ['message/p0'] });
+    const over = await project('Content-Type: text/html; charset=utf-8\r\n\r\n' + html + 'b');
+    assert.deepEqual(over.fields['body.html.raw'], { state: 'unavailable', reason: 'engine_string_limit' });
+  }
+});
+
+test('decoded query keys and values retain the independent 16 KiB boundary', async () => {
+  const parsed = await parseMessage(Buffer.from('Content-Type: text/html\r\n\r\n<a href="https://example.com/?k=v">link</a>'), AbortSignal.timeout(5000));
+  if (parsed.kind !== 'parsed') assert.fail('Expected parsed message');
+  const observations = observeMessage(parsed.message);
+
+  for (const size of [16 * 1024, 16 * 1024 + 1]) {
+    for (const query of ['k=' + 'v'.repeat(size), 'k'.repeat(size) + '=v']) {
+      observations.links[0].destination.query = query;
+      const input = projectMqlEvidence({ message: parsed.message, observations, direction: 'inbound' });
+      const links = input.fields['body.links'];
+      if (links.state !== 'present') assert.fail('Expected extracted link');
+      const decoded = links.value[0].fields['href_url.query_params_decoded'];
+      if (size === 16 * 1024) assert.equal(decoded.state, 'present');
+      else assert.deepEqual(decoded, { state: 'unavailable', reason: 'engine_query_limit' });
+    }
+  }
+});
