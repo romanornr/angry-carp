@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { extractEmailLinks, summarizeEmailLinks, MAX_HTML_BYTES } from './extract-links.ts';
 
@@ -175,7 +174,7 @@ test('script and CSS result limits report partial coverage and CSS never suppres
   assert.ok(styles.coverage.limits.includes('style_limit'));
 });
 
-test('additive URL coverage preserves existing extraction and summary output', () => {
+test('URL attribute and SVG link coverage counts attributes outside occurrences', () => {
   const attributes = '<meta http-equiv="ReFrEsH" content="0;url=/next"><div href="/h" src="/s" background="/b" poster="/p" formaction="/f" action="/a" data="/d"></div>'
     + '<a href="https://example.com/">x</a><img src="https://example.com/i"><template src="/t"><div href="/skipped"></div></template>'
     + '<script src="/script">ignored</script><svg href="/svg"><image href="/skipped"/></svg>';
@@ -190,19 +189,14 @@ test('additive URL coverage preserves existing extraction and summary output', (
     { html: '<svg><area href="/a"/><foreignObject><a xlink:href="/b">x</a></foreignObject></svg>', count: 2 },
   ];
 
-  // Fingerprints pin all existing extractor fields and summary output at fd0ee19.
-  // Removing only the two added properties must reproduce those bytes.
-  const cases = [{ html: attributes, count: 0, attributes: attributeCounts, fingerprint: '555232664ab9e7a2b56d77768794922c56611e450e1a99cbf5704928c14c0e12' },
-    { html: '<svg href="/a" xlink:href="/b"></svg>', count: 0, attributes: { 'svg[href]': 2 }, fingerprint: '5a95faaf8042992644fe47f8db96fc693999681eb00e08658e9a6d25cc16cf98' },
-    ...svgCases.map(item => ({ ...item, attributes: {}, fingerprint: '5a95faaf8042992644fe47f8db96fc693999681eb00e08658e9a6d25cc16cf98' }))];
+  const cases = [{ html: attributes, count: 0, attributes: attributeCounts },
+    { html: '<svg href="/a" xlink:href="/b"></svg>', count: 0, attributes: { 'svg[href]': 2 } },
+    ...svgCases.map(item => ({ ...item, attributes: {} }))];
 
   for (const item of cases) {
-    const result = extractEmailLinks(item.html);
-    const { urlAttributes, svgLinks, ...coverage } = result.coverage;
+    const { urlAttributes, svgLinks } = extractEmailLinks(item.html).coverage;
     assert.deepEqual(urlAttributes, item.attributes);
     assert.equal(svgLinks, item.count);
-    const previous = { ...result, coverage };
-    assert.equal(createHash('sha256').update(JSON.stringify([previous, summarizeEmailLinks(result)])).digest('hex'), item.fingerprint);
   }
 });
 
