@@ -5,6 +5,7 @@ import * as v from 'valibot';
 import { parseMessage } from '../email-analysis/parse-message.ts';
 import { observeMessage } from '../email-analysis/observations.ts';
 import { projectMqlEvidence, type MessageDirection } from './evidence.ts';
+import type { MqlEvidence } from './protocol.ts';
 
 async function project(source: string, direction: MessageDirection = 'unknown') {
   const parsed = await parseMessage(Buffer.from(source), AbortSignal.timeout(5000));
@@ -48,9 +49,20 @@ test('absent sender, ambiguous headers, encoded display names, and outbound dire
 });
 
 test('truncated or unresolved link extraction is unavailable, not an empty list', async () => {
-  for (const body of ['<a href="/relative">link</a>', '<template><a href="https://example.com/">link</a></template>', '<a href="https://example.com/">link</a>'.repeat(201)]) {
+  for (const body of ['<template><a href="https://example.com/">link</a></template>', '<a href="https://example.com/">link</a>'.repeat(201)]) {
     const input = await project('Subject: limits\r\nContent-Type: text/html\r\n\r\n' + body);
     assert.deepEqual(input.fields['body.links'], { state: 'unavailable', reason: 'body_extraction_incomplete' });
+  }
+
+  const relative = await project('Content-Type: text/html\r\n\r\n<a href="/relative">link</a>');
+  const links = relative.fields['body.links'];
+  if (links.state !== 'present') assert.fail('Expected listed relative link');
+  assert.equal(links.value.length, 1);
+  assert.deepEqual(links.value[0].fields['href_url.url'], { state: 'present', value: '/relative', evidence_ids: ['message/p0/html0'] });
+
+  for (const [path, field] of Object.entries(links.value[0].fields)) {
+    if (path === 'href_url.url' || path === 'display_text') continue;
+    assert.deepEqual(field, { state: 'unavailable', reason: 'html_link_fields_unverified' });
   }
 });
 
@@ -178,19 +190,108 @@ test('ordinary HTML strings use a 256 KiB UTF-8 boundary without truncation', as
 });
 
 test('decoded query keys and values retain the independent 16 KiB boundary', async () => {
-  const parsed = await parseMessage(Buffer.from('Content-Type: text/html\r\n\r\n<a href="https://example.com/?k=v">link</a>'), AbortSignal.timeout(5000));
-  if (parsed.kind !== 'parsed') assert.fail('Expected parsed message');
-  const observations = observeMessage(parsed.message);
-
   for (const size of [16 * 1024, 16 * 1024 + 1]) {
     for (const query of ['k=' + 'v'.repeat(size), 'k'.repeat(size) + '=v']) {
-      observations.links[0].destination.query = query;
-      const input = projectMqlEvidence({ message: parsed.message, observations, direction: 'inbound' });
+      const input = await project(`Content-Type: text/plain\r\n\r\nhttps://example.com/?${query}`);
       const links = input.fields['body.links'];
       if (links.state !== 'present') assert.fail('Expected extracted link');
       const decoded = links.value[0].fields['href_url.query_params_decoded'];
       if (size === 16 * 1024) assert.equal(decoded.state, 'present');
       else assert.deepEqual(decoded, { state: 'unavailable', reason: 'engine_query_limit' });
     }
+  }
+});
+
+test('HTML links reproduce every synthetic upstream fixture within the verified fields', async t => {
+  const nullableString = v.nullable(v.string());
+  const reference = v.parse(v.object({ cases: v.array(v.strictObject({ name: v.string(), eml: v.string(), links: v.array(v.strictObject({
+    url: v.string(), domain: nullableString, root_domain: nullableString, path: nullableString, query_params: nullableString,
+    query_params_decoded: v.nullable(v.record(v.string(), v.array(v.string()))), fragment: nullableString, display_text: nullableString,
+  })) })) }), JSON.parse(await readFile(new URL('../../../mql/testdata/fields/html-links-reference.json', import.meta.url), 'utf8')));
+  const unavailableCases = new Set(['long-5000', 'long-10000', 'long-query-10000', 'area-href', 'svg-a-href', 'svg-a-xlink', 'href-and-xlink']);
+  const unverifiedFields = new Set(['href_url.domain.domain', 'href_url.domain.root_domain', 'href_url.path',
+    'href_url.query_params', 'href_url.query_params_decoded', 'href_url.fragment']);
+  const unavailable = new Map(['html_link_fields_unverified', 'root_domain_unverified', 'display_text_url_form_unverified']
+    .map(reason => [reason, { count: 0, cases: new Set<string>() }]));
+  type LinkFields = Extract<MqlEvidence['fields']['body.links'], { state: 'present' }>['value'][number]['fields'];
+  assert.equal(reference.cases.length, 64);
+
+  for (const fixture of reference.cases) {
+    const input = await project(fixture.eml);
+    const links = input.fields['body.links'];
+
+    if (unavailableCases.has(fixture.name)) {
+      assert.deepEqual(links, { state: 'unavailable', reason: 'body_extraction_incomplete' }, fixture.name);
+      continue;
+    }
+
+    if (links.state !== 'present') assert.fail(`${fixture.name}: expected listed links`);
+    assert.equal(links.value.length, fixture.links.length, fixture.name);
+
+    for (const [index, expected] of fixture.links.entries()) {
+      const fields: LinkFields = links.value[index].fields;
+      const parsed = URL.parse(expected.url);
+      const web = /^https?:\/\//i.test(expected.url) && (parsed?.protocol === 'http:' || parsed?.protocol === 'https:');
+      const unverified = expected.url !== '' && !web && !/^(?:mailto|javascript|data|callto|tel|sms):/i.test(expected.url);
+      const pairs: [keyof LinkFields, unknown][] = [['href_url.url', expected.url], ['href_url.domain.domain', expected.domain],
+        ['href_url.domain.root_domain', expected.root_domain], ['href_url.path', expected.path], ['href_url.query_params', expected.query_params],
+        ['href_url.query_params_decoded', expected.query_params_decoded], ['href_url.fragment', expected.fragment], ['display_text', expected.display_text]];
+
+      for (const [path, value] of pairs) {
+        const field = fields[path];
+        const label = `${fixture.name}: ${index} ${path}`;
+
+        if (field.state === 'unavailable') {
+          const allowed = (field.reason === 'html_link_fields_unverified' && unverified && unverifiedFields.has(path))
+            || (field.reason === 'root_domain_unverified' && path === 'href_url.domain.root_domain')
+            || (field.reason === 'display_text_url_form_unverified' && path === 'display_text');
+          assert.ok(allowed, `${label}: ${field.reason}`);
+          const counts = unavailable.get(field.reason);
+          if (!counts) assert.fail('Unexpected unavailable reason');
+          counts.count++;
+          counts.cases.add(fixture.name);
+          continue;
+        }
+
+        if (path === 'href_url.query_params_decoded') {
+          const query = fields['href_url.query_params_decoded'];
+          if (query.state === 'present') assert.deepEqual(Object.fromEntries(query.value.map(({ key, values }) => [key, values])), value ?? {}, label);
+          else assert.equal(value, null, label);
+        } else assert.deepEqual(field.state === 'present' ? field.value : null, value, label);
+      }
+    }
+  }
+
+  for (const [reason, counts] of unavailable) t.diagnostic(JSON.stringify({ reason, count: counts.count, cases: [...counts.cases].sort() }));
+});
+
+test('HTML outside observed upstream behaviour leaves body.links unavailable', async () => {
+  for (const html of ['<span href="https://x.example.com/">x</span>', '<a href="\thttps://x.example.com/">x</a>', '<a href=" #x">x</a>',
+    '<area href="https://x.example.com/">', '<svg><a href="https://x.example.com/"><text>x</text></a></svg>']) {
+    const input = await project('Content-Type: text/html\r\n\r\n' + html);
+    assert.deepEqual(input.fields['body.links'], { state: 'unavailable', reason: 'body_extraction_incomplete' });
+  }
+});
+
+test('the 512-link limit applies to combined HTML and plain parts without truncation', async () => {
+  for (const total of [512, 513]) {
+    const plain = Array.from({ length: total - 400 }, (_, index) => `https://plain.example.com/${index}`).join('\r\n');
+    const html = '<a href="https://html.example.com/">x</a>'.repeat(200);
+    const input = await project('Content-Type: multipart/mixed; boundary=b\r\n\r\n'
+      + '--b\r\nContent-Type: text/plain\r\n\r\n' + plain + '\r\n'
+      + '--b\r\nContent-Type: text/html\r\n\r\n' + html + '\r\n'
+      + '--b\r\nContent-Type: text/html\r\n\r\n' + html + '\r\n--b--\r\n');
+    const links = input.fields['body.links'];
+
+    if (total === 513) {
+      assert.deepEqual(links, { state: 'unavailable', reason: 'body_extraction_incomplete' });
+      continue;
+    }
+
+    if (links.state !== 'present') assert.fail('Expected exactly 512 links');
+    assert.equal(links.value.length, total);
+    assert.equal(links.value[0].evidence_id, 'message/p2/html0');
+    assert.equal(links.value[200].evidence_id, 'message/p3/html0');
+    assert.equal(links.value[400].evidence_id, 'message/p1/text0');
   }
 });

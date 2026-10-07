@@ -74,6 +74,14 @@ hashes for each rule and the union. Missing rules make no contribution to their
 pack; unavailable evaluation is incomparable rather than a non-match. Inspect all
 new ham matches privately before drawing a quality conclusion.
 
+`compare-packs-across-runs.mjs` applies the same comparison to one pack across
+two saved runs, such as before and after an extraction change. It joins messages
+by corpus and hash and also reports `body.links` availability per corpus:
+
+```sh
+node experiments/phishing-corpus/compare-packs-across-runs.mjs BEFORE/report.json AFTER/report.json
+```
+
 The runner preserves every input in denominators, rejects within-corpus duplicate
 hashes, and reports global unique-message counts and hashes shared across corpora.
 Cohort denominators stay intact when a hash occurs in two corpora. It does not group near-duplicate

@@ -36,7 +36,7 @@ test('real analyzer and engine distinguish matches, unknown direction, incomplet
   assert.deepEqual(inbound.inputFailures, { input_limit: 1 });
   assert.deepEqual(inbound.union, { matched: 1, fullyEvaluable: 2, matchedAndFullyEvaluable: 1, incomplete: 1, evaluation_error: 0, null: 0 });
   assert.deepEqual(inbound.rules[redirectId], { match: 1, no_match: 1, null: 0, incomplete: 1, evaluation_error: 0, evaluable: 2,
-    missing: { 'body.links: body_extraction_incomplete': 1 }, errors: {} });
+    missing: { 'body.links[].href_url.path@message/p0/html0: html_link_fields_unverified': 1 }, errors: {} });
   assert.equal(inbound.rules[rippleId].match, 1);
   const unknown = report.summary.find(group => group.profile === 'source_context');
   assert.equal(unknown.union.matched, 0);
@@ -96,7 +96,6 @@ test('all six original rules match through MIME projection; sender exclusions an
   ];
   const data = examples.map(([name, domain, url]) => `From: "${name}" <a@${domain}>\r\nContent-Type: text/html\r\n\r\n<a href="${url}">example</a>`);
 
-  // Empty hrefs would make link extraction incomplete, so sender-only cases use plain bodies.
   for (const [index, example] of examples.entries()) if (!example[2]) data[index] = `From: "${example[0]}" <a@${example[1]}>\r\n\r\nHello`;
 
   data.push('Subject: absent sender\r\n\r\nHello');

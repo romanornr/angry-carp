@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { extractEmailLinks, summarizeEmailLinks, MAX_HTML_BYTES } from './extract-links.ts';
 
@@ -172,6 +173,37 @@ test('script and CSS result limits report partial coverage and CSS never suppres
   const styles = extractEmailLinks('<div style="opacity:0">text</div>'.repeat(201));
   assert.equal(styles.styles.length, 200);
   assert.ok(styles.coverage.limits.includes('style_limit'));
+});
+
+test('additive URL coverage preserves existing extraction and summary output', () => {
+  const attributes = '<meta http-equiv="ReFrEsH" content="0;url=/next"><div href="/h" src="/s" background="/b" poster="/p" formaction="/f" action="/a" data="/d"></div>'
+    + '<a href="https://example.com/">x</a><img src="https://example.com/i"><template src="/t"><div href="/skipped"></div></template>'
+    + '<script src="/script">ignored</script><svg href="/svg"><image href="/skipped"/></svg>';
+  const attributeCounts = { 'meta[http-equiv=refresh]': 1, 'div[href]': 1, 'div[src]': 1, 'div[background]': 1,
+    'div[poster]': 1, 'div[formaction]': 1, 'div[action]': 1, 'div[data]': 1, 'template[src]': 1, 'script[src]': 1, 'svg[href]': 1 };
+  const svgCases = [
+    { html: '<svg><a href="https://example.com/"><text>x</text></a></svg>', count: 1 },
+    { html: '<svg><a xlink:href="https://example.com/"><text>x</text></a></svg>', count: 1 },
+    { html: '<svg><a href="https://example.com/" xlink:href="https://other.example.com/"><text>x</text></a></svg>', count: 1 },
+    { html: '<svg><image href="https://example.com/"></image><a><text>x</text></a></svg>', count: 0 },
+    { html: '<svg>' + '<g></g>'.repeat(20_000) + '<a href="https://example.com/"></a></svg>', count: 1 },
+    { html: '<svg><area href="/a"/><foreignObject><a xlink:href="/b">x</a></foreignObject></svg>', count: 2 },
+  ];
+
+  // Fingerprints pin all existing extractor fields and summary output at fd0ee19.
+  // Removing only the two added properties must reproduce those bytes.
+  const cases = [{ html: attributes, count: 0, attributes: attributeCounts, fingerprint: '555232664ab9e7a2b56d77768794922c56611e450e1a99cbf5704928c14c0e12' },
+    { html: '<svg href="/a" xlink:href="/b"></svg>', count: 0, attributes: { 'svg[href]': 2 }, fingerprint: '5a95faaf8042992644fe47f8db96fc693999681eb00e08658e9a6d25cc16cf98' },
+    ...svgCases.map(item => ({ ...item, attributes: {}, fingerprint: '5a95faaf8042992644fe47f8db96fc693999681eb00e08658e9a6d25cc16cf98' }))];
+
+  for (const item of cases) {
+    const result = extractEmailLinks(item.html);
+    const { urlAttributes, svgLinks, ...coverage } = result.coverage;
+    assert.deepEqual(urlAttributes, item.attributes);
+    assert.equal(svgLinks, item.count);
+    const previous = { ...result, coverage };
+    assert.equal(createHash('sha256').update(JSON.stringify([previous, summarizeEmailLinks(result)])).digest('hex'), item.fingerprint);
+  }
 });
 
 test('malformed HTML retains script constructs while escaped markup stays text', () => {

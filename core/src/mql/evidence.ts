@@ -8,6 +8,7 @@ import { classifyHost, type observeMessage } from '../email-analysis/observation
 import type { ParsedMessage } from '../email-analysis/parse-message.ts';
 import type { MqlEvidence, EvidenceField, DecodedQuery } from './protocol.ts';
 import { findPlainTextLinks } from './sublime-plain-links.ts';
+import { findHtmlLinks } from './sublime-html-links.ts';
 
 const maxStringBytes = 256 * 1024;
 const maxQueryStringBytes = 16 * 1024;
@@ -81,39 +82,31 @@ export function projectMqlEvidence({ message, observations, direction }: {
 
   const bodyParts = message.parts.filter(part => !excluded.has(part.id));
   const bodyIds = new Set(bodyParts.map(({ id }) => id));
-  const relevantGap = observations.gaps.some(({ sourceId, reason }) =>
-    (bodyIds.has(sourceId) || sourceId === 'message' || [...bodyIds].some(id => sourceId.startsWith(`${id}/`)))
-    && (['html_extraction_failed_or_limited', 'link_inspection_limit', 'host_occurrence_limit',
-      'node_limit', 'occurrence_limit', 'reference_limit', 'flowed_text_not_reassembled'].includes(reason)
-      || /^unsupported_html_(svg|template|foreign|otherUrlAttribute|form):/.test(reason)
-      || (reason.startsWith('unresolved_reference:') && reason.endsWith(':anchor'))));
 
   // Plain-text links follow Sublime's extraction rules, separate from Angry Carp's own link observations.
   const plain = bodyParts.flatMap(part => (part.contentType === 'text/plain' && part.content.kind === 'text' ? [{ id: part.id, ...findPlainTextLinks(part.content.text) }] : []));
   const plainLinks = plain.flatMap(({ id, links }) => links.map(link => ({ id: `${id}/text${link.index}`, link })));
-  const incomplete = bodyParts.some(part => part.content.kind === 'unavailable') || relevantGap
-    || plain.some(({ uncertain }) => uncertain) || plainLinks.length > 512;
-
   const html = bodyParts.filter(part => part.contentType === 'text/html');
+  const htmlParts = html.map(part => {
+    const entry = observations.html.find(item => item.sourceId === part.id);
+    if (!entry) return { id: part.id, links: [], uncertain: true };
+
+    return { id: part.id, ...findHtmlLinks(entry.result) };
+  });
+  const htmlLinks = htmlParts.flatMap(({ id, links }) => links.map(link => ({ id: `${id}/html${link.occurrenceId}`, link })));
+  const incomplete = bodyParts.some(part => part.content.kind === 'unavailable')
+    || observations.gaps.some(({ sourceId, reason }) => bodyIds.has(sourceId) && reason === 'html_extraction_failed_or_limited')
+    || htmlParts.some(({ uncertain }) => uncertain) || plain.some(({ uncertain }) => uncertain)
+    || htmlLinks.length + plainLinks.length > 512;
+
   const [only] = html;
   if (html.length === 0) fields['body.html.raw'] = { state: 'absent', evidence_ids: [root?.rootPartId ?? 'message'] };
   else if (html.length === 1 && only?.content.kind === 'text') fields['body.html.raw'] = stringField(only.content.text, only.id);
   else fields['body.html.raw'] = { state: 'unavailable', reason: 'html_part_selection_unverified' };
 
   if (!incomplete) {
-    const plainIds = new Set(plain.map(({ id }) => id));
-    const htmlLinks: Extract<MqlEvidence['fields']['body.links'], { state: 'present' }>['value'] = observations.links.filter(link => link.context !== 'embedded_message'
-      && [...bodyIds].some(id => !plainIds.has(id) && link.id.startsWith(`${id}/`))).map(({ id, destination, anchorText }) => ({ evidence_id: id, fields: {
-        'href_url.fragment': fragmentField(destination.fragment, id),
-        'href_url.query_params_decoded': queryField(destination.query, id),
-        'href_url.url': stringField(destination.original, id),
-        'href_url.path': stringField(destination.path, id),
-        'href_url.domain.domain': stringField(destination.hostname, id),
-        'href_url.query_params': rawQueryField(destination.original, id),
-        'href_url.domain.root_domain': rootDomainField(destination.hostname, id),
-        'display_text': displayTextField(anchorText, id),
-      } }));
-    fields['body.links'] = { state: 'present', value: [...htmlLinks, ...plainLinks.map(({ id, link }) => plainLinkFields(link, id))], evidence_ids: [root?.rootPartId ?? 'message'] };
+    fields['body.links'] = { state: 'present', value: [...htmlLinks.map(({ id, link }) => htmlLinkFields(link, id)),
+      ...plainLinks.map(({ id, link }) => plainLinkFields(link, id))], evidence_ids: [root?.rootPartId ?? 'message'] };
   }
 
   return { version: 1, fields };
@@ -203,6 +196,54 @@ function displayTextField(anchor: { text: string; truncated: boolean } | null, i
 }
 
 type Link = Extract<MqlEvidence['fields']['body.links'], { state: 'present' }>['value'][number];
+
+function htmlLinkFields(link: ReturnType<typeof findHtmlLinks>['links'][number], id: string): Link {
+  const absent = { state: 'absent', evidence_ids: [id] } satisfies EvidenceField<string>;
+  const fields: Link['fields'] = { 'href_url.url': stringField(link.url, id), 'href_url.domain.domain': absent,
+    'href_url.domain.root_domain': absent, 'href_url.path': absent, 'href_url.query_params': absent,
+    'href_url.query_params_decoded': absent, 'href_url.fragment': absent, 'display_text': displayTextField(link.anchorText, id) };
+
+  switch (link.kind) {
+    case 'web': {
+      const url = URL.parse(link.url);
+      if (!url) throw new Error('HTML web link could not be parsed');
+      fields['href_url.domain.domain'] = stringField(url.hostname, id);
+      fields['href_url.domain.root_domain'] = rootDomainField(url.hostname, id);
+      fields['href_url.path'] = stringField(url.pathname, id);
+      fields['href_url.query_params'] = rawQueryField(link.url, id);
+      fields['href_url.query_params_decoded'] = queryField(url.search.slice(1), id);
+      fields['href_url.fragment'] = fragmentField(url.hash.slice(1), id);
+      break;
+    }
+    case 'mailto': {
+      const beforeFragment = link.url.split('#', 1)[0] ?? '';
+      const queryStart = beforeFragment.indexOf('?');
+      const fragmentStart = link.url.indexOf('#');
+      fields['href_url.query_params'] = rawQueryField(link.url, id);
+      if (queryStart !== -1) fields['href_url.query_params_decoded'] = queryField(beforeFragment.slice(queryStart + 1), id);
+      if (fragmentStart !== -1) fields['href_url.fragment'] = fragmentField(link.url.slice(fragmentStart + 1), id);
+      break;
+    }
+    case 'opaque':
+      break;
+    case 'unverified': {
+      const unavailable = { state: 'unavailable', reason: 'html_link_fields_unverified' } satisfies EvidenceField<string>;
+      fields['href_url.domain.domain'] = unavailable;
+      fields['href_url.domain.root_domain'] = unavailable;
+      fields['href_url.path'] = unavailable;
+      fields['href_url.query_params'] = unavailable;
+      fields['href_url.query_params_decoded'] = unavailable;
+      fields['href_url.fragment'] = unavailable;
+      break;
+    }
+    default: {
+      const exhaustive: never = link.kind;
+      return exhaustive;
+    }
+  }
+
+  return { evidence_id: id, fields };
+}
 
 // Sublime reports path, query and fragment as null when the plain-text link has none, and for email addresses.
 function plainLinkFields(link: ReturnType<typeof findPlainTextLinks>['links'][number], id: string): Link {

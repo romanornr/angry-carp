@@ -84,6 +84,8 @@ export function extractEmailLinks(input: string) {
     base: 0, srcset: 0, style: 0, svg: 0, form: 0, script: 0,
     template: 0, comment: 0, foreign: 0, otherUrlAttribute: 0,
   };
+  const urlAttributes: Record<string, number> = {};
+  let svgLinks = 0;
   const parseErrors = new Map<string, number>();
 
   // WHATWG tree construction recovers malformed HTML: https://html.spec.whatwg.org/multipage/parsing.html
@@ -146,6 +148,21 @@ export function extractEmailLinks(input: string) {
     if ('tagName' in node) {
       const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
       if (node.tagName === 'head') body = false;
+
+      for (const { name: attribute } of node.attrs) {
+        if (!['href', 'src', 'background', 'poster', 'formaction', 'action', 'data'].includes(attribute)
+            || (node.tagName === 'a' && attribute === 'href') || (node.tagName === 'img' && attribute === 'src')) continue;
+
+        const key = `${node.tagName}[${attribute}]`;
+        urlAttributes[key] = (urlAttributes[key] ?? 0) + 1;
+      }
+
+      if (node.tagName === 'meta' && attrs.get('http-equiv')?.toLowerCase() === 'refresh') {
+        const key = 'meta[http-equiv=refresh]';
+        urlAttributes[key] = (urlAttributes[key] ?? 0) + 1;
+      }
+
+      if (node.tagName === 'svg') svgLinks += countSvgLinks(node);
 
       if (TEXT_BOUNDARIES.has(node.tagName) || ['head', 'svg', 'template', 'script', 'style'].includes(node.tagName)
           || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
@@ -247,12 +264,35 @@ export function extractEmailLinks(input: string) {
     source: { kind: 'supplied_html', offsetUnit: 'utf16', enclosure: 'recovered_tree' },
     embeddedResourceResolution: 'unavailable',
     occurrences,
-    coverage: { limits: [...limits], unsupported, visitedNodes: Math.min(visitedNodes, MAX_NODES) },
+    coverage: { limits: [...limits], unsupported, visitedNodes: Math.min(visitedNodes, MAX_NODES), urlAttributes, svgLinks },
     parseErrors: [...parseErrors].map(([code, count]) => ({ code, count })),
   };
 }
 
 export type EmailLinks = ReturnType<typeof extractEmailLinks>;
+
+function countSvgLinks(svg: Element): number {
+  const stack: Node[] = [...svg.childNodes].reverse();
+  let visited = 0;
+  let count = 0;
+
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) break;
+
+    if ('tagName' in node && (node.tagName === 'a' || node.tagName === 'area')
+        && node.attrs.some(({ name }) => name === 'href' || name === 'xlink:href')) count++;
+
+    // A bounded scan cannot establish that the unexamined SVG has no links.
+    if (++visited === MAX_NODES) return count + 1;
+
+    if ('childNodes' in node) {
+      for (let index = node.childNodes.length - 1; index >= 0; index--) stack.push(node.childNodes[index]);
+    }
+  }
+
+  return count;
+}
 
 function span(location: Element['sourceCodeLocation']): Span | null {
   if (!location) return null;
