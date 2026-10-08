@@ -23,6 +23,7 @@ func TestRegexSubstringMatching(t *testing.T) {
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			result, _ := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+
 			got := result.Outcome()
 			if got.Kind() != tc.want {
 				t.Fatalf("got %#v, want %s", got, tc.want)
@@ -49,6 +50,7 @@ func TestDynamicSubstringSemantics(t *testing.T) {
 				"sender.email.domain.domain": present(tc.pattern, "from-domain"),
 			}
 			result, _ := compile(t, tc.source).Evaluate(context.Background(), evidence(t, fields), mql.MessageCostLimit)
+
 			got := result.Outcome()
 			if got.Kind() != tc.want {
 				t.Fatalf("got %#v, want %s", got, tc.want)
@@ -73,6 +75,7 @@ func TestDynamicSubstringAvailability(t *testing.T) {
 		result, _ := compile(t, tc.source).Evaluate(context.Background(), evidence(t, map[string]any{
 			"sender.display_name": tc.text, "sender.email.domain.domain": tc.pattern,
 		}), mql.MessageCostLimit)
+
 		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("%s: got %#v, want %s", tc.source, got, tc.want)
@@ -80,6 +83,7 @@ func TestDynamicSubstringAvailability(t *testing.T) {
 	}
 	p := compile(t, `strings.icontains(null, sender.email.domain.domain)`)
 	result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+
 	got := result.Outcome()
 	if !reflect.DeepEqual(got, mql.Incomplete{Missing: []mql.MissingField{{Field: "sender.email.domain.domain", Reason: "not_supplied"}}}) {
 		t.Fatalf("lost null-source dependency: %#v", got)
@@ -102,6 +106,7 @@ func TestDynamicSubstringWitnessAndConcurrentReuse(t *testing.T) {
 			link("wrong-recipient", "example.org", "/wp-content/doc", "https://example.org/wp-content/doc#someone@example.com"),
 		}, "body"),
 	})
+
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Add(1)
@@ -109,6 +114,7 @@ func TestDynamicSubstringWitnessAndConcurrentReuse(t *testing.T) {
 			defer wg.Done()
 			result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
 			got := result.Outcome()
+
 			match, ok := got.(mql.Matched)
 			if !ok || !reflect.DeepEqual(match.Witnesses, []mql.Witness{{SourceOffset: 0, EvidenceIDs: []string{"match"}}}) {
 				t.Errorf("got %#v", got)
@@ -134,6 +140,7 @@ func TestSubstringLimitsAndInvalidArguments(t *testing.T) {
 			t.Fatalf("accepted invalid arguments: program=%v diagnostic=%v", p, diagnostic)
 		}
 	}
+
 	for _, tc := range []struct{ source, text, pattern, want string }{
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, "x", strings.Repeat("a", 1024), "no_match"},
 		{`strings.icontains(sender.display_name, sender.email.domain.domain)`, "x", strings.Repeat("a", 1025), "evaluation_error"},
@@ -149,6 +156,7 @@ func TestSubstringLimitsAndInvalidArguments(t *testing.T) {
 		result, _ := compile(t, tc.source).Evaluate(context.Background(), evidence(t, map[string]any{
 			"sender.display_name": present(tc.text, "from"), "sender.email.domain.domain": present(tc.pattern, "from"),
 		}), mql.MessageCostLimit)
+
 		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("got %#v, want %s", got, tc.want)
@@ -167,11 +175,13 @@ func TestDynamicSubstringNeedleFromCurrentLink(t *testing.T) {
 	}
 	result, _ := p.Evaluate(context.Background(), evidence(t, fields), mql.MessageCostLimit)
 	got := result.Outcome()
+
 	matched, ok := got.(mql.Matched)
 	if !ok || !reflect.DeepEqual(matched.Witnesses, []mql.Witness{{SourceOffset: 0, EvidenceIDs: []string{"matched"}}}) {
 		t.Fatalf("positive: %#v", got)
 	}
 	fields["sender.display_name"] = present("ordinary notice", "from")
+
 	result, _ = p.Evaluate(context.Background(), evidence(t, fields), mql.MessageCostLimit)
 	if got := result.Outcome(); got.Kind() != "no_match" {
 		t.Fatalf("negative: %#v", got)
@@ -183,10 +193,12 @@ func TestCompleteStorageDeliveryCandidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	p, _, diagnostic := mql.ImportYAML(data, "1f95e6d8e2f3153707b451812502741acbb4fe9b", "link_storage_google_lis.yml")
 	if diagnostic != nil {
 		t.Fatal(diagnostic)
 	}
+
 	for _, tc := range []struct {
 		host, path string
 		inbound    bool
@@ -205,10 +217,12 @@ func TestCompleteStorageDeliveryCandidate(t *testing.T) {
 			"type.inbound": present(tc.inbound, "direction"),
 			"body.links":   present([]any{link("candidate", tc.host, tc.path, "https://"+tc.host+tc.path)}, "body"),
 		}), mql.MessageCostLimit)
+
 		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("%#v: got %#v", tc, got)
 		}
+
 		if match, ok := got.(mql.Matched); ok && !reflect.DeepEqual(match.Witnesses, []mql.Witness{{SourceOffset: strings.Index(p.Rule().Source, "any("), EvidenceIDs: []string{"candidate"}}}) {
 			t.Fatalf("witnesses: %#v", match.Witnesses)
 		}

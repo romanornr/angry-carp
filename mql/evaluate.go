@@ -118,6 +118,7 @@ func (r Result) MarshalJSON() ([]byte, error) {
 	if r.outcome == nil {
 		return nil, fmt.Errorf("result requires an outcome")
 	}
+
 	return json.Marshal(struct {
 		RuleID   string  `json:"rule_id"`
 		Revision string  `json:"revision"`
@@ -132,6 +133,7 @@ func (r Result) MarshalJSON() ([]byte, error) {
 // Closed allowance fails rule before evidence is checked, so later rules report message_cost_limit.
 func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudget int64) (Result, int64) {
 	result := Result{RuleID: p.rule.ID, Revision: p.rule.Revision}
+
 	if remainingBudget < 0 {
 		remainingBudget = -1
 	}
@@ -141,12 +143,15 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+
 	if ctx.Err() != nil {
 		return finish(EvaluationError{failureOf(ctx, ctx.Err())})
 	}
+
 	if remainingBudget <= 0 {
 		return finish(EvaluationError{FailureMessageCostLimit})
 	}
+
 	activation, inputs, links, missing := p.prepare(message)
 	if len(missing) != 0 {
 		return finish(Incomplete{missing})
@@ -156,9 +161,11 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+
 		if remainingBudget <= 0 {
 			return nil, errMessageBudgetExceeded
 		}
+
 		if *spent >= evaluationCostLimit {
 			return nil, errBudgetExceeded
 		}
@@ -170,29 +177,36 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 			remainingBudget = -1
 			return nil, errCostUnavailable
 		}
+
 		cost := *details.ActualCost()
 		if cost > math.MaxInt64 || int64(cost) > remainingBudget {
 			remainingBudget = -1
 			return nil, errMessageBudgetExceeded
 		}
+
 		remainingBudget -= int64(cost)
 		if cost > evaluationCostLimit-*spent {
 			return nil, errBudgetExceeded
 		}
 		*spent += cost
+
 		if err != nil {
 			return nil, err
 		}
+
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+
 		return value, nil
 	}
 	var decisionCost, explanationCost uint64
+
 	value, err := eval(p.program, &decisionCost)
 	if err != nil {
 		return finish(EvaluationError{failureOf(ctx, err)})
 	}
+
 	switch value {
 	case types.Int(0):
 		return finish(NoMatch{})
@@ -207,36 +221,44 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 		matched.Witnesses, matched.WitnessesComplete, matched.WitnessFailure = []Witness{}, false, reason
 		return finish(matched)
 	}
+
 	for _, witness := range p.witnesses {
 		values, err := eval(witness.program, &explanationCost)
 		if err != nil {
 			return failWitness(failureOf(ctx, err))
 		}
+
 		list, ok := values.(traits.Lister)
 		if !ok {
 			return failWitness(FailureInternal)
 		}
 		ids := []string{}
+
 		index := 0
 		for it := list.Iterator(); it.HasNext() == types.True; index++ {
 			value := it.Next()
+
 			if index >= len(links) {
 				return failWitness(FailureInternal)
 			}
+
 			if value == types.Int(1) {
 				ids = append(ids, links[index].id)
 			}
 		}
+
 		if len(ids) > 0 {
 			matched.Witnesses = append(matched.Witnesses, Witness{witness.offset, ids})
 		}
 	}
+
 	return finish(matched)
 }
 
 func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference, linksDatum, []MissingField) {
 	fields := make(map[string]string)
 	truths := make(map[string]int64)
+
 	for path, kind := range rootFields {
 		if kind == booleanValue {
 			truths[path] = 2
@@ -246,12 +268,14 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 	linksPresent := false
 	inputs := []EvidenceReference{}
 	missing := []MissingField{}
+
 	if cell, ok := message.fields["body.links"].(present); ok {
 		if value, ok := cell.value.(linksDatum); ok {
 			links = value
 			linksPresent = true
 		}
 	}
+
 	check := func(path string, cell inputField) {
 		switch value := cell.(type) {
 		case nil:
@@ -270,10 +294,12 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 			for _, link := range links {
 				check(path+"@"+link.id, link.fields[key])
 			}
+
 			continue
 		}
 		cell := message.fields[path]
 		check(path, cell)
+
 		if value, ok := cell.(present); ok {
 			switch v := value.value.(type) {
 			case textDatum:
@@ -287,9 +313,11 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 		}
 	}
 	queries := make(map[string]map[string][]string)
+
 	linkValues := make([]map[string]string, 0, len(links))
 	for _, link := range links {
 		values := map[string]string{"@id": link.id}
+
 		queries[link.id] = map[string][]string{}
 		for key, cell := range link.fields {
 			if value, ok := cell.(present); ok {
@@ -304,6 +332,7 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 		}
 		linkValues = append(linkValues, values)
 	}
+
 	return map[string]any{"fields": fields, "truths": truths, "queries": queries, "links": linkValues, "links_present": linksPresent}, inputs, links, missing
 }
 
@@ -332,5 +361,6 @@ func failureOf(ctx context.Context, err error) Failure {
 	case ctx.Err() != nil:
 		return FailureCancelled
 	}
+
 	return FailureInternal
 }

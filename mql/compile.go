@@ -53,21 +53,25 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 	if !validID(rule.ID) || !validID(rule.Name) || !validID(rule.Revision) || !validID(rule.Path) {
 		return nil, diagnostic(rule.Source, 0, "rule requires bounded, nonempty id, name, revision, and path")
 	}
+
 	root, err := parse(rule.Source)
 	if err != nil {
 		return nil, err
 	}
 	source := common.NewStringSource(rule.Source, rule.Path)
 	c := &compiler{source: rule.Source, factory: ast.NewExprFactory(), sourceInfo: ast.NewSourceInfo(source), fields: make(map[string]bool), functions: make(map[string]bool), patternCosts: make(map[string]uint64)}
+
 	value, err := c.lower(root, nil, 0)
 	if err != nil {
 		return nil, err
 	}
+
 	rootExpr, ok := (expressionBuilder{c, root.position()}).truth(value)
 	if !ok {
 		return nil, diagnostic(rule.Source, root.position(), "rule must produce a boolean or null")
 	}
 	options := append(environmentOptions(), c.options...)
+
 	env, envErr := cel.NewEnv(options...)
 	if envErr != nil {
 		return nil, internalDiagnostic(rule.Source, envErr)
@@ -87,17 +91,21 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 			nextID++
 			offset, _ := c.sourceInfo.GetOffsetRange(oldID)
 			info.SetOffsetRange(nextID, offset)
+
 			return nextID
 		})
+
 		protoExpr, err := ast.ExprToProto(copied)
 		if err != nil {
 			return nil, err
 		}
+
 		protoInfo, err := ast.SourceInfoToProto(info)
 		if err != nil {
 			return nil, err
 		}
 		input := cel.ParsedExprToAstWithSource(&exprpb.ParsedExpr{Expr: protoExpr, SourceInfo: protoInfo}, source)
+
 		checked, issues := env.Check(input)
 		if issues != nil && issues.Err() != nil {
 			return nil, issues.Err()
@@ -106,10 +114,12 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel/compilation.go#L235-L240
 		return env.Program(checked, cel.CostTracking(functionCost(c.patternCosts)), cel.CostLimit(evaluationCostLimit), cel.InterruptCheckFrequency(16))
 	}
+
 	program, buildErr := build(rootExpr)
 	if buildErr != nil {
 		return nil, internalDiagnostic(rule.Source, buildErr)
 	}
+
 	result := &Program{rule: rule, needed: Requirements{keys(c.fields), keys(c.functions)}, program: program}
 	for _, witness := range c.witnesses {
 		program, buildErr := build(witness.expr)
@@ -118,11 +128,13 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		}
 		result.witnesses = append(result.witnesses, witnessProgram{witness.offset, program})
 	}
+
 	return result, nil
 }
 
 func internalDiagnostic(source string, err error) *Diagnostic {
 	d := diagnostic(source, 0, "CEL translation failed: "+err.Error())
 	d.Code = "compiler_error"
+
 	return d
 }

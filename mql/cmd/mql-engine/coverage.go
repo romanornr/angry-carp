@@ -52,12 +52,15 @@ type predictionMiss struct {
 
 func runCoverage(ctx context.Context, directory, revision string, output io.Writer) error {
 	var rules []coveredRule
+
 	err := walkRuleDocuments(ctx, directory, func(relative string, data []byte) error {
 		_, _, diagnostic := mql.ImportYAML(data, revision, relative)
+
 		rule := coveredRule{Path: relative, Status: "supported"}
 		if diagnostic != nil {
 			rule.Status, rule.Diagnostic, rule.Blocker = diagnostic.Code, diagnostic, blockerGroup(diagnostic)
 		}
+
 		needs, err := mql.ScanYAMLNeeds(data)
 		if err != nil {
 			rule.ScanError = err.Error()
@@ -65,6 +68,7 @@ func runCoverage(ctx context.Context, directory, revision string, output io.Writ
 			rule.Needs, rule.Gaps = &needs, mql.Gaps(needs)
 		}
 		rules = append(rules, rule)
+
 		return nil
 	})
 	if err != nil {
@@ -72,6 +76,7 @@ func runCoverage(ctx context.Context, directory, revision string, output io.Writ
 	}
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
+
 	return encoder.Encode(coverageReport{Version: mql.Version, Revision: revision, Summary: summarizeCoverage(rules), Rules: rules})
 }
 
@@ -83,16 +88,20 @@ func summarizeCoverage(rules []coveredRule) coverageSummary {
 		if rule.Blocker != "" {
 			summary.FirstBlockers[rule.Blocker]++
 		}
+
 		if rule.Needs == nil {
 			summary.ScanUnavailable++
 			continue
 		}
+
 		for _, capability := range rule.Needs.Capabilities {
 			summary.Capabilities[capability]++
 		}
+
 		for _, construct := range rule.Needs.Constructs {
 			summary.Constructs[construct]++
 		}
+
 		if len(rule.Needs.Capabilities) == 0 {
 			summary.NoCapabilitiesDetected++
 		}
@@ -112,6 +121,7 @@ func summarizeCoverage(rules []coveredRule) coverageSummary {
 			}
 		}
 	}
+
 	return summary
 }
 
@@ -125,18 +135,22 @@ func blockerGroup(d *mql.Diagnostic) string {
 	default:
 		return d.Code
 	}
+
 	if text, ok := strings.CutPrefix(d.Message, "token recognition error at: '"); ok {
 		return "unreadable " + firstRunes(strings.TrimSpace(strings.TrimSuffix(text, "'")), 2)
 	}
+
 	for _, prefix := range []string{"mismatched input '", "extraneous input '"} {
 		if text, ok := strings.CutPrefix(d.Message, prefix); ok {
 			if strings.HasPrefix(text, ".") {
 				return "member access after a call or index"
 			}
 			token, _, _ := strings.Cut(text, "'")
+
 			return "unexpected " + token
 		}
 	}
+
 	return "unreadable expression"
 }
 

@@ -44,6 +44,7 @@ type report struct {
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+
 	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -53,31 +54,38 @@ func main() {
 func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+
 	if len(args) == 0 || args[0] != "import" && args[0] != "evaluate" && args[0] != "coverage" {
 		return fmt.Errorf("usage: mql-engine <import|evaluate|coverage> --rules DIRECTORY --revision REVISION")
 	}
 	flags := flag.NewFlagSet("mql-engine "+args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	directory := flags.String("rules", "", "directory of unchanged YAML rules")
+
 	revision := flags.String("revision", "", "source revision recorded in the report")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
+
 	if *directory == "" || *revision == "" || flags.NArg() != 0 {
 		return fmt.Errorf("--rules and --revision are required; no positional arguments allowed")
 	}
+
 	if args[0] == "coverage" {
 		return runCoverage(ctx, *directory, *revision, output)
 	}
 	var message mql.Evidence
+
 	if args[0] == "evaluate" {
 		data, err := readEvidence(ctx, input)
 		if err != nil {
 			return err
 		}
+
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+
 		message, err = mql.DecodeEvidence(data)
 		if err != nil {
 			return fmt.Errorf("invalid evidence: %w", err)
@@ -89,27 +97,32 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	// Thread one message allowance through the existing traversal, as in Kubernetes admission.
 	// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/admission/plugin/cel/condition.go#L65-L91
 	remainingBudget := mql.MessageCostLimit
+
 	err := walkRuleDocuments(ctx, *directory, func(relative string, data []byte) error {
 		program, hash, diagnostic := mql.ImportYAML(data, *revision, relative)
 		if diagnostic != nil {
 			result.Unsupported = append(result.Unsupported, rejected{relative, hash, diagnostic})
 			return nil
 		}
+
 		rule := program.Rule()
 		if ids[rule.ID] {
 			return fmt.Errorf("duplicate supported rule ID %s", rule.ID)
 		}
 		ids[rule.ID] = true
+
 		record := reportedRule{ID: rule.ID, Name: rule.Name, Revision: rule.Revision, Path: rule.Path}
 		if includeSource {
 			record.Source = &rule.Source
 		}
+
 		result.Supported = append(result.Supported, imported{record, hash, program.Requirements()})
 		if evaluate {
 			evaluation, remaining := program.Evaluate(ctx, message, remainingBudget)
 			remainingBudget = remaining
 			result.Results = append(result.Results, evaluation)
 		}
+
 		return nil
 	})
 	if err != nil {
@@ -117,6 +130,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	}
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
+
 	return encoder.Encode(result)
 }
 
@@ -132,6 +146,7 @@ func readEvidence(ctx context.Context, input io.ReadCloser) ([]byte, error) {
 		data, err := io.ReadAll(io.LimitReader(input, mql.MaxEvidenceBytes+1))
 		done <- readResult{data, err}
 	}()
+
 	select {
 	case result := <-done:
 		return result.data, result.err

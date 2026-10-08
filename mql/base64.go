@@ -26,16 +26,19 @@ func scanBase64(value ref.Val) ref.Val {
 	if !ok {
 		return types.NewErr("expected scanner string")
 	}
+
 	if len(text) > maxScanBytes {
 		return types.WrapErr(errInputLimit)
 	}
 	decoded := []string{}
+
 	appendDecoded := func(token string) bool {
 		bytes, err := base64.StdEncoding.DecodeString(token)
 		if err != nil || !utf8.Valid(bytes) || strings.ContainsRune(string(bytes), 0) {
 			return false
 		}
 		decoded = append(decoded, string(bytes))
+
 		return true
 	}
 	for _, candidate := range base64Candidates.FindAllString(string(text), -1) {
@@ -46,10 +49,12 @@ func scanBase64(value ref.Val) ref.Val {
 				}
 			}
 		}
+
 		if len(decoded) > 512 {
 			return types.WrapErr(errInputLimit)
 		}
 	}
+
 	return types.DefaultTypeAdapter.NativeToValue(decoded)
 }
 
@@ -57,18 +62,22 @@ func (c *compiler) lowerBase64(n call, iterator *iteration, depth int) (lowered,
 	if len(n.args) != 1 {
 		return lowered{}, c.fail(n, "scan_base64 supports only its default options")
 	}
+
 	source, err := c.lower(n.args[0], iterator, depth+1)
 	if err != nil {
 		return lowered{}, err
 	}
+
 	b := expressionBuilder{c, n.position()}
 	if source.kind == nullValue {
 		return lowered{kind: stringsValue, expr: b.list(), present: b.literal(types.True)}, nil
 	}
+
 	if source.kind != stringValue {
 		return lowered{}, c.fail(n, "scan_base64 requires a string")
 	}
 	c.patternCosts["mql_scan_base64_string"] = 8
 	c.options = append(c.options, cel.Function("mql_scan_base64", cel.Overload("mql_scan_base64_string", []*cel.Type{cel.StringType}, cel.ListType(cel.StringType), cel.UnaryBinding(scanBase64))))
+
 	return lowered{kind: stringsValue, expr: b.call(operators.Conditional, source.present, b.call("mql_scan_base64", source.expr), b.list()), present: b.literal(types.True)}, nil
 }

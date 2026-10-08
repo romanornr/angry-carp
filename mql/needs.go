@@ -54,6 +54,7 @@ func ScanNeeds(source string) (Needs, error) {
 
 	functions, fields, lists, constructs, unreadable, capabilities := set{}, set{}, set{}, set{}, set{}, set{}
 	var previous antlr.Token
+
 	end, joined := 0, -1
 	for i, token := range tokens {
 		gap := uncommented(string(runes[end:token.GetStart()]))
@@ -76,6 +77,7 @@ func ScanNeeds(source string) (Needs, error) {
 				name += "[" + tokens[i+2].GetText() + "]" + tokens[i+4].GetText()
 				last, joined = i+4, i+4
 			}
+
 			call := last+1 < len(tokens) && tokens[last+1].GetTokenType() == syntax.MQLLexerLPAREN
 			switch {
 			case strings.HasSuffix(strings.TrimSpace(gap), "$"):
@@ -100,9 +102,11 @@ func ScanNeeds(source string) (Needs, error) {
 		}
 		previous = token
 	}
+
 	for _, text := range strings.FieldsFunc(uncommented(string(runes[min(end, len(runes)):])), unicode.IsSpace) {
 		unreadable[text] = true
 	}
+
 	return Needs{functions.sorted(), fields.sorted(), lists.sorted(), constructs.sorted(), unreadable.sorted(), capabilities.sorted()}, nil
 }
 
@@ -112,6 +116,7 @@ func capabilityOf(name string) string {
 			return entry.capability
 		}
 	}
+
 	return ""
 }
 
@@ -123,6 +128,7 @@ func uncommented(gap string) string {
 			lines[i] = before
 		}
 	}
+
 	return strings.Join(lines, "\n")
 }
 
@@ -131,13 +137,16 @@ func ScanYAMLNeeds(data []byte) (Needs, error) {
 	if len(data) > MaxRuleBytes {
 		return Needs{}, errScanTooLarge
 	}
+
 	document, err := decodeRule(data)
 	if err != nil {
 		return Needs{}, err
 	}
+
 	if strings.TrimSpace(document.Source) == "" {
 		return Needs{}, errors.New("rule document has no source")
 	}
+
 	return ScanNeeds(document.Source)
 }
 
@@ -149,6 +158,7 @@ func (s set) sorted() []string {
 		values = append(values, value)
 	}
 	slices.Sort(values)
+
 	return values
 }
 
@@ -174,6 +184,7 @@ func supportedField(name string) bool {
 		return supportedRelativeFields[name]
 	}
 	_, ok := rootFields[name]
+
 	return ok
 }
 
@@ -204,28 +215,34 @@ func Gaps(needs Needs) []Gap {
 	for _, construct := range needs.Constructs {
 		gaps[Gap{GapConstruct, construct}] = true
 	}
+
 	if len(needs.Lists) > 0 {
 		gaps[Gap{GapConstruct, "named_list"}] = true
 	}
+
 	for _, text := range needs.Unreadable {
 		if _, named := constructText[text]; !named && text != "$" && text != "~" {
 			gaps[Gap{GapUnreadable, text}] = true
 		}
 	}
+
 	for _, function := range needs.Functions {
 		if !supportedFunctions[function] {
 			gaps[Gap{GapFunction, function}] = true
 		}
 	}
+
 	for _, field := range needs.Fields {
 		if !supportedField(field) {
 			gaps[Gap{GapField, field}] = true
 		}
 	}
+
 	for _, capability := range needs.Capabilities {
 		gaps[Gap{GapCapability, capability}] = true
 	}
 	sorted := slices.Collect(maps.Keys(gaps))
 	slices.SortFunc(sorted, func(a, b Gap) int { return strings.Compare(a.String(), b.String()) })
+
 	return sorted
 }

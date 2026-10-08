@@ -34,6 +34,7 @@ When staged changes touch Go files in `mql/`, the hook also runs [golangci-lint]
 ## Conventions
 
 - TypeScript follows the [style guide](docs/typescript-style.md).
+- Go follows the [Go style guide](docs/go-style.md).
 - [AGENTS.md](AGENTS.md) holds the rules for coding agents working on this repository.
 - CodeRabbit reviews use [.coderabbit.yaml](.coderabbit.yaml). Run `coderabbit review --uncommitted --include-untracked` locally.
 - The root lockfile records dependency versions for `npm ci`. Parser and comparison packages use exact manifest pins. Flue currently uses a version range.

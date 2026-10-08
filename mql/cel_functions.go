@@ -25,8 +25,10 @@ func (costs functionCost) CallCost(_ string, overload string, args []ref.Val, _ 
 		return nil
 	}
 	cost := uint64(evaluationCostLimit + 1)
+
 	if overload == "mql_icontains_string_string" && len(args) == 2 {
 		source, okSource := args[0].(types.String)
+
 		pattern, okPattern := args[1].(types.String)
 		if okSource && okPattern {
 			cost = dynamicSubstringCost(source, pattern)
@@ -36,6 +38,7 @@ func (costs functionCost) CallCost(_ string, overload string, args []ref.Val, _ 
 			cost = uint64(len(text)+1) * factor
 		}
 	}
+
 	return &cost
 }
 
@@ -44,6 +47,7 @@ func overBudget(cost uint64) ref.Val {
 	if cost > evaluationCostLimit {
 		return types.WrapErr(errBudgetExceeded)
 	}
+
 	return nil
 }
 
@@ -74,6 +78,7 @@ func (b expressionBuilder) choose(test, yes, no ast.Expr) ast.Expr {
 // Body gets constructor, so each use of name becomes separate expression.
 func (b expressionBuilder) bind(name string, init ast.Expr, body func(func() ast.Expr) ast.Expr) ast.Expr {
 	use := func() ast.Expr { return b.ident(name) }
+
 	return b.compiler.factory.NewComprehension(b.id(), b.list(), "#unused", name, init,
 		b.literal(types.False), use(), body(use))
 }
@@ -86,6 +91,7 @@ func (b expressionBuilder) logic(op string, left, right ast.Expr) ast.Expr {
 		decides, neutral = 1, 0
 	}
 	id := b.id()
+
 	return b.bind(fmt.Sprintf("@left_%d", id), left, func(x func() ast.Expr) ast.Expr {
 		return b.choose(b.is(x(), decides), b.integer(decides),
 			b.bind(fmt.Sprintf("@right_%d", id), right, func(y func() ast.Expr) ast.Expr {
@@ -106,9 +112,11 @@ func (b expressionBuilder) equal(left, right ast.Expr) ast.Expr {
 		for i, value := range values {
 			items[i] = b.integer(value)
 		}
+
 		return b.list(items...)
 	}
 	table := b.list(row(1, 0, 2), row(0, 1, 2), row(2, 2, 2))
+
 	return b.call(operators.Index, b.call(operators.Index, table, left), right)
 }
 
@@ -120,5 +128,6 @@ func (b expressionBuilder) exists(input ast.Expr, name string, predicate ast.Exp
 	found := b.compiler.factory.NewComprehension(b.id(), input, name, accumulator, b.literal(types.False),
 		b.call(operators.NotStrictlyFalse, b.call(operators.LogicalNot, b.ident(accumulator))),
 		b.call(operators.LogicalOr, b.ident(accumulator), b.is(predicate, 1)), b.ident(accumulator))
+
 	return b.choose(found, b.integer(1), b.integer(0))
 }

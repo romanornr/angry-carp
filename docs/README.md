@@ -31,6 +31,7 @@ Angry Carp provides deterministic original-email analysis with optional AI asses
 
 - [Shared TypeScript library](../core/README.md): package exports, direct use, dependency ownership, and local builds.
 - [TypeScript checks and conventions](typescript-style.md): Oxlint, Konsistent, commands, scope and exceptions.
+- [Go checks and conventions](go-style.md): golangci-lint, doc comments and blank-line rules for `mql/`.
 
 ## Agent instructions
 

@@ -59,6 +59,7 @@ func TestRejectWholeRuleOnSyntaxFailure(t *testing.T) {
 			if source == "TRUE" || source == "true or 1" {
 				want = "unsupported_rule"
 			}
+
 			if p != nil || d == nil || d.Code != want || d.Message == "" {
 				t.Fatalf("program=%v diagnostic=%#v; want %s", p, d, want)
 			}
@@ -79,10 +80,12 @@ func TestParserLimitsIncludeUnaryAndCallNesting(t *testing.T) {
 	}
 	// Exactly 2,048 emitted tokens, without a deep binary tree in the translator.
 	atLimit := "not '' in (" + strings.Repeat("'',", 1021) + "'')"
+
 	result, _ := compile(t, atLimit).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
 	if got := result.Outcome().Kind(); got != "no_match" {
 		t.Fatalf("token boundary: %s", got)
 	}
+
 	for _, source := range []string{
 		"true" + strings.Repeat(" ", 16381),
 		"'' in (" + strings.Repeat("'',", 1022) + "'')",
@@ -120,11 +123,13 @@ func TestConcurrentCompilationKeepsParserStateSeparate(t *testing.T) {
 		work.Add(1)
 		go func() {
 			defer work.Done()
+
 			p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: `"\u{1f4ec}" == '📬' and not false`, Revision: "test", Path: "test.yml"})
 			if d != nil {
 				t.Error(d)
 				return
 			}
+
 			result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
 			if got := result.Outcome().Kind(); got != "match" {
 				t.Errorf("concurrent result: %s", got)
@@ -144,8 +149,10 @@ func FuzzCompileBoundedMQL(f *testing.F) {
 			if p != nil || d.Offset < 0 || d.Offset > len(source) || d.Line < 1 || d.Column < 1 {
 				t.Fatalf("invalid diagnostic: %#v", d)
 			}
+
 			return
 		}
+
 		result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
 		switch result.Outcome().Kind() {
 		case "match", "no_match", "null", "incomplete", "evaluation_error":

@@ -40,3 +40,4 @@ Follow the user's agreed review and implementation steps. A skill does
 not authorize expanding the scope or skipping review.
 
 When reading or changing TypeScript, follow [the shared style guide](docs/typescript-style.md).
+When reading or changing Go, follow [the Go style guide](docs/go-style.md).

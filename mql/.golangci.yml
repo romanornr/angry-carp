@@ -1,12 +1,23 @@
 # Doc comment rules from Go's conventions: every exported name has a comment starting with that name.
-# Other linters stay off until their findings are fixed.
+# Blank-line rules match docs/go-style.md. Other linters stay off until their findings are fixed.
 version: "2"
 linters:
   default: none
   enable:
     - revive
+    - wsl_v5
   settings:
     revive:
       rules:
         - name: exported
         - name: package-comments
+    # Only the checks matching the TypeScript blank-line rules.
+    # Assignment, declaration and after-block checks stay off, as those groupings need human judgment.
+    wsl_v5:
+      default: none
+      enable: [if, for, range, switch, type-switch, select, return, branch, leading-whitespace, trailing-whitespace]
+  exclusions:
+    # ANTLR output is regenerated, never edited.
+    paths:
+      - internal/syntax/mql_lexer\.go
+      - internal/syntax/mql_parser\.go
