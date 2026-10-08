@@ -216,7 +216,7 @@ Missing witnesses then mean "not explained", not "no links involved". Predicate 
 
 ## Library and checks
 
-The public entry points are `ImportYAML`, `Compile`, `DecodeEvidence`, and
+The public entry points are `mql.ParseRule`, `evaluator.Compile`, `evaluator.DecodeEvidence`, and
 `Program.Evaluate`. Evaluate takes the message's remaining allowance and returns
 what is left: start each message with `MessageCostLimit` and pass the result to
 the next rule. `-1` means the allowance is closed. A compiled program is reusable
