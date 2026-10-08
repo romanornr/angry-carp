@@ -1,4 +1,4 @@
-package mql_test
+package evaluator_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
 func queryLink(id, path string, entries ...any) any {
@@ -51,7 +51,7 @@ func TestNestedQueryPredicates(t *testing.T) {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+					result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
 					got := result.Outcome()
 					if got.Kind() != tc.want {
@@ -59,7 +59,7 @@ func TestNestedQueryPredicates(t *testing.T) {
 						return
 					}
 
-					if match, ok := got.(mql.Matched); ok {
+					if match, ok := got.(evaluator.Matched); ok {
 						if len(match.Witnesses) != 1 || !reflect.DeepEqual(match.Witnesses[0].EvidenceIDs, []string{"yes"}) {
 							t.Errorf("witnesses: %#v", match.Witnesses)
 						}
@@ -80,7 +80,7 @@ func TestCollectionNullAndRequirements(t *testing.T) {
 		{map[string]any{"state": "absent", "evidence_ids": []string{"body"}}, "match"},
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, "incomplete"},
 	} {
-		result, _ := compile(t, `length(body.links) == 0`).Evaluate(context.Background(), evidence(t, map[string]any{"body.links": tc.state}), mql.MessageCostLimit)
+		result, _ := compile(t, `length(body.links) == 0`).Evaluate(context.Background(), evidence(t, map[string]any{"body.links": tc.state}), evaluator.MessageCostLimit)
 
 		got := result.Outcome()
 		if got.Kind() != tc.want {
@@ -92,7 +92,7 @@ func TestCollectionNullAndRequirements(t *testing.T) {
 	if !reflect.DeepEqual(p.Requirements().Fields, []string{"body.links", "body.links[].href_url.query_params_decoded", "recipients.to[0].email.email"}) {
 		t.Fatalf("requirements: %#v", p.Requirements())
 	}
-	result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 
 	got := result.Outcome()
 	if got.Kind() != "incomplete" {
@@ -111,7 +111,7 @@ func TestQueryMapAbsenceAndKeyCount(t *testing.T) {
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, `length(keys(.href_url.query_params_decoded)) == 0`, "incomplete"},
 	} {
 		message := evidence(t, map[string]any{"body.links": present([]any{map[string]any{"evidence_id": "link", "fields": map[string]any{"href_url.query_params_decoded": tc.query}}}, "body")})
-		result, _ := compile(t, `any(body.links, `+tc.source+`)`).Evaluate(context.Background(), message, mql.MessageCostLimit)
+		result, _ := compile(t, `any(body.links, `+tc.source+`)`).Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
 		got := result.Outcome()
 		if got.Kind() != tc.want {
@@ -127,7 +127,7 @@ func TestNestedCollectionCostLimit(t *testing.T) {
 	}
 	message := evidence(t, map[string]any{"body.links": present(entries, "body")})
 	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., '`+strings.Repeat("missing-", 75)+`')))`)
-	result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
 	got := result.Outcome()
 	if got.Kind() != "evaluation_error" {
@@ -149,7 +149,7 @@ func TestRejectUnsupportedCollectionExpressions(t *testing.T) {
 		`any(body.links, flatten(keys(.href_url.query_params_decoded)))`,
 		`9223372036854775808 <= 2`,
 	} {
-		p, err := mql.Compile(mql.Rule{ID: "test", Name: "test", Revision: "test", Path: "test.yml", Source: source})
+		p, err := compileSource(source)
 		if p != nil || err == nil || err.Code == "compiler_error" {
 			t.Fatalf("%s: program=%v diagnostic=%v", source, p, err)
 		}

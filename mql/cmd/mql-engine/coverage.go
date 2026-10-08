@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
 // coverageReport says per rule whether it imports, what first stopped parser, and what it references.
@@ -25,8 +26,8 @@ type coveredRule struct {
 	Diagnostic *mql.Diagnostic `json:"diagnostic,omitempty"`
 	Blocker    string          `json:"first_blocker,omitempty"`
 	ScanError  string          `json:"scan_error,omitempty"`
-	Needs      *mql.Needs      `json:"needs,omitempty"`
-	Gaps       []mql.Gap       `json:"gaps,omitempty"`
+	Needs      *needs          `json:"needs,omitempty"`
+	Gaps       []gap           `json:"gaps,omitempty"`
 }
 
 // coverageSummary counts rules, and completions count rules without capability gaps.
@@ -54,18 +55,21 @@ func runCoverage(ctx context.Context, directory, revision string, output io.Writ
 	var rules []coveredRule
 
 	err := walkRuleDocuments(ctx, directory, func(relative string, data []byte) error {
-		_, _, diagnostic := mql.ImportYAML(data, revision, relative)
+		parsed, diagnostic := mql.ParseRule(data, revision, relative)
+		if diagnostic == nil {
+			_, diagnostic = evaluator.Compile(parsed)
+		}
 
 		rule := coveredRule{Path: relative, Status: "supported"}
 		if diagnostic != nil {
 			rule.Status, rule.Diagnostic, rule.Blocker = diagnostic.Code, diagnostic, blockerGroup(diagnostic)
 		}
 
-		needs, err := mql.ScanYAMLNeeds(data)
+		needs, err := scanYAMLNeeds(data)
 		if err != nil {
 			rule.ScanError = err.Error()
 		} else {
-			rule.Needs, rule.Gaps = &needs, mql.Gaps(needs)
+			rule.Needs, rule.Gaps = &needs, gaps(needs)
 		}
 		rules = append(rules, rule)
 
@@ -77,7 +81,7 @@ func runCoverage(ctx context.Context, directory, revision string, output io.Writ
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
 
-	return encoder.Encode(coverageReport{Version: mql.Version, Revision: revision, Summary: summarizeCoverage(rules), Rules: rules})
+	return encoder.Encode(coverageReport{Version: evaluator.Version, Revision: revision, Summary: summarizeCoverage(rules), Rules: rules})
 }
 
 func summarizeCoverage(rules []coveredRule) coverageSummary {
@@ -112,7 +116,7 @@ func summarizeCoverage(rules []coveredRule) coverageSummary {
 			summary.PredictionMisses.SupportedWithGaps++
 		case !supported && len(rule.Gaps) == 0:
 			summary.PredictionMisses.RejectedWithoutGaps++
-		case !supported && !slices.ContainsFunc(rule.Gaps, func(gap mql.Gap) bool { return gap.Kind == mql.GapCapability }):
+		case !supported && !slices.ContainsFunc(rule.Gaps, func(gap gap) bool { return gap.Kind == gapCapability }):
 			switch len(rule.Gaps) {
 			case 1:
 				summary.CompletedBy[rule.Gaps[0].String()]++

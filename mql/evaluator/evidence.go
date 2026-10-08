@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 // Evidence separates missing value from value caller could not extract.
 // Missing value is MQL null, and rule runs anyway with that null value.
@@ -10,8 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 	"unicode/utf8"
+
+	"github.com/romanornr/angry-carp/mql"
 )
 
 // MaxEvidenceBytes limits the evidence JSON for one message.
@@ -176,7 +177,7 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 	}
 
 	for _, id := range wire.EvidenceIDs {
-		if !validID(id) {
+		if !mql.ValidID(id) {
 			return nil, fmt.Errorf("invalid evidence ID")
 		}
 	}
@@ -260,7 +261,7 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 
 		ids := make(map[string]bool)
 		for _, entry := range entries {
-			if !validID(entry.EvidenceID) || ids[entry.EvidenceID] {
+			if !mql.ValidID(entry.EvidenceID) || ids[entry.EvidenceID] {
 				return nil, fmt.Errorf("link evidence IDs must be valid and unique")
 			}
 			ids[entry.EvidenceID] = true
@@ -289,10 +290,6 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 	default:
 		return nil, fmt.Errorf("unsupported input type")
 	}
-}
-
-func validID(id string) bool {
-	return len(id) > 0 && len(id) <= 256 && !strings.ContainsAny(id, "\r\n\x00")
 }
 
 func strictJSON(data []byte, target any) error {

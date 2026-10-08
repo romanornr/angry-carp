@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 import (
 	"context"

@@ -1,4 +1,4 @@
-package mql
+package main
 
 import (
 	"errors"
@@ -8,12 +8,14 @@ import (
 	"unicode"
 
 	"github.com/antlr4-go/antlr/v4"
+	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 	"github.com/romanornr/angry-carp/mql/internal/syntax"
 )
 
-// Needs lists what rule refers to, read from its words even when parser rejects it.
+// needs lists what rule refers to, read from its words even when parser rejects it.
 // It helps plan engine work, and does not prove engine can run that rule.
-type Needs struct {
+type needs struct {
 	Functions    []string `json:"functions"`
 	Fields       []string `json:"fields"`
 	Lists        []string `json:"lists"`
@@ -41,11 +43,11 @@ var constructText = map[string]string{
 
 var errScanTooLarge = errors.New("rule source exceeds scan limit")
 
-// ScanNeeds inventories one MQL source, and refuses oversized sources rather than truncating.
+// scanNeeds inventories one MQL source, and refuses oversized sources rather than truncating.
 // Unreadable text is whatever lexer skipped between tokens, so no error message is parsed.
-func ScanNeeds(source string) (Needs, error) {
-	if len(source) > MaxRuleBytes {
-		return Needs{}, errScanTooLarge
+func scanNeeds(source string) (needs, error) {
+	if len(source) > mql.MaxRuleBytes {
+		return needs{}, errScanTooLarge
 	}
 	lexer := syntax.NewMQLLexer(antlr.NewInputStream(source))
 	lexer.RemoveErrorListeners()
@@ -107,7 +109,7 @@ func ScanNeeds(source string) (Needs, error) {
 		unreadable[text] = true
 	}
 
-	return Needs{functions.sorted(), fields.sorted(), lists.sorted(), constructs.sorted(), unreadable.sorted(), capabilities.sorted()}, nil
+	return needs{functions.sorted(), fields.sorted(), lists.sorted(), constructs.sorted(), unreadable.sorted(), capabilities.sorted()}, nil
 }
 
 func capabilityOf(name string) string {
@@ -132,22 +134,22 @@ func uncommented(gap string) string {
 	return strings.Join(lines, "\n")
 }
 
-// ScanYAMLNeeds scans one rule document's source, and unreadable documents return error, never empty needs.
-func ScanYAMLNeeds(data []byte) (Needs, error) {
-	if len(data) > MaxRuleBytes {
-		return Needs{}, errScanTooLarge
+// scanYAMLNeeds scans one rule document's source, and unreadable documents return error, never empty needs.
+func scanYAMLNeeds(data []byte) (needs, error) {
+	if len(data) > mql.MaxRuleBytes {
+		return needs{}, errScanTooLarge
 	}
 
-	document, err := decodeRule(data)
+	document, err := mql.DecodeRuleDocument(data)
 	if err != nil {
-		return Needs{}, err
+		return needs{}, err
 	}
 
 	if strings.TrimSpace(document.Source) == "" {
-		return Needs{}, errors.New("rule document has no source")
+		return needs{}, errors.New("rule document has no source")
 	}
 
-	return ScanNeeds(document.Source)
+	return scanNeeds(document.Source)
 }
 
 type set map[string]bool
@@ -170,79 +172,61 @@ var supportedFunctions = set{
 	"regex.contains": true, "regex.imatch": true, "regex.icontains": true,
 }
 
-// supportedRelativeFields are read inside body.links.
-var supportedRelativeFields = set{}
-
-func init() {
-	for path := range linkFields {
-		supportedRelativeFields["."+path] = true
-	}
-}
-
-func supportedField(name string) bool {
-	if strings.HasPrefix(name, ".") {
-		return supportedRelativeFields[name]
-	}
-	_, ok := rootFields[name]
-
-	return ok
-}
-
-// Gap is one feature this engine lacks for rule, such as function or field.
-type Gap struct {
-	Kind GapKind `json:"kind"`
+// gap is one feature this engine lacks for rule, such as function or field.
+type gap struct {
+	Kind gapKind `json:"kind"`
 	Name string  `json:"name"`
 }
 
-// GapKind groups gaps, and capability gaps need services outside engine, like trained models.
-type GapKind string
+// gapKind groups gaps, and capability gaps need services outside engine, like trained models.
+type gapKind string
 
 // Unreadable gaps are characters parser could not read, such as symbol MQL has and engine lacks.
 const (
-	GapConstruct  GapKind = "construct"
-	GapFunction   GapKind = "function"
-	GapField      GapKind = "field"
-	GapUnreadable GapKind = "unreadable"
-	GapCapability GapKind = "capability"
+	gapConstruct  gapKind = "construct"
+	gapFunction   gapKind = "function"
+	gapField      gapKind = "field"
+	gapUnreadable gapKind = "unreadable"
+	gapCapability gapKind = "capability"
 )
 
 // String writes gap as kind:name, used as label in coverage report counts.
-func (g Gap) String() string { return string(g.Kind) + ":" + g.Name }
+func (g gap) String() string { return string(g.Kind) + ":" + g.Name }
 
-// Gaps predicts what this engine lacks to import a rule with these needs, one entry per missing feature.
-func Gaps(needs Needs) []Gap {
-	gaps := map[Gap]bool{}
+// gaps predicts what this engine lacks to import a rule with these needs, one entry per missing feature.
+func gaps(needs needs) []gap {
+	gaps := map[gap]bool{}
 	for _, construct := range needs.Constructs {
-		gaps[Gap{GapConstruct, construct}] = true
+		gaps[gap{gapConstruct, construct}] = true
 	}
 
 	if len(needs.Lists) > 0 {
-		gaps[Gap{GapConstruct, "named_list"}] = true
+		gaps[gap{gapConstruct, "named_list"}] = true
 	}
 
 	for _, text := range needs.Unreadable {
 		if _, named := constructText[text]; !named && text != "$" && text != "~" {
-			gaps[Gap{GapUnreadable, text}] = true
+			gaps[gap{gapUnreadable, text}] = true
 		}
 	}
 
 	for _, function := range needs.Functions {
 		if !supportedFunctions[function] {
-			gaps[Gap{GapFunction, function}] = true
+			gaps[gap{gapFunction, function}] = true
 		}
 	}
 
 	for _, field := range needs.Fields {
-		if !supportedField(field) {
-			gaps[Gap{GapField, field}] = true
+		if !evaluator.SupportsField(field) {
+			gaps[gap{gapField, field}] = true
 		}
 	}
 
 	for _, capability := range needs.Capabilities {
-		gaps[Gap{GapCapability, capability}] = true
+		gaps[gap{gapCapability, capability}] = true
 	}
 	sorted := slices.Collect(maps.Keys(gaps))
-	slices.SortFunc(sorted, func(a, b Gap) int { return strings.Compare(a.String(), b.String()) })
+	slices.SortFunc(sorted, func(a, b gap) int { return strings.Compare(a.String(), b.String()) })
 
 	return sorted
 }

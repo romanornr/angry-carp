@@ -18,7 +18,7 @@ From the repository root:
 
 ```sh
 npm run jev -- rule-port --rule mql/testdata/wordpress/link_wordress_recipient_email.yml \
-  --file mql/base64.go --file mql/base64_test.go --file mql/substring.go --diff main~3..main
+  --file mql/evaluator/base64.go --file mql/evaluator/base64_test.go --file mql/evaluator/substring.go --diff main~3..main
 ```
 
 - `--rule` is the upstream rule, unchanged.

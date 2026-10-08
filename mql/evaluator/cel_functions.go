@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 // MQL truth values are stored as integers: 0 false, 1 true and 2 null.
 // MQL null logic differs from CEL's, so operations use CEL's lazy if-then-else.

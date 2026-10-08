@@ -6,8 +6,30 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/romanornr/angry-carp/mql/evaluator"
+
 	"github.com/romanornr/angry-carp/mql"
 )
+
+func compileSource(source string) (*evaluator.Program, *mql.Diagnostic) {
+	condition, diagnostic := mql.ParseCondition(source)
+	if diagnostic != nil {
+		return nil, diagnostic
+	}
+
+	return evaluator.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml", Condition: condition})
+}
+
+func compile(t *testing.T, source string) *evaluator.Program {
+	t.Helper()
+
+	program, diagnostic := compileSource(source)
+	if diagnostic != nil {
+		t.Fatal(diagnostic)
+	}
+
+	return program
+}
 
 // Examples exercise the public compiler and evaluator, not ANTLR tree shapes.
 // https://docs.sublime.security/docs/syntax
@@ -33,7 +55,7 @@ func TestMQLGrammarAndEscapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
-			result, _ := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := compile(t, tc.source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 			if got := result.Outcome().Kind(); got != tc.want {
 				t.Fatalf("got %s, want %s", got, tc.want)
 			}
@@ -53,7 +75,7 @@ func TestRejectWholeRuleOnSyntaxFailure(t *testing.T) {
 		"\"a\n b\" == ''", "true\xff", `sender..display_name == ''`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml"})
+			p, d := compileSource(source)
 			// Uppercase TRUE is a syntactically valid identifier, but not a supported field.
 			want := "unsupported_syntax"
 			if source == "TRUE" || source == "true or 1" {
@@ -73,7 +95,7 @@ func TestParserLimitsIncludeUnaryAndCallNesting(t *testing.T) {
 		strings.Repeat("(", 63) + "true" + strings.Repeat(")", 63),
 		strings.Repeat("not ", 62) + "true",
 	} {
-		result, _ := compile(t, source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+		result, _ := compile(t, source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 		if got := result.Outcome().Kind(); got != "match" {
 			t.Fatalf("boundary expression: %s", got)
 		}
@@ -81,7 +103,7 @@ func TestParserLimitsIncludeUnaryAndCallNesting(t *testing.T) {
 	// Exactly 2,048 emitted tokens, without a deep binary tree in the translator.
 	atLimit := "not '' in (" + strings.Repeat("'',", 1021) + "'')"
 
-	result, _ := compile(t, atLimit).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	result, _ := compile(t, atLimit).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 	if got := result.Outcome().Kind(); got != "no_match" {
 		t.Fatalf("token boundary: %s", got)
 	}
@@ -93,7 +115,7 @@ func TestParserLimitsIncludeUnaryAndCallNesting(t *testing.T) {
 		strings.Repeat("not ", 64) + "true",
 		strings.Repeat("strings.contains(", 64) + "'x'" + strings.Repeat(",'x')", 64),
 	} {
-		p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml"})
+		p, d := compileSource(source)
 		if p != nil || d == nil || d.Code != "resource_limit" {
 			t.Fatalf("program=%v diagnostic=%#v; want resource_limit", p, d)
 		}
@@ -110,7 +132,7 @@ func TestSyntaxDiagnosticUsesByteOffsetAndUnicodeColumn(t *testing.T) {
 		{"true\r\n and @", 11, 2, 6},
 	}
 	for _, tc := range cases {
-		p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: tc.source, Revision: "test", Path: "test.yml"})
+		p, d := compileSource(tc.source)
 		if p != nil || d == nil || d.Code != "unsupported_syntax" || d.Offset != tc.offset || d.Line != tc.line || d.Column != tc.column {
 			t.Fatalf("%q: %#v", tc.source, d)
 		}
@@ -124,13 +146,13 @@ func TestConcurrentCompilationKeepsParserStateSeparate(t *testing.T) {
 		go func() {
 			defer work.Done()
 
-			p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: `"\u{1f4ec}" == '📬' and not false`, Revision: "test", Path: "test.yml"})
+			p, d := compileSource(`"\u{1f4ec}" == '📬' and not false`)
 			if d != nil {
 				t.Error(d)
 				return
 			}
 
-			result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 			if got := result.Outcome().Kind(); got != "match" {
 				t.Errorf("concurrent result: %s", got)
 			}
@@ -144,7 +166,7 @@ func FuzzCompileBoundedMQL(f *testing.F) {
 		f.Add(source)
 	}
 	f.Fuzz(func(t *testing.T, source string) {
-		p, d := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml"})
+		p, d := compileSource(source)
 		if d != nil {
 			if p != nil || d.Offset < 0 || d.Offset > len(source) || d.Line < 1 || d.Column < 1 {
 				t.Fatalf("invalid diagnostic: %#v", d)
@@ -153,7 +175,7 @@ func FuzzCompileBoundedMQL(f *testing.F) {
 			return
 		}
 
-		result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+		result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 		switch result.Outcome().Kind() {
 		case "match", "no_match", "null", "incomplete", "evaluation_error":
 		default:

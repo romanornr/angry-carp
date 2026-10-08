@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 import (
 	"regexp"
@@ -6,25 +6,26 @@ import (
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+	"github.com/romanornr/angry-carp/mql"
 )
 
 // lowerDynamicIContains ignores case for evidence patterns, same way as for literal patterns.
 // Any match is true. Otherwise a null pattern makes result null, as Sublime returned on 2026-10-03.
 // https://docs.sublime.security/docs/strings-module#contains--icontains
-func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
-	b := expressionBuilder{c, n.position()}
+func (c *compiler) lowerDynamicIContains(n mql.Call, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
+	b := expressionBuilder{c, n.Position()}
 
-	source, err := c.lower(n.args[0], iterator, depth+1)
+	source, err := c.lower(n.Args[0], iterator, depth+1)
 	if err != nil {
 		return lowered{}, err
 	}
 
 	if source.kind != stringValue && source.kind != nullValue {
-		return lowered{}, c.fail(n.args[0], "function source must be a string")
+		return lowered{}, c.fail(n.Args[0], "function source must be a string")
 	}
 	allPresent, found := b.literal(types.True), b.literal(types.False)
 
-	for _, arg := range n.args[1:] {
+	for _, arg := range n.Args[1:] {
 		pattern, err := c.lower(arg, iterator, depth+1)
 		if err != nil {
 			return lowered{}, err
@@ -39,7 +40,7 @@ func (c *compiler) lowerDynamicIContains(n call, iterator *iteration, depth int)
 			return lowered{}, c.fail(arg, "substring argument must be a string or null")
 		}
 
-		if literal, ok := arg.(literal); ok && len(literal.value) > maxPatternBytes {
+		if literal, ok := arg.(mql.Literal); ok && len(literal.Value) > maxPatternBytes {
 			return lowered{}, c.fail(arg, "pattern exceeds 1024 bytes")
 		}
 

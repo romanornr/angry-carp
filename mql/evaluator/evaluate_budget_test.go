@@ -1,15 +1,21 @@
-package mql
+package evaluator
 
 import (
 	"context"
 	"testing"
 
 	"cel.dev/cel-go/cel"
+	"github.com/romanornr/angry-carp/mql"
 )
 
 func TestWrongWitnessShapePreservesMatch(t *testing.T) {
 	for _, expression := range []string{"1", "[1]"} {
-		p, diagnostic := Compile(Rule{ID: "test", Name: "test", Source: "true", Revision: "local", Path: "test.yml"})
+		condition, diagnostic := mql.ParseCondition("true")
+		if diagnostic != nil {
+			t.Fatal(diagnostic)
+		}
+
+		p, diagnostic := Compile(mql.Rule{ID: "test", Name: "test", Source: "true", Revision: "local", Path: "test.yml", Condition: condition})
 		if diagnostic != nil {
 			t.Fatal(diagnostic)
 		}

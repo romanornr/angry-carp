@@ -1,4 +1,4 @@
-package mql_test
+package evaluator_test
 
 import (
 	"context"
@@ -11,12 +11,22 @@ import (
 	"testing"
 
 	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
-func compile(t *testing.T, source string) *mql.Program {
+func compileSource(source string) (*evaluator.Program, *mql.Diagnostic) {
+	condition, diagnostic := mql.ParseCondition(source)
+	if diagnostic != nil {
+		return nil, diagnostic
+	}
+
+	return evaluator.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "local-test", Path: "test.yml", Condition: condition})
+}
+
+func compile(t *testing.T, source string) *evaluator.Program {
 	t.Helper()
 
-	p, err := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "local-test", Path: "test.yml"})
+	p, err := compileSource(source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +38,7 @@ func present(value any, id string) map[string]any {
 	return map[string]any{"state": "present", "value": value, "evidence_ids": []string{id}}
 }
 
-func evidence(t *testing.T, fields map[string]any) mql.Evidence {
+func evidence(t *testing.T, fields map[string]any) evaluator.Evidence {
 	t.Helper()
 
 	data, err := json.Marshal(map[string]any{"version": 1, "fields": fields})
@@ -36,7 +46,7 @@ func evidence(t *testing.T, fields map[string]any) mql.Evidence {
 		t.Fatal(err)
 	}
 
-	message, err := mql.DecodeEvidence(data)
+	message, err := evaluator.DecodeEvidence(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +79,7 @@ func TestDocumentedNullSemantics(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
-			result, _ := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := compile(t, tc.source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 			if result.Outcome().Kind() != tc.want {
 				t.Fatalf("got %#v; want %s", result, tc.want)
 			}
@@ -96,7 +106,7 @@ func TestLiteralPatternSemantics(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
-			result, _ := compile(t, tc.source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := compile(t, tc.source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 			if result.Outcome().Kind() != tc.want {
 				t.Fatalf("got %#v; want %s", result.Outcome(), tc.want)
 			}
@@ -119,25 +129,30 @@ func TestCompleteUpstreamRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.file, func(t *testing.T) {
-			data, err := os.ReadFile("testdata/upstream/" + tc.file)
+			data, err := os.ReadFile("../testdata/upstream/" + tc.file)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			p, _, diagnostic := mql.ImportYAML(data, "1f95e6d8e2f3153707b451812502741acbb4fe9b", tc.file)
+			rule, diagnostic := mql.ParseRule(data, "1f95e6d8e2f3153707b451812502741acbb4fe9b", tc.file)
+			if diagnostic != nil {
+				t.Fatal(diagnostic)
+			}
+
+			p, diagnostic := evaluator.Compile(rule)
 			if diagnostic != nil {
 				t.Fatal(diagnostic)
 			}
 			fields := map[string]any{"type.inbound": present(true, "acquisition"), "sender.display_name": present(tc.name, "from"),
 				"sender.email.domain.root_domain": present(tc.root, "from"), "body.links": present(tc.links, "body")}
-			result, _ := p.Evaluate(context.Background(), evidence(t, fields), mql.MessageCostLimit)
+			result, _ := p.Evaluate(context.Background(), evidence(t, fields), evaluator.MessageCostLimit)
 
-			matched, ok := result.Outcome().(mql.Matched)
+			matched, ok := result.Outcome().(evaluator.Matched)
 			if !ok {
 				t.Fatalf("positive: %#v", result.Outcome())
 			}
 
-			if len(tc.links) > 0 && !reflect.DeepEqual(matched.Witnesses, []mql.Witness{{SourceOffset: strings.Index(p.Rule().Source, "any("), EvidenceIDs: []string{"link1"}}}) {
+			if len(tc.links) > 0 && !reflect.DeepEqual(matched.Witnesses, []evaluator.Witness{{SourceOffset: strings.Index(p.Rule().Source, "any("), EvidenceIDs: []string{"link1"}}}) {
 				t.Fatalf("witnesses: %#v", matched.Witnesses)
 			}
 
@@ -149,7 +164,7 @@ func TestCompleteUpstreamRules(t *testing.T) {
 				fields["body.links"] = present([]any{link("benign", "example.org", "/invoice.html", "https://example.org/invoice.html")}, "body")
 			}
 
-			negative, _ := p.Evaluate(context.Background(), evidence(t, fields), mql.MessageCostLimit)
+			negative, _ := p.Evaluate(context.Background(), evidence(t, fields), evaluator.MessageCostLimit)
 			if negative.Outcome().Kind() != "no_match" {
 				t.Fatalf("negative/exclusion: %#v", negative.Outcome())
 			}
@@ -172,7 +187,7 @@ func TestAbsentUnavailableAndLinkWitnesses(t *testing.T) {
 		{map[string]any{"body.links": present([]any{map[string]any{"evidence_id": "link0", "fields": map[string]any{"href_url.path": map[string]any{"state": "absent"}}}}, "body")}, "no_match"},
 	}
 	for _, tc := range cases {
-		result, _ := p.Evaluate(context.Background(), evidence(t, tc.fields), mql.MessageCostLimit)
+		result, _ := p.Evaluate(context.Background(), evidence(t, tc.fields), evaluator.MessageCostLimit)
 		if result.Outcome().Kind() != tc.want {
 			t.Fatalf("got %#v; want %s", result.Outcome(), tc.want)
 		}
@@ -181,15 +196,15 @@ func TestAbsentUnavailableAndLinkWitnesses(t *testing.T) {
 		link("benign", "example.org", "/news", "https://example.org/news"),
 		link("matched", "example.org", "/invoice", "https://example.org/invoice"),
 	}, "body")})
-	result, _ := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
-	matched, ok := result.Outcome().(mql.Matched)
-	if !ok || !reflect.DeepEqual(matched.Witnesses, []mql.Witness{{SourceOffset: 0, EvidenceIDs: []string{"matched"}}}) {
+	matched, ok := result.Outcome().(evaluator.Matched)
+	if !ok || !reflect.DeepEqual(matched.Witnesses, []evaluator.Witness{{SourceOffset: 0, EvidenceIDs: []string{"matched"}}}) {
 		t.Fatalf("got %#v", result.Outcome())
 	}
 
-	missingDirection, _ := compile(t, "type.inbound").Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
-	if !reflect.DeepEqual(missingDirection.Outcome(), mql.Incomplete{Missing: []mql.MissingField{{Field: "type.inbound", Reason: "not_supplied"}}}) {
+	missingDirection, _ := compile(t, "type.inbound").Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
+	if !reflect.DeepEqual(missingDirection.Outcome(), evaluator.Incomplete{Missing: []evaluator.MissingField{{Field: "type.inbound", Reason: "not_supplied"}}}) {
 		t.Fatalf("%#v", missingDirection.Outcome())
 	}
 }
@@ -205,13 +220,13 @@ func TestUnsupportedRulesAndPositions(t *testing.T) {
 		"null == body.links", "true and ('a', 'b')",
 	}
 	for _, source := range cases {
-		p, err := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "local", Path: "test.yml"})
+		p, err := compileSource(source)
 		if p != nil || err == nil || err.Code != "unsupported_rule" {
 			t.Fatalf("%q: program=%v diagnostic=%v", source, p, err)
 		}
 	}
 
-	_, diagnostic := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: "true\nand unknown.field", Revision: "local", Path: "test.yml"})
+	_, diagnostic := compileSource("true\nand unknown.field")
 	if diagnostic == nil || diagnostic.Line != 2 || diagnostic.Column != 5 || diagnostic.Offset != 9 {
 		t.Fatalf("%#v", diagnostic)
 	}
@@ -232,17 +247,17 @@ func TestEvidenceBoundaryRejectsContradictions(t *testing.T) {
 		`{"version":1,"fields":{}} {"version":1,"fields":{}}`,
 	}
 	for _, data := range cases {
-		if _, err := mql.DecodeEvidence([]byte(data)); err == nil {
+		if _, err := evaluator.DecodeEvidence([]byte(data)); err == nil {
 			t.Fatalf("accepted %s", data)
 		}
 	}
 
-	message, err := mql.DecodeEvidence([]byte(`{"version":1,"fields":{"type.inbound":{"state":"present","value":false,"evidence_ids":["acquisition"]}}}`))
+	message, err := evaluator.DecodeEvidence([]byte(`{"version":1,"fields":{"type.inbound":{"state":"present","value":false,"evidence_ids":["acquisition"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if result, _ := compile(t, "type.inbound").Evaluate(context.Background(), message, mql.MessageCostLimit); result.Outcome().Kind() != "no_match" {
+	if result, _ := compile(t, "type.inbound").Evaluate(context.Background(), message, evaluator.MessageCostLimit); result.Outcome().Kind() != "no_match" {
 		t.Fatalf("%#v", result.Outcome())
 	}
 }
@@ -252,13 +267,13 @@ func TestCancellationBudgetAndReuse(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if result, remaining := p.Evaluate(ctx, mql.Evidence{}, mql.MessageCostLimit); result.Outcome() != (mql.EvaluationError{Reason: mql.FailureCancelled}) || remaining != mql.MessageCostLimit {
+	if result, remaining := p.Evaluate(ctx, evaluator.Evidence{}, evaluator.MessageCostLimit); result.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureCancelled}) || remaining != evaluator.MessageCostLimit {
 		t.Fatalf("%#v", result.Outcome())
 	}
 	costly := compile(t, `regex.imatch(sender.display_name, '.{0,512}')`)
 
-	result, _ := costly.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("x", 128*1024), "from")}), mql.MessageCostLimit)
-	if result.Outcome() != (mql.EvaluationError{Reason: mql.FailureCostLimit}) {
+	result, _ := costly.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("x", 128*1024), "from")}), evaluator.MessageCostLimit)
+	if result.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureCostLimit}) {
 		t.Fatalf("budget: %#v", result.Outcome())
 	}
 
@@ -268,7 +283,7 @@ func TestCancellationBudgetAndReuse(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			if r, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit); r.Outcome().Kind() != "match" {
+			if r, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit); r.Outcome().Kind() != "match" {
 				t.Errorf("reuse: %#v", r.Outcome())
 			}
 		}()
@@ -277,7 +292,7 @@ func TestCancellationBudgetAndReuse(t *testing.T) {
 }
 
 func TestUninitializedResultCannotBeSerialized(t *testing.T) {
-	if _, err := json.Marshal(mql.Result{}); err == nil {
+	if _, err := json.Marshal(evaluator.Result{}); err == nil {
 		t.Fatal("serialized a result without an outcome")
 	}
 }
@@ -293,13 +308,13 @@ func TestNestedBooleanComparisonsDoNotExpandTheGeneratedProgram(t *testing.T) {
 		value any
 		want  string
 	}{{true, "match"}, {false, "no_match"}} {
-		result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": present(tc.value, "direction")}), mql.MessageCostLimit)
+		result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": present(tc.value, "direction")}), evaluator.MessageCostLimit)
 		if result.Outcome().Kind() != tc.want {
 			t.Fatalf("got %#v, want %s", result.Outcome(), tc.want)
 		}
 	}
 
-	result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": map[string]any{"state": "absent", "evidence_ids": []string{"direction"}}}), mql.MessageCostLimit)
+	result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": map[string]any{"state": "absent", "evidence_ids": []string{"direction"}}}), evaluator.MessageCostLimit)
 	if result.Outcome().Kind() != "null" {
 		t.Fatalf("lost null through nested comparison: %#v", result.Outcome())
 	}
@@ -309,14 +324,14 @@ func TestIndependentQuantifiersKeepTheirWitnesses(t *testing.T) {
 	source := "any(body.links, strings.contains(.href_url.path, 'é')) and any(body.links, strings.contains(.href_url.path, 'second'))"
 	result, _ := compile(t, source).Evaluate(context.Background(), evidence(t, map[string]any{
 		"body.links": present([]any{link("one", "example.org", "/é", "https://example.org/é"), link("two", "example.org", "/second", "https://example.org/second")}, "body"),
-	}), mql.MessageCostLimit)
+	}), evaluator.MessageCostLimit)
 
-	matched, ok := result.Outcome().(mql.Matched)
+	matched, ok := result.Outcome().(evaluator.Matched)
 	if !ok {
 		t.Fatalf("got %#v", result.Outcome())
 	}
 
-	want := []mql.Witness{{SourceOffset: 0, EvidenceIDs: []string{"one"}}, {SourceOffset: strings.LastIndex(source, "any("), EvidenceIDs: []string{"two"}}}
+	want := []evaluator.Witness{{SourceOffset: 0, EvidenceIDs: []string{"one"}}, {SourceOffset: strings.LastIndex(source, "any("), EvidenceIDs: []string{"two"}}}
 	if !reflect.DeepEqual(matched.Witnesses, want) {
 		t.Fatalf("got %#v, want %#v", matched.Witnesses, want)
 	}
@@ -345,7 +360,7 @@ func TestDecidedOperandsSkipExpensiveWork(t *testing.T) {
 	} {
 		result, _ := compile(t, tc.source).Evaluate(context.Background(), evidence(t, map[string]any{
 			"type.inbound": present(tc.inbound, "direction"), "body.links": present(links, "body"),
-		}), mql.MessageCostLimit)
+		}), evaluator.MessageCostLimit)
 		if result.Outcome().Kind() != tc.want {
 			t.Fatalf("%s with inbound=%v: got %#v, want %s", tc.source, tc.inbound, result.Outcome(), tc.want)
 		}
@@ -353,7 +368,7 @@ func TestDecidedOperandsSkipExpensiveWork(t *testing.T) {
 }
 
 func TestPatternFunctionsReproduceSublime(t *testing.T) {
-	data, err := os.ReadFile("testdata/fields/pattern-functions-reference.json")
+	data, err := os.ReadFile("../testdata/fields/pattern-functions-reference.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +386,7 @@ func TestPatternFunctionsReproduceSublime(t *testing.T) {
 
 	for _, tc := range reference.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			p, diagnostic := mql.Compile(mql.Rule{ID: "test", Name: "test", Source: tc.Source, Revision: "local-test", Path: "test.yml"})
+			p, diagnostic := compileSource(tc.Source)
 			if tc.Result == "error" {
 				if diagnostic == nil {
 					t.Fatal("compiled source Sublime fails on")
@@ -384,7 +399,7 @@ func TestPatternFunctionsReproduceSublime(t *testing.T) {
 				t.Fatal(diagnostic)
 			}
 
-			result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 			if got := result.Outcome().Kind(); got != outcomes[tc.Result] {
 				t.Fatalf("got %s, Sublime returned %v", got, tc.Result)
 			}
@@ -395,9 +410,9 @@ func TestPatternFunctionsReproduceSublime(t *testing.T) {
 func TestMessageCostBoundaryAndExhaustedTail(t *testing.T) {
 	p := compile(t, `regex.imatch(sender.display_name, 'x')`)
 	message := evidence(t, map[string]any{"sender.display_name": present("x", "from")})
-	result, remaining := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	result, remaining := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
-	cost := mql.MessageCostLimit - remaining
+	cost := evaluator.MessageCostLimit - remaining
 	if result.Outcome().Kind() != "match" || cost <= 0 {
 		t.Fatalf("calibration: %#v, cost %d", result.Outcome(), cost)
 	}
@@ -413,19 +428,19 @@ func TestMessageCostBoundaryAndExhaustedTail(t *testing.T) {
 			t.Fatalf("budget %d: %#v, remaining %d", tc.budget, result.Outcome(), remaining)
 		}
 
-		if tc.want == "evaluation_error" && result.Outcome() != (mql.EvaluationError{Reason: mql.FailureMessageCostLimit}) {
+		if tc.want == "evaluation_error" && result.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureMessageCostLimit}) {
 			t.Fatalf("wrong failure: %#v", result.Outcome())
 		}
 
 		for _, source := range []string{"true", "type.inbound"} {
-			tail, after := compile(t, source).Evaluate(context.Background(), mql.Evidence{}, remaining)
-			if tail.Outcome() != (mql.EvaluationError{Reason: mql.FailureMessageCostLimit}) || after != remaining {
+			tail, after := compile(t, source).Evaluate(context.Background(), evaluator.Evidence{}, remaining)
+			if tail.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureMessageCostLimit}) || after != remaining {
 				t.Fatalf("tail %s: %#v, remaining %d", source, tail.Outcome(), after)
 			}
 		}
 	}
 
-	missing, remaining := p.Evaluate(context.Background(), mql.Evidence{}, 100)
+	missing, remaining := p.Evaluate(context.Background(), evaluator.Evidence{}, 100)
 	if missing.Outcome().Kind() != "incomplete" || remaining != 100 {
 		t.Fatalf("missing input spent cost: %#v, %d", missing.Outcome(), remaining)
 	}
@@ -434,10 +449,10 @@ func TestMessageCostBoundaryAndExhaustedTail(t *testing.T) {
 func TestFailedCELWorkChargesMessageBudget(t *testing.T) {
 	p := compile(t, `regex.imatch(sender.display_name, '.{0,512}')`)
 	message := evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("b", 128*1024), "from")})
-	result, remaining := p.Evaluate(context.Background(), message, mql.MessageCostLimit)
+	result, remaining := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
 
-	cost := mql.MessageCostLimit - remaining
-	if result.Outcome() != (mql.EvaluationError{Reason: mql.FailureCostLimit}) || cost <= 100_000_000 || remaining <= 0 {
+	cost := evaluator.MessageCostLimit - remaining
+	if result.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureCostLimit}) || cost <= 100_000_000 || remaining <= 0 {
 		t.Fatalf("refused work was not charged: %#v, cost %d", result.Outcome(), cost)
 	}
 
@@ -448,7 +463,7 @@ func TestFailedCELWorkChargesMessageBudget(t *testing.T) {
 	result, remaining = p.Evaluate(context.Background(), message, cost-1)
 
 	tail, after := compile(t, "true").Evaluate(context.Background(), message, remaining)
-	if result.Outcome() != (mql.EvaluationError{Reason: mql.FailureMessageCostLimit}) || remaining != -1 || tail.Outcome() != (mql.EvaluationError{Reason: mql.FailureMessageCostLimit}) || after != -1 {
+	if result.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureMessageCostLimit}) || remaining != -1 || tail.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureMessageCostLimit}) || after != -1 {
 		t.Fatalf("CEL error escaped accounting: %#v, %#v, %d, %d", result.Outcome(), tail.Outcome(), remaining, after)
 	}
 }
@@ -461,7 +476,7 @@ func TestEvidenceStringAndQueryByteLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := mql.DecodeEvidence(data); (err == nil) != (extra == "") {
+			if _, err := evaluator.DecodeEvidence(data); (err == nil) != (extra == "") {
 				t.Fatalf("%d bytes: %v", len(text+extra), err)
 			}
 		}
@@ -474,7 +489,7 @@ func TestEvidenceStringAndQueryByteLimits(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := mql.DecodeEvidence(data); (err == nil) != (size == 16*1024) {
+			if _, err := evaluator.DecodeEvidence(data); (err == nil) != (size == 16*1024) {
 				t.Fatalf("query %d bytes: %v", size, err)
 			}
 		}
