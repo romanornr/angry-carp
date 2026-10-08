@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 import (
 	"encoding/base64"
@@ -10,6 +10,7 @@ import (
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+	"github.com/romanornr/angry-carp/mql"
 )
 
 // maxScanBytes keeps scanner input at 16 KiB, below evidence string limit, as no measured rule needs more.
@@ -58,17 +59,17 @@ func scanBase64(value ref.Val) ref.Val {
 	return types.DefaultTypeAdapter.NativeToValue(decoded)
 }
 
-func (c *compiler) lowerBase64(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
-	if len(n.args) != 1 {
+func (c *compiler) lowerBase64(n mql.Call, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
+	if len(n.Args) != 1 {
 		return lowered{}, c.fail(n, "scan_base64 supports only its default options")
 	}
 
-	source, err := c.lower(n.args[0], iterator, depth+1)
+	source, err := c.lower(n.Args[0], iterator, depth+1)
 	if err != nil {
 		return lowered{}, err
 	}
 
-	b := expressionBuilder{c, n.position()}
+	b := expressionBuilder{c, n.Position()}
 	if source.kind == nullValue {
 		return lowered{kind: stringsValue, expr: b.list(), present: b.literal(types.True)}, nil
 	}

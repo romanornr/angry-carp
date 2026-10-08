@@ -1,4 +1,4 @@
-package mql_test
+package evaluator_test
 
 import (
 	"context"
@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
 func TestBase64ReferenceResults(t *testing.T) {
-	data, err := os.ReadFile("testdata/wordpress/base64-reference.json")
+	data, err := os.ReadFile("../testdata/wordpress/base64-reference.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestBase64ReferenceResults(t *testing.T) {
 			for _, decoded := range tc.Decoded {
 				source += " and any(" + tc.Source + ", . == '" + strings.ReplaceAll(decoded, "'", "''") + "')"
 			}
-			result, _ := compile(t, source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+			result, _ := compile(t, source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 
 			got := result.Outcome()
 			if got.Kind() != "match" {
@@ -41,7 +41,7 @@ func TestBase64ReferenceResults(t *testing.T) {
 	}
 
 	for _, source := range []string{`length(strings.scan_base64(null)) == 0`, `not any(strings.scan_base64(null),true)`, `not any(strings.scan_base64('!!!'),true)`} {
-		result, _ := compile(t, source).Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+		result, _ := compile(t, source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 		if got := result.Outcome(); got.Kind() != "match" {
 			t.Fatalf("%s: %#v", source, got)
 		}
@@ -54,27 +54,27 @@ func TestBase64OutputLimitAndUnavailableInput(t *testing.T) {
 		count int
 		want  string
 	}{{512, "match"}, {513, "evaluation_error"}} {
-		result, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("YWJjZA==!", tc.count), "from")}), mql.MessageCostLimit)
+		result, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("YWJjZA==!", tc.count), "from")}), evaluator.MessageCostLimit)
 
 		got := result.Outcome()
 		if got.Kind() != tc.want {
 			t.Fatalf("count %d: %#v", tc.count, got)
 		}
 	}
-	result, _ := p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 
 	got := result.Outcome()
 	if got.Kind() != "incomplete" {
 		t.Fatalf("missing scanner input: %#v", got)
 	}
 
-	scanner, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("b", 16*1024+1), "from")}), mql.MessageCostLimit)
-	if scanner.Outcome() != (mql.EvaluationError{Reason: mql.FailureInputLimit}) {
+	scanner, _ := p.Evaluate(context.Background(), evidence(t, map[string]any{"sender.display_name": present(strings.Repeat("b", 16*1024+1), "from")}), evaluator.MessageCostLimit)
+	if scanner.Outcome() != (evaluator.EvaluationError{Reason: evaluator.FailureInputLimit}) {
 		t.Fatalf("scanner input limit: %#v", scanner.Outcome())
 	}
 	p = compile(t, `any(strings.scan_base64('YWJjZA=='),null)`)
 
-	result, _ = p.Evaluate(context.Background(), mql.Evidence{}, mql.MessageCostLimit)
+	result, _ = p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 	if got := result.Outcome(); got.Kind() != "no_match" {
 		t.Fatalf("null scan predicate: %#v", got)
 	}

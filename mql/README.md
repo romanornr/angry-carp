@@ -216,7 +216,7 @@ Missing witnesses then mean "not explained", not "no links involved". Predicate 
 
 ## Library and checks
 
-The public entry points are `ImportYAML`, `Compile`, `DecodeEvidence`, and
+The public entry points are `mql.ParseRule`, `evaluator.Compile`, `evaluator.DecodeEvidence`, and
 `Program.Evaluate`. Evaluate takes the message's remaining allowance and returns
 what is left: start each message with `MessageCostLimit` and pass the result to
 the next rule. `-1` means the allowance is closed. A compiled program is reusable
@@ -366,25 +366,28 @@ does not establish equivalence with Sublime's extraction. This projection uses:
 | Path | Responsibility |
 | --- | --- |
 | `mql/internal/syntax/` | MQL grammar, pinned generation command, and generated ANTLR lexer/parser. |
-| `mql/parser.go` | Parser limits, diagnostics, string decoding, and conversion into supported syntax forms. |
-| `mql/syntax_tree.go` | Source-positioned syntax forms consumed by the translator. |
-| `mql/translate.go` | MQL semantics translated with CEL-Go expression builders. |
-| `mql/base64.go` | Default scanner binding, candidate selection, and maintained Base64 decoding. |
-| `mql/collections.go` | Typed collection lowering and lexical iteration scopes. |
-| `mql/compile.go` | Type checking and construction of reusable programs. |
-| `mql/cel_functions.go` | MQL-specific truth operations and cost tracking. |
-| `mql/evidence.go` | Versioned evidence decoding and availability states. |
-| `mql/evaluate.go` | Evaluation outcomes, required evidence, and witnesses. |
-| `mql/import.go` | Original YAML ingestion, source metadata, and hashes. |
-| `mql/needs.go` | Token-level needs and predicted gaps for coverage reports. |
+| `mql/doc.go` | Rule-parsing package comment. |
+| `mql/condition_parser.go` | Parser limits, diagnostics, string decoding, and conversion into supported syntax forms. |
+| `mql/ast.go` | Source-positioned syntax forms consumed by the translator. |
+| `mql/evaluator/doc.go` | Compilation and evaluation package comment. |
+| `mql/evaluator/translate.go` | MQL semantics translated with CEL-Go expression builders. |
+| `mql/evaluator/base64.go` | Default scanner binding, candidate selection, and maintained Base64 decoding. |
+| `mql/evaluator/substring.go` | Dynamic case-insensitive substring matching and cost tracking. |
+| `mql/evaluator/collections.go` | Typed collection lowering and lexical iteration scopes. |
+| `mql/evaluator/compile.go` | Type checking and construction of reusable programs. |
+| `mql/evaluator/cel_functions.go` | MQL-specific truth operations and cost tracking. |
+| `mql/evaluator/evidence.go` | Versioned evidence decoding and availability states. |
+| `mql/evaluator/evaluate.go` | Evaluation outcomes, required evidence, and witnesses. |
+| `mql/rule_parser.go` | Original YAML ingestion, source metadata, and hashes. |
+| `mql/cmd/mql-engine/needs.go` | Token-level needs and predicted gaps for coverage reports. |
 | `mql/cmd/mql-engine/coverage.go` | Coverage report, completions and first-blocker display. |
 | `mql/cmd/mql-engine/rules.go` | Rule-file acquisition and its limits, shared by all commands. |
-| `mql/cmd/mql-engine/` | Standalone command. |
+| `mql/cmd/mql-engine/main.go` | Standalone command. |
 | `core/src/mql/protocol.ts` | TypeScript wire types, report validation, and safe summaries. |
 | `core/src/mql/evidence.ts` | Projection from Angry Carp extraction. |
 | `core/src/node/evaluate-mql.ts` | Bounded local process execution. |
 
-The public Go package is `mql`; generated syntax stays internal. The files separate responsibilities without
+Package `mql` reads rules and parses conditions. Package `mql/evaluator` compiles and runs them. Generated syntax stays internal. ADR 0024 records why the layout follows sigma-go. The files separate responsibilities without
 adding service layers or a plugin framework. The Node placement follows the
 repository's existing ownership of local I/O.
 

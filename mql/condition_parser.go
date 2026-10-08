@@ -13,7 +13,8 @@ import (
 const (
 	maxSourceBytes = 16 * 1024
 	maxTokens      = 2048
-	maxDepth       = 64
+	// MaxDepth bounds nesting shared by parsing and translation.
+	MaxDepth = 64
 )
 
 // Diagnostic says why rule was rejected and where in original MQL text.
@@ -29,16 +30,20 @@ type Diagnostic struct {
 // Error formats the diagnostic as line:column: message.
 func (d *Diagnostic) Error() string { return fmt.Sprintf("%d:%d: %s", d.Line, d.Column, d.Message) }
 
-func diagnostic(source string, offset int, message string) *Diagnostic {
+// DiagnosticAt builds a diagnostic at a byte offset in its source.
+// DiagnosticAt needs a valid byte offset into its source.
+func DiagnosticAt(source string, offset int, message string) *Diagnostic {
 	line := strings.Count(source[:offset], "\n") + 1
 	start := strings.LastIndex(source[:offset], "\n") + 1
 
 	return &Diagnostic{Code: "unsupported_rule", Message: message, Offset: offset, Line: line, Column: utf8.RuneCountInString(source[start:offset]) + 1}
 }
 
-// parse gives each call its own lexer, token stream, parse tree and diagnostics.
+// ParseCondition gives each call its own lexer, token stream, parse tree and diagnostics.
 // Only expected rule failures are recovered, while programming faults panic.
-func parse(source string) (root expression, failure *Diagnostic) {
+// Mirrors sigma-go's ParseCondition.
+// https://github.com/bradleyjkemp/sigma-go/blob/0c42bd984cf291871b99c4e34f380132bfc5980c/condition_parser.go#L28
+func ParseCondition(source string) (root Expression, failure *Diagnostic) {
 	defer func() {
 		if value := recover(); value != nil {
 			if d, ok := value.(*Diagnostic); ok {
@@ -82,7 +87,7 @@ type syntaxBuilder struct {
 }
 
 func (b *syntaxBuilder) fail(offset int, code, message string) {
-	d := diagnostic(b.source, offset, message)
+	d := DiagnosticAt(b.source, offset, message)
 	d.Code = code
 	panic(d)
 }
@@ -142,7 +147,7 @@ type nestingListener struct {
 func (l *nestingListener) EnterEveryRule(ctx antlr.ParserRuleContext) {
 	if ctx.GetRuleIndex() == syntax.MQLParserRULE_negation {
 		l.depth++
-		if l.depth > maxDepth {
+		if l.depth > MaxDepth {
 			l.builder.fail(l.builder.offsets[ctx.GetStart().GetStart()], "resource_limit", "expression nesting exceeds 64 levels")
 		}
 	}
@@ -154,31 +159,31 @@ func (l *nestingListener) ExitEveryRule(ctx antlr.ParserRuleContext) {
 	}
 }
 
-func (b *syntaxBuilder) disjunction(ctx syntax.IDisjunctionContext) expression {
+func (b *syntaxBuilder) disjunction(ctx syntax.IDisjunctionContext) Expression {
 	parts := ctx.AllConjunction()
 
 	result := b.conjunction(parts[0])
 	for _, part := range parts[1:] {
-		result = binary{node{result.position()}, "or", result, b.conjunction(part)}
+		result = Binary{Node{result.Position()}, "or", result, b.conjunction(part)}
 	}
 
 	return result
 }
 
-func (b *syntaxBuilder) conjunction(ctx syntax.IConjunctionContext) expression {
+func (b *syntaxBuilder) conjunction(ctx syntax.IConjunctionContext) Expression {
 	parts := ctx.AllNegation()
 
 	result := b.negation(parts[0])
 	for _, part := range parts[1:] {
-		result = binary{node{result.position()}, "and", result, b.negation(part)}
+		result = Binary{Node{result.Position()}, "and", result, b.negation(part)}
 	}
 
 	return result
 }
 
-func (b *syntaxBuilder) negation(ctx syntax.INegationContext) expression {
+func (b *syntaxBuilder) negation(ctx syntax.INegationContext) Expression {
 	if ctx.NOT() != nil {
-		return unary{node{b.offsets[ctx.GetStart().GetStart()]}, "not", b.negation(ctx.Negation())}
+		return Unary{Node{b.offsets[ctx.GetStart().GetStart()]}, "not", b.negation(ctx.Negation())}
 	}
 	comparison := ctx.Comparison()
 
@@ -189,7 +194,7 @@ func (b *syntaxBuilder) negation(ctx syntax.INegationContext) expression {
 			op = "is not null"
 		}
 
-		return unary{node{left.position()}, op, left}
+		return Unary{Node{left.Position()}, op, left}
 	}
 
 	if right := comparison.Primary(1); right != nil {
@@ -207,23 +212,23 @@ func (b *syntaxBuilder) negation(ctx syntax.INegationContext) expression {
 			}
 		}
 
-		return binary{node{left.position()}, op, left, b.primary(right)}
+		return Binary{Node{left.Position()}, op, left, b.primary(right)}
 	}
 
 	return left
 }
 
-func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) expression {
-	n := node{b.offsets[ctx.GetStart().GetStart()]}
+func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) Expression {
+	n := Node{b.offsets[ctx.GetStart().GetStart()]}
 	if lit := ctx.Literal(); lit != nil {
 		text := lit.GetText()
 		if lit.STRING() != nil {
-			return literal{node: n, text: text, quoted: true, value: b.stringValue(text, n.offset)}
+			return Literal{Node: n, Text: text, Quoted: true, Value: b.stringValue(text, n.Offset)}
 		}
 
-		return literal{node: n, text: text}
+		return Literal{Node: n, Text: text}
 	}
-	var args []expression
+	var args []Expression
 
 	if arguments := ctx.Arguments(); arguments != nil {
 		for _, arg := range arguments.AllDisjunction() {
@@ -238,17 +243,17 @@ func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) expression {
 		}
 
 		if ctx.LPAREN() != nil {
-			return call{n, path, args}
+			return Call{n, path, args}
 		}
 
-		return field{n, path}
+		return Field{n, path}
 	}
 
 	if len(args) == 1 {
 		return args[0]
 	}
 
-	return tuple{n, args}
+	return Tuple{n, args}
 }
 
 // stringValue decodes MQL string escapes, which differ from JSON and Go escapes.

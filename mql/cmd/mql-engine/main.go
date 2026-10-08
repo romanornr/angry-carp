@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/romanornr/angry-carp/mql"
+	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
 type reportedRule struct {
@@ -24,9 +25,9 @@ type reportedRule struct {
 }
 
 type imported struct {
-	Rule         reportedRule     `json:"rule"`
-	SHA256       string           `json:"yaml_sha256"`
-	Requirements mql.Requirements `json:"requirements"`
+	Rule         reportedRule           `json:"rule"`
+	SHA256       string                 `json:"yaml_sha256"`
+	Requirements evaluator.Requirements `json:"requirements"`
 }
 type rejected struct {
 	Path       string          `json:"path"`
@@ -34,11 +35,11 @@ type rejected struct {
 	Diagnostic *mql.Diagnostic `json:"diagnostic"`
 }
 type report struct {
-	Version     string       `json:"engine_version"`
-	Exclusions  string       `json:"exclusion_policy"`
-	Supported   []imported   `json:"supported"`
-	Unsupported []rejected   `json:"unsupported"`
-	Results     []mql.Result `json:"results,omitempty"`
+	Version     string             `json:"engine_version"`
+	Exclusions  string             `json:"exclusion_policy"`
+	Supported   []imported         `json:"supported"`
+	Unsupported []rejected         `json:"unsupported"`
+	Results     []evaluator.Result `json:"results,omitempty"`
 }
 
 func main() {
@@ -74,7 +75,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	if args[0] == "coverage" {
 		return runCoverage(ctx, *directory, *revision, output)
 	}
-	var message mql.Evidence
+	var message evaluator.Evidence
 
 	if args[0] == "evaluate" {
 		data, err := readEvidence(ctx, input)
@@ -86,26 +87,31 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 			return ctx.Err()
 		}
 
-		message, err = mql.DecodeEvidence(data)
+		message, err = evaluator.DecodeEvidence(data)
 		if err != nil {
 			return fmt.Errorf("invalid evidence: %w", err)
 		}
 	}
-	result := report{Version: mql.Version, Exclusions: "individual_rules_only; global simulation exclusions are not applied", Supported: []imported{}, Unsupported: []rejected{}}
+	result := report{Version: evaluator.Version, Exclusions: "individual_rules_only; global simulation exclusions are not applied", Supported: []imported{}, Unsupported: []rejected{}}
 	ids := make(map[string]bool)
 	includeSource, evaluate := args[0] == "import", args[0] == "evaluate"
 	// Thread one message allowance through the existing traversal, as in Kubernetes admission.
 	// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/admission/plugin/cel/condition.go#L65-L91
-	remainingBudget := mql.MessageCostLimit
+	remainingBudget := evaluator.MessageCostLimit
 
 	err := walkRuleDocuments(ctx, *directory, func(relative string, data []byte) error {
-		program, hash, diagnostic := mql.ImportYAML(data, *revision, relative)
+		rule, diagnostic := mql.ParseRule(data, *revision, relative)
+
+		var program *evaluator.Program
+		if diagnostic == nil {
+			program, diagnostic = evaluator.Compile(rule)
+		}
+
 		if diagnostic != nil {
-			result.Unsupported = append(result.Unsupported, rejected{relative, hash, diagnostic})
+			result.Unsupported = append(result.Unsupported, rejected{relative, rule.Digest, diagnostic})
 			return nil
 		}
 
-		rule := program.Rule()
 		if ids[rule.ID] {
 			return fmt.Errorf("duplicate supported rule ID %s", rule.ID)
 		}
@@ -116,7 +122,7 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 			record.Source = &rule.Source
 		}
 
-		result.Supported = append(result.Supported, imported{record, hash, program.Requirements()})
+		result.Supported = append(result.Supported, imported{record, rule.Digest, program.Requirements()})
 		if evaluate {
 			evaluation, remaining := program.Evaluate(ctx, message, remainingBudget)
 			remainingBudget = remaining
@@ -143,7 +149,7 @@ func readEvidence(ctx context.Context, input io.ReadCloser) ([]byte, error) {
 	}
 	done := make(chan readResult, 1)
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(input, mql.MaxEvidenceBytes+1))
+		data, err := io.ReadAll(io.LimitReader(input, evaluator.MaxEvidenceBytes+1))
 		done <- readResult{data, err}
 	}()
 

@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common"
 	"cel.dev/cel-go/common/ast"
+	"github.com/romanornr/angry-carp/mql"
 	exprpb "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
 )
 
@@ -22,26 +23,16 @@ const evaluationCostLimit = 100_000_000
 // https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/apis/cel/config.go#L20-L35
 const MessageCostLimit int64 = 1_000_000_000
 
-// Rule is one detection rule as published upstream, with revision and path it came from.
-// Revision and Path come from caller, and engine does not verify either of them.
-type Rule struct {
-	ID       string `json:"id" yaml:"id"`
-	Name     string `json:"name" yaml:"name"`
-	Source   string `json:"source" yaml:"source"`
-	Revision string `json:"revision" yaml:"-"`
-	Path     string `json:"path" yaml:"-"`
-}
-
 // Program is immutable and can be reused for concurrent message evaluations.
 type Program struct {
-	rule      Rule
+	rule      mql.Rule
 	needed    Requirements
 	program   cel.Program
 	witnesses []witnessProgram
 }
 
 // Rule returns the rule this program was compiled from.
-func (p *Program) Rule() Rule { return p.rule }
+func (p *Program) Rule() mql.Rule { return p.rule }
 
 // Requirements lists the evidence fields and functions this program reads.
 func (p *Program) Requirements() Requirements {
@@ -49,14 +40,14 @@ func (p *Program) Requirements() Requirements {
 }
 
 // Compile rejects whole rule if any part falls outside supported subset.
-func Compile(rule Rule) (*Program, *Diagnostic) {
-	if !validID(rule.ID) || !validID(rule.Name) || !validID(rule.Revision) || !validID(rule.Path) {
-		return nil, diagnostic(rule.Source, 0, "rule requires bounded, nonempty id, name, revision, and path")
-	}
-
-	root, err := parse(rule.Source)
-	if err != nil {
-		return nil, err
+// Compile accepts an unmodified parser-produced Condition with the exact Source used to parse it, normally from a successful ParseRule.
+// Hand-built, mutated or foreign Expression implementations and mismatched Source are outside the contract.
+// Counterpart of sigma-go's evaluator.ForRule, which prepares a rule for repeated matching.
+// https://github.com/bradleyjkemp/sigma-go/blob/0c42bd984cf291871b99c4e34f380132bfc5980c/evaluator/evaluate.go#L71
+func Compile(rule mql.Rule) (*Program, *mql.Diagnostic) {
+	root := rule.Condition
+	if root == nil {
+		return nil, mql.DiagnosticAt(rule.Source, 0, "rule has no parsed condition")
 	}
 	source := common.NewStringSource(rule.Source, rule.Path)
 	c := &compiler{source: rule.Source, factory: ast.NewExprFactory(), sourceInfo: ast.NewSourceInfo(source), fields: make(map[string]bool), functions: make(map[string]bool), patternCosts: make(map[string]uint64)}
@@ -66,9 +57,9 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		return nil, err
 	}
 
-	rootExpr, ok := (expressionBuilder{c, root.position()}).truth(value)
+	rootExpr, ok := (expressionBuilder{c, root.Position()}).truth(value)
 	if !ok {
-		return nil, diagnostic(rule.Source, root.position(), "rule must produce a boolean or null")
+		return nil, mql.DiagnosticAt(rule.Source, root.Position(), "rule must produce a boolean or null")
 	}
 	options := append(environmentOptions(), c.options...)
 
@@ -83,7 +74,7 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 		}
 		// Checking changes expressions in place, so each program gets separate copy of tree.
 		// Copies keep source locations, even when one rule expression appears in several places.
-		// https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/cel/optimizer.go#L80-L129
+		// https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/cel/optimizer.go#L76-L129
 		copied := c.factory.CopyExpr(expression)
 		info := ast.NewSourceInfo(source)
 		var nextID int64
@@ -132,8 +123,8 @@ func Compile(rule Rule) (*Program, *Diagnostic) {
 	return result, nil
 }
 
-func internalDiagnostic(source string, err error) *Diagnostic {
-	d := diagnostic(source, 0, "CEL translation failed: "+err.Error())
+func internalDiagnostic(source string, err error) *mql.Diagnostic {
+	d := mql.DiagnosticAt(source, 0, "CEL translation failed: "+err.Error())
 	d.Code = "compiler_error"
 
 	return d

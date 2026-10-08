@@ -1,4 +1,4 @@
-package mql
+package evaluator
 
 // Translates MQL syntax into CEL's expression tree using CEL-Go's public building blocks.
 // Those same public building blocks also power policy composer inside CEL-Go itself:
@@ -19,6 +19,7 @@ import (
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+	"github.com/romanornr/angry-carp/mql"
 )
 
 const maxCELNodes = 16_384
@@ -78,8 +79,8 @@ type compiler struct {
 	nextID            int64
 }
 
-func (c *compiler) fail(e expression, message string) *Diagnostic {
-	return diagnostic(c.source, e.position(), message)
+func (c *compiler) fail(e mql.Expression, message string) *mql.Diagnostic {
+	return mql.DiagnosticAt(c.source, e.Position(), message)
 }
 
 // expressionBuilder tags generated expressions with their place in original MQL text.
@@ -117,24 +118,24 @@ func (b expressionBuilder) truth(value lowered) (ast.Expr, bool) {
 	return value.expr, value.kind == booleanValue
 }
 
-func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered, *Diagnostic) {
-	if depth > maxDepth || c.nextID > maxCELNodes {
+func (c *compiler) lower(e mql.Expression, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
+	if depth > mql.MaxDepth || c.nextID > maxCELNodes {
 		return lowered{}, c.fail(e, "generated expression exceeds node or depth limit")
 	}
-	b := expressionBuilder{c, e.position()}
-	lower := func(e expression) (lowered, *Diagnostic) { return c.lower(e, iterator, depth+1) }
+	b := expressionBuilder{c, e.Position()}
+	lower := func(e mql.Expression) (lowered, *mql.Diagnostic) { return c.lower(e, iterator, depth+1) }
 	boolean := func(expr ast.Expr) lowered { return lowered{kind: booleanValue, expr: expr} }
 	truth := func(test ast.Expr) ast.Expr {
 		return b.call(operators.Conditional, test, b.literal(types.Int(1)), b.literal(types.Int(0)))
 	}
 
 	switch n := e.(type) {
-	case literal:
-		if n.quoted {
-			return lowered{kind: stringValue, expr: b.literal(types.String(n.value)), present: b.literal(types.True)}, nil
+	case mql.Literal:
+		if n.Quoted {
+			return lowered{kind: stringValue, expr: b.literal(types.String(n.Value)), present: b.literal(types.True)}, nil
 		}
 
-		switch n.text {
+		switch n.Text {
 		case "true":
 			return boolean(b.literal(types.Int(1))), nil
 		case "false":
@@ -142,17 +143,17 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 		case "null":
 			return lowered{kind: nullValue}, nil
 		default:
-			value, err := strconv.ParseInt(n.text, 10, 64)
+			value, err := strconv.ParseInt(n.Text, 10, 64)
 			if err != nil {
 				return lowered{}, c.fail(e, "integer exceeds int64 range")
 			}
 
 			return lowered{kind: integerValue, expr: b.literal(types.Int(value)), present: b.literal(types.True)}, nil
 		}
-	case field:
-		if kind, ok := rootFields[n.path]; ok {
-			c.fields[n.path] = true
-			key := b.literal(types.String(n.path))
+	case mql.Field:
+		if kind, ok := rootFields[n.Path]; ok {
+			c.fields[n.Path] = true
+			key := b.literal(types.String(n.Path))
 
 			switch kind {
 			case booleanValue:
@@ -161,16 +162,16 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 				return lowered{kind: linksValue, expr: b.ident("links"), present: b.ident("links_present")}, nil
 			default:
 				return lowered{kind: stringValue, expr: b.call(operators.Index, b.ident("fields"), key),
-					present: b.call(operators.In, b.literal(types.String(n.path)), b.ident("fields"))}, nil
+					present: b.call(operators.In, b.literal(types.String(n.Path)), b.ident("fields"))}, nil
 			}
 		}
 
-		if iterator != nil && iterator.kind == stringsValue && n.path == "." {
+		if iterator != nil && iterator.kind == stringsValue && n.Path == "." {
 			return lowered{kind: stringValue, expr: b.ident(iterator.name), present: b.literal(types.True)}, nil
 		}
 
-		path := strings.TrimPrefix(n.path, ".")
-		if kind, ok := linkFields[path]; ok && iterator != nil && iterator.kind == linksValue && path != n.path {
+		path := strings.TrimPrefix(n.Path, ".")
+		if kind, ok := linkFields[path]; ok && iterator != nil && iterator.kind == linksValue && path != n.Path {
 			c.fields["body.links[]."+path] = true
 
 			if kind == queryValue {
@@ -182,26 +183,26 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 				present: b.call(operators.In, b.literal(types.String(path)), b.ident(iterator.name))}, nil
 		}
 
-		return lowered{}, c.fail(e, "unsupported field or iterator scope: "+n.path)
-	case tuple:
+		return lowered{}, c.fail(e, "unsupported field or iterator scope: "+n.Path)
+	case mql.Tuple:
 		result := lowered{kind: tupleValue}
 
-		for _, item := range n.items {
-			lit, ok := item.(literal)
-			if !ok || !lit.quoted {
+		for _, item := range n.Items {
+			lit, ok := item.(mql.Literal)
+			if !ok || !lit.Quoted {
 				return lowered{}, c.fail(item, "tuples require literal strings in this subset")
 			}
-			result.items = append(result.items, b.literal(types.String(lit.value)))
+			result.items = append(result.items, b.literal(types.String(lit.Value)))
 		}
 
 		return result, nil
-	case unary:
-		arg, err := lower(n.arg)
+	case mql.Unary:
+		arg, err := lower(n.Arg)
 		if err != nil {
 			return lowered{}, err
 		}
 
-		if n.op == "is null" || n.op == "is not null" {
+		if n.Op == "is null" || n.Op == "is not null" {
 			if arg.kind == tupleValue || arg.kind == queryValue || arg.kind == stringsValue || arg.kind == stringListsValue {
 				return lowered{}, c.fail(e, "null test requires a scalar or body.links")
 			}
@@ -215,7 +216,7 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 				present = b.call(operators.NotEquals, arg.expr, b.literal(types.Int(2)))
 			}
 
-			if n.op == "is null" {
+			if n.Op == "is null" {
 				present = b.call(operators.LogicalNot, present)
 			}
 
@@ -228,29 +229,29 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 		}
 
 		return boolean(b.not(value)), nil
-	case binary:
-		left, err := lower(n.left)
+	case mql.Binary:
+		left, err := lower(n.Left)
 		if err != nil {
 			return lowered{}, err
 		}
 
-		right, err := lower(n.right)
+		right, err := lower(n.Right)
 		if err != nil {
 			return lowered{}, err
 		}
 
-		if n.op == "and" || n.op == "or" {
+		if n.Op == "and" || n.Op == "or" {
 			a, okA := b.truth(left)
 
 			rightExpr, okB := b.truth(right)
 			if !okA || !okB {
-				return lowered{}, c.fail(e, n.op+" requires booleans")
+				return lowered{}, c.fail(e, n.Op+" requires booleans")
 			}
 
-			return boolean(b.logic(n.op, a, rightExpr)), nil
+			return boolean(b.logic(n.Op, a, rightExpr)), nil
 		}
 
-		if n.op == "in" || n.op == "not in" {
+		if n.Op == "in" || n.Op == "not in" {
 			if (left.kind != stringValue && left.kind != nullValue) || right.kind != tupleValue {
 				return lowered{}, c.fail(e, "membership requires a string and a literal string tuple")
 			}
@@ -260,14 +261,14 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 			}
 
 			test := b.call(operators.In, left.expr, b.list(right.items...))
-			if n.op == "not in" {
+			if n.Op == "not in" {
 				test = b.call(operators.LogicalNot, test)
 			}
 
 			return boolean(b.call(operators.Conditional, left.present, truth(test), b.literal(types.Int(2)))), nil
 		}
 
-		if n.op == "<=" && ((left.kind != integerValue && left.kind != nullValue) || (right.kind != integerValue && right.kind != nullValue)) {
+		if n.Op == "<=" && ((left.kind != integerValue && left.kind != nullValue) || (right.kind != integerValue && right.kind != nullValue)) {
 			return lowered{}, c.fail(e, "<= requires integers")
 		}
 
@@ -287,13 +288,13 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 			return lowered{}, c.fail(e, "comparison requires scalars of the same type")
 		}
 
-		if n.op == "<=" && left.kind != integerValue {
+		if n.Op == "<=" && left.kind != integerValue {
 			return lowered{}, c.fail(e, "<= requires integers")
 		}
 
 		if left.kind == booleanValue {
 			equal := b.equal(left.expr, right.expr)
-			if n.op == "!=" {
+			if n.Op == "!=" {
 				equal = b.not(equal)
 			}
 
@@ -301,19 +302,19 @@ func (c *compiler) lower(e expression, iterator *iteration, depth int) (lowered,
 		}
 
 		op := operators.Equals
-		if n.op == "<=" {
+		if n.Op == "<=" {
 			op = operators.LessEquals
 		}
 
-		if n.op == "!=" {
+		if n.Op == "!=" {
 			op = operators.NotEquals
 		}
 
 		return boolean(b.call(operators.Conditional, b.call(operators.LogicalAnd, left.present, right.present),
 			truth(b.call(op, left.expr, right.expr)), b.literal(types.Int(2)))), nil
-	case call:
-		c.functions[n.name] = true
-		switch n.name {
+	case mql.Call:
+		c.functions[n.Name] = true
+		switch n.Name {
 		case "strings.scan_base64":
 			return c.lowerBase64(n, iterator, depth)
 		case "any":
@@ -361,59 +362,59 @@ func wildcards(pattern string) string {
 	return out.String()
 }
 
-func (c *compiler) lowerPattern(n call, iterator *iteration, depth int) (lowered, *Diagnostic) {
-	b := expressionBuilder{c, n.position()}
+func (c *compiler) lowerPattern(n mql.Call, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
+	b := expressionBuilder{c, n.Position()}
 
-	build, ok := patternFunctions[n.name]
+	build, ok := patternFunctions[n.Name]
 	if !ok {
-		return lowered{}, c.fail(n, "unsupported function: "+n.name)
+		return lowered{}, c.fail(n, "unsupported function: "+n.Name)
 	}
 
-	if len(n.args) < 2 || len(n.args) > 33 {
+	if len(n.Args) < 2 || len(n.Args) > 33 {
 		return lowered{}, c.fail(n, "function requires a source and 1 to 32 patterns")
 	}
 
-	if n.name == "strings.icontains" {
-		for _, arg := range n.args[1:] {
-			if _, literal := arg.(literal); !literal {
+	if n.Name == "strings.icontains" {
+		for _, arg := range n.Args[1:] {
+			if _, literal := arg.(mql.Literal); !literal {
 				return c.lowerDynamicIContains(n, iterator, depth)
 			}
 		}
 	}
 
-	source, err := c.lower(n.args[0], iterator, depth+1)
+	source, err := c.lower(n.Args[0], iterator, depth+1)
 	if err != nil {
 		return lowered{}, err
 	}
 
 	if source.kind != stringValue && source.kind != nullValue {
-		return lowered{}, c.fail(n.args[0], "function source must be a string")
+		return lowered{}, c.fail(n.Args[0], "function source must be a string")
 	}
 	var patterns []*regexp.Regexp
 	var patternWork uint64
 	miss := types.Int(0)
 
-	for _, arg := range n.args[1:] {
-		lit, ok := arg.(literal)
-		if !ok || !lit.quoted && lit.text != "null" {
+	for _, arg := range n.Args[1:] {
+		lit, ok := arg.(mql.Literal)
+		if !ok || !lit.Quoted && lit.Text != "null" {
 			return lowered{}, c.fail(arg, "dynamic patterns are not supported")
 		}
 
 		// Sublime fails on null pattern in regex functions and strings.ilike.
 		// Other string functions turn a miss into null instead, observed on 2026-10-03.
-		if !lit.quoted {
-			if strings.HasPrefix(n.name, "regex.") || n.name == "strings.ilike" {
-				return lowered{}, c.fail(arg, n.name+" fails on null pattern")
+		if !lit.Quoted {
+			if strings.HasPrefix(n.Name, "regex.") || n.Name == "strings.ilike" {
+				return lowered{}, c.fail(arg, n.Name+" fails on null pattern")
 			}
 			miss = types.Int(2)
 
 			continue
 		}
 
-		if len(lit.value) > maxPatternBytes {
+		if len(lit.Value) > maxPatternBytes {
 			return lowered{}, c.fail(arg, "pattern exceeds 1024 bytes")
 		}
-		pattern := build(lit.value)
+		pattern := build(lit.Value)
 
 		tree, parseErr := syntax.Parse(pattern, syntax.Perl)
 		if parseErr != nil {
@@ -475,4 +476,23 @@ func keys(set map[string]bool) []string {
 	sort.Strings(result)
 
 	return result
+}
+
+// supportedRelativeFields are read inside body.links.
+var supportedRelativeFields = map[string]bool{}
+
+func init() {
+	for path := range linkFields {
+		supportedRelativeFields["."+path] = true
+	}
+}
+
+// SupportsField reports whether the evaluator supports a field path.
+func SupportsField(path string) bool {
+	if strings.HasPrefix(path, ".") {
+		return supportedRelativeFields[path]
+	}
+	_, ok := rootFields[path]
+
+	return ok
 }
