@@ -12,6 +12,7 @@ it with CEL-Go's AST APIs instead of generating and reparsing CEL text. There is
 
 ## Run the example
 
+Run `npm run mql:rules` from the repository root before examples, direct tests or benchmarks.
 From this directory with Go 1.23 or later:
 
 ```sh
@@ -63,8 +64,8 @@ cannot be read reports `scan_error` and is never counted as needing nothing.
 
 Only individual detection rules are evaluated. Global simulation exclusions are
 not applied, and the report states that policy. A `type: exclusion` document is
-rejected explicitly. No automatic download, activation, or signing mechanism is
-implemented in this increment.
+rejected explicitly. The Go engine does not download rules or authenticate them.
+The standalone analyze command can acquire verified pinned rules before invoking it.
 
 ## Supported language
 
@@ -298,12 +299,16 @@ node cli/dist/main.js analyze /path/to/message.eml --offline \
 
 The six fixture rules illustrate the integration; they are not a recommended
 production detection pack. The binary is trusted local software. Neither the
-command nor the library adapter installs software or downloads rules. Go is
+command nor the library adapter installs software. The command downloads pinned
+rules when explicit rule options are absent. Go is
 required to build from source and run the cross-language development tests,
 but not to execute a previously built binary.
 
-The CLI requires all three `--mql-*` options together. Direction is an explicit
-operator assertion. Omitting it leaves `type.inbound` unavailable; headers cannot
+`--mql-engine` alone uses the pinned Sublime commit and a verified user cache.
+`--offline` requires that pack to be cached. Both `--mql-rules` and
+`--mql-revision` together bypass the pin, cache and network entirely.
+Pack verification establishes provenance, not support for every rule.
+Direction is an explicit operator assertion. Omitting it leaves `type.inbound` unavailable; headers cannot
 supply it. The revision records your source claim without authenticating a Git
 checkout. No global simulation exclusions are applied.
 

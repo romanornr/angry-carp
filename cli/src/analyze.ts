@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/core/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 import { createMqlEvaluator } from '@angry-carp/core/node/evaluate-mql';
+import { defaultCacheRoot, ensureRulePack, pinnedSublimeRules } from '@angry-carp/core/node/sublime-rule-pack';
 import { readInput } from '@angry-carp/core/node/read-input';
 import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/core/email-analysis/output';
 
@@ -24,8 +25,8 @@ Analyze an email using DNS and registration lookups. The command reports its
 findings without opening links from the message or calling an AI model.
 
 Options:
-  --offline                   Switch off DNS, domain registration and IP registration lookups.
-  --mql-engine <executable>   Evaluate imported rules with this trusted local binary.
+  --offline                   Switch off lookups and rule downloads. Verified cached rules remain available.
+  --mql-engine <executable>   Evaluate pinned Sublime rules with this trusted local binary.
   --mql-rules <directory>     Read original YAML rules locally; requires --mql-engine and --mql-revision.
   --mql-revision <revision>   Record the rule source revision; does not verify a checkout.
   --direction inbound|outbound  Supply message direction explicitly for imported rules.
@@ -38,7 +39,8 @@ Options:
                               You can repeat this option. At most 16 references are used.
 
 Imported rule results are supplemental and do not change warning levels or routing.
-Omitting --direction leaves direction unavailable. No engine or rules are downloaded.
+Omitting --direction leaves direction unavailable. No engine is downloaded.
+With --mql-engine, pinned rules are acquired unless both rule options are supplied.
 
 Assessment JSON leaves out message bodies, raw headers, and paths from extracted
 links. Source notes retain their URLs and claims, so the JSON can still identify
@@ -75,17 +77,16 @@ export async function runAnalyze(args: string[]) {
 
   let mql: Parameters<typeof analyzeEmail>[1]['mql'];
   const executable = values['mql-engine'];
-  const rulesDirectory = values['mql-rules'];
-  const revision = values['mql-revision'];
+  let rulesDirectory = values['mql-rules'];
+  let revision = values['mql-revision'];
   const direction = values.direction;
 
   if (executable !== undefined || rulesDirectory !== undefined || revision !== undefined || direction !== undefined) {
-    if (!executable || !rulesDirectory || !revision || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
+    if (!executable || (rulesDirectory !== undefined && !rulesDirectory) || (revision !== undefined && !revision) || ((rulesDirectory === undefined) !== (revision === undefined)) || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
       process.stderr.write('Rule evaluation requires --mql-engine, --mql-rules and --mql-revision; direction must be inbound or outbound.\n');
       process.exitCode = 2;
       return;
     }
-    mql = { evaluate: createMqlEvaluator({ executable, rulesDirectory, revision }), direction: direction ?? 'unknown' };
   }
 
   for (const path of [values.output, values.json]) {
@@ -99,6 +100,37 @@ export async function runAnalyze(args: string[]) {
     process.stderr.write('Output already exists. Choose a new path or reuse the saved result. No lookups ran.\n');
     process.exitCode = 2;
     return;
+  }
+
+  if (executable) {
+    if (rulesDirectory === undefined && revision === undefined) {
+      const controller = new AbortController();
+      const interrupt = () => controller.abort();
+      process.on('SIGINT', interrupt);
+      process.on('SIGTERM', interrupt);
+      const timer = setTimeout(() => controller.abort(new DOMException('Acquisition deadline', 'TimeoutError')), 60_000);
+      let pack;
+
+      try {
+        pack = await ensureRulePack({ commit: pinnedSublimeRules().commit, cacheRoot: defaultCacheRoot(), allowNetwork: !values.offline, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+        process.off('SIGINT', interrupt);
+        process.off('SIGTERM', interrupt);
+      }
+
+      if (pack.kind === 'unavailable') {
+        process.stderr.write(`Sublime rules unavailable (${pack.reason}). Run once with network, or pass --mql-rules and --mql-revision.\n`);
+        process.exitCode = 2;
+        return;
+      }
+      rulesDirectory = pack.directory;
+      revision = pack.commit;
+    }
+
+    if (rulesDirectory !== undefined && revision !== undefined) {
+      mql = { evaluate: createMqlEvaluator({ executable, rulesDirectory, revision }), direction: direction ?? 'unknown' };
+    }
   }
 
   const directory = await loadBrandDirectory();

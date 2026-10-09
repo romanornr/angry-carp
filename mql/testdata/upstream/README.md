@@ -1,8 +1,8 @@
 # Original Sublime rule fixtures
 
-These six YAML files are unchanged copies from
-[Sublime rules revision 1f95e6d8e2f3153707b451812502741acbb4fe9b](https://github.com/sublime-security/sublime-rules/tree/1f95e6d8e2f3153707b451812502741acbb4fe9b/detection-rules).
-The upstream MIT license is retained in [LICENSE](LICENSE).
+These six rules are Sublime Security's, MIT-licensed, and not stored in this repository.
+`rules.json` lists each by commit and git blob hash.
+`npm run mql:rules` (also run by `npm test`) downloads that commit into the user cache, where Sublime's licence stays with its rules, and writes verified copies of the listed rules here, ignored by git.
 
 They exercise complete predicates and their exclusions. They are not a default
 warning pack, a phishing benchmark, or a claim of Sublime platform equivalence.

@@ -72,6 +72,10 @@
 			"types": "./dist/unicode/inspect-default-ignorables.d.ts",
 			"default": "./dist/unicode/inspect-default-ignorables.js"
 		},
+		"./node/sublime-rule-pack": {
+			"types": "./dist/node/sublime-rule-pack.d.ts",
+			"default": "./dist/node/sublime-rule-pack.js"
+		},
 		"./node/evaluate-mql": {
 			"types": "./dist/node/evaluate-mql.d.ts",
 			"default": "./dist/node/evaluate-mql.js"
@@ -95,8 +99,10 @@
 		"@zone-eu/mailsplit": "5.4.17",
 		"css-tree": "3.2.1",
 		"email-addresses": "5.0.0",
+		"env-paths": "3.0.0",
 		"libmime": "5.4.4",
 		"parse5": "8.0.1",
+		"tar": "7.5.22",
 		"tldts": "7.4.14",
 		"unicode-property-value-aliases-ecmascript": "2.2.1",
 		"valibot": "1.5.0",

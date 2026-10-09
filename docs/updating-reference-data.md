@@ -99,6 +99,29 @@ JS
 )
 ```
 
+## Update the Sublime rules pin
+
+Before changing `core/reference-data/sublime-rules/source.json`, acquire the old pin
+and save its import report. The materializer prints the pin's pack root.
+Build `.scratch/bin/mql-engine` first with `npm run mql:build`.
+
+```sh
+mkdir -p .scratch/sublime-pin
+npm run mql:rules
+.scratch/bin/mql-engine import --rules <pack root> --revision <old commit> > .scratch/sublime-pin/<old commit>.json
+```
+
+Change only `commit` in the source file, then acquire and import the new pin:
+
+```sh
+npm run mql:rules
+.scratch/bin/mql-engine import --rules <pack root> --revision <new commit> > .scratch/sublime-pin/<new commit>.json
+```
+
+Review the difference in supported and unsupported rules between the two JSON
+files, then run the repository checks. Historical fixture manifests stay unchanged
+unless a test baseline is intentionally moved.
+
 ## Update policy
 
 Updates are manual. A weekly upstream check is the recommended starting cadence, with an earlier check when coverage appears stale. There is no scheduled task or automatic activation. Lookup results show retrieval and signing dates rather than claiming current verification.

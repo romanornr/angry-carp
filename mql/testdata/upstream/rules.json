@@ -1,0 +1,38 @@
+[
+  {
+    "file": "impersonation_ripple.yml",
+    "path": "detection-rules/impersonation_ripple.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "b41a460c9756522eb5b00c5e379881e5efedde77"
+  },
+  {
+    "file": "link_9wolf_phishkit_initial_landing_uri.yml",
+    "path": "detection-rules/link_9wolf_phishkit_initial_landing_uri.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "12e064ee1e4f2f40a930f744d7b7c99a48a40d00"
+  },
+  {
+    "file": "link_google_cloud_storage_short_filename.yml",
+    "path": "detection-rules/link_google_cloud_storage_short_filename.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "736d2ff0bd9a80bd8cd4a84d4b0ffd0bb82cb61b"
+  },
+  {
+    "file": "link_redirect_redirect.yml",
+    "path": "detection-rules/link_redirect_redirect.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "fc47ead8bf37647f7071c5407f4b68c7ef24f589"
+  },
+  {
+    "file": "open_redirect_snapchat.yml",
+    "path": "detection-rules/open_redirect_snapchat.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "716925bc5938473de808bf021a637acf877d7471"
+  },
+  {
+    "file": "sender_suspicious_cc_display_name.yml",
+    "path": "detection-rules/sender_suspicious_cc_display_name.yml",
+    "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
+    "blob": "670789937f2529559d289523754ac3c14675494c"
+  }
+]

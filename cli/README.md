@@ -110,6 +110,10 @@ change warning levels, model routing, or reporting leads. A missing or failing
 requested engine gives exit status 1 and retains completed analysis on stdout.
 Unsupported rules remain import-report entries, separate from message-level gaps.
 
-No binary or rule files are downloaded automatically. The
+No binary is downloaded automatically. With `--mql-engine` alone, analyze acquires
+the pinned Sublime rule pack into the user cache and verifies git blob hashes.
+`--offline` requires a valid cached pack. Supply both `--mql-rules` and
+`--mql-revision` to bypass acquisition entirely. Verification establishes
+provenance, not engine support. Unsupported rules remain report entries. The
 [engine guide](../mql/README.md#analyze-an-eml-with-local-rules) provides a complete
 example and documents extraction differences and process limits.
