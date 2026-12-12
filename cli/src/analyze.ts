@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/core/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 import { createMqlEvaluator } from '@angry-carp/core/node/evaluate-mql';
-import { defaultCacheRoot, ensureRulePack, pinnedSublimeRules } from '@angry-carp/core/node/sublime-rule-pack';
+import { Curator, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '@angry-carp/core/node/rule-pack';
 import { readInput } from '@angry-carp/core/node/read-input';
 import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/core/email-analysis/output';
 
@@ -56,7 +56,7 @@ A match alone does not prove phishing.
 Exit status:
   0  Analysis completed. Read the findings to see whether further assessment is needed.
   1  Analysis failed, or an input, reference file, or output path could not be used.
-  2  An option was invalid or an output file already exists.
+  2  An option was invalid, an output file already exists, or pinned rules are unavailable.
   4  Analysis completed, but a requested file could not be saved.
      Output already printed to stdout is still available.
      Running analysis again repeats the network lookups.
@@ -80,10 +80,11 @@ export async function runAnalyze(args: string[]) {
   let rulesDirectory = values['mql-rules'];
   let revision = values['mql-revision'];
   const direction = values.direction;
+  const localRules = rulesDirectory !== undefined || revision !== undefined;
 
-  if (executable !== undefined || rulesDirectory !== undefined || revision !== undefined || direction !== undefined) {
-    if (!executable || (rulesDirectory !== undefined && !rulesDirectory) || (revision !== undefined && !revision) || ((rulesDirectory === undefined) !== (revision === undefined)) || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
-      process.stderr.write('Rule evaluation requires --mql-engine, --mql-rules and --mql-revision; direction must be inbound or outbound.\n');
+  if (executable !== undefined || localRules || direction !== undefined) {
+    if (!executable || (localRules && (!rulesDirectory || !revision)) || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
+      process.stderr.write('Rule evaluation requires --mql-engine. Supply --mql-rules and --mql-revision together for local rules. Direction must be inbound or outbound.\n');
       process.exitCode = 2;
       return;
     }
@@ -103,7 +104,7 @@ export async function runAnalyze(args: string[]) {
   }
 
   if (executable) {
-    if (rulesDirectory === undefined && revision === undefined) {
+    if (!localRules) {
       const controller = new AbortController();
       const interrupt = () => controller.abort();
       process.on('SIGINT', interrupt);
@@ -112,7 +113,7 @@ export async function runAnalyze(args: string[]) {
       let pack;
 
       try {
-        pack = await ensureRulePack({ commit: pinnedSublimeRules().commit, cacheRoot: defaultCacheRoot(), allowNetwork: !values.offline, signal: controller.signal });
+        pack = await new Curator({ cacheRoot: defaultCacheRoot() }).import({ commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal: controller.signal });
       } finally {
         clearTimeout(timer);
         process.off('SIGINT', interrupt);
@@ -120,7 +121,8 @@ export async function runAnalyze(args: string[]) {
       }
 
       if (pack.kind === 'unavailable') {
-        process.stderr.write(`Sublime rules unavailable (${pack.reason}). Run once with network, or pass --mql-rules and --mql-revision.\n`);
+        const alternative = pack.reason === 'offline' || pack.reason === 'cache_invalid' ? ' Alternatively, pass both --mql-rules and --mql-revision.' : '';
+        process.stderr.write(rulePackFailureMessage(pack) + alternative + '\n');
         process.exitCode = 2;
         return;
       }

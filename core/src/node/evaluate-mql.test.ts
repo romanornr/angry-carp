@@ -63,7 +63,10 @@ test('shared analyzer evaluates unchanged rules with the real binary and preserv
 });
 
 test('missing engines, invalid reports and cancellation remain explicit failures', async () => {
-  for (const [executable, reason] of [[join(folder, 'missing'), 'process_failure'], ['/bin/echo', 'invalid_report']]) {
+  const invalid = join(folder, 'invalid');
+  await writeFile(invalid, '#!/bin/sh\ncat >/dev/null\necho invalid\n', { mode: 0o700 });
+
+  for (const [executable, reason] of [[join(folder, 'missing'), 'process_failure'], [invalid, 'invalid_report']]) {
     const evaluate = createMqlEvaluator({ executable, rulesDirectory, revision });
     const result = await analyzeEmail(bytes, { directory, network, mql: { evaluate, direction: 'inbound' } });
     if (result.kind !== 'analyzed') assert.fail('Expected analysis');

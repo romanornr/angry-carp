@@ -45,7 +45,7 @@
       "rules": { "no-restricted-globals": ["error", { "globals": [{ "name": "fetch", "message": "Send lookup requests through requestJson so lookup permissions are checked." }], "checkGlobalObject": true }] }
     },
     {
-      "files": ["core/src/lookups/request-json.ts", "core/src/node/sublime-rule-pack.ts", "**/*.test.ts"],
+      "files": ["core/src/lookups/request-json.ts", "**/*.test.ts"],
       "rules": { "no-restricted-globals": "off" }
     },
     {

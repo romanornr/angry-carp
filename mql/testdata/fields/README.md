@@ -10,6 +10,5 @@
 
 These are observations of one deployment on given dates, not a specification. `core/src/mql/evidence.test.ts` checks that Angry Carp's projection reproduces them. Cases the observations do not cover stay unavailable in the projection rather than guessed.
 
-The seven detection rules in `rules/` are Sublime Security's, MIT-licensed, and not stored in this repository.
-`rules/rules.json` lists each by commit and git blob hash.
-`npm run mql:rules` (also run by `npm test`) downloads that commit into the user cache, where Sublime's licence stays with its rules, and writes verified copies of the listed rules into `rules/`, ignored by git. `rules/message-reference.json` pairs synthetic messages with the verdict Sublime's analyzer returned for each rule on 2026-09-29. `core/src/node/evaluate-mql.test.ts` checks that analysis plus the engine reproduce every verdict.
+The [rule manifest](rules/rules.json) records the source commit, path, Git blob ID and SHA-256 for seven MIT-licensed Sublime rules.
+Run `npm run mql:rules` to prepare them in `rules/`. `rules/message-reference.json` pairs synthetic messages with the verdict Sublime's analyzer returned for each rule on 2026-09-29. `core/src/node/evaluate-mql.test.ts` checks that analysis plus the engine reproduce every verdict.

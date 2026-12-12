@@ -25,10 +25,11 @@ npm run mql:test       # test the Go engine with the race detector
 npm run mql:check      # run Go vet on the engine
 ```
 
-The first test setup downloads two pinned Sublime commits, about 1.6 MB of archives
-plus 0.9 MB of tree data, and needs GitHub's API quota. Later runs need no network
-with a valid cache. Run `npm run mql:rules` before direct workspace tests, `go test`
-or benchmarks.
+The first `npm test` fetches two pinned Sublime commits over Git HTTPS and
+writes 15 verified rule fixtures. Later runs can use the verified cache offline.
+Run `npm run mql:rules` before direct workspace tests, `go test` or benchmarks.
+The local Git server tests require `git` and `git-upload-pack`. The CLI uses
+`isomorphic-git` and needs no system Git executable.
 
 ## Secret check before each commit
 

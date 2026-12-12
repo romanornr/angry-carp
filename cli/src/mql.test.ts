@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { gitBlobHash, pinnedSublimeRules } from '@angry-carp/core/node/sublime-rule-pack';
+import { gitBlobHash, pinnedSublimeRules } from '@angry-carp/core/node/rule-pack';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +50,7 @@ test('CLI executes local rules, saves private details, discloses counts, and pre
   const licence = Buffer.from('synthetic licence');
   await writeFile(join(pack, 'detection-rules', 'link_redirect_redirect.yml'), rule);
   await writeFile(join(pack, 'LICENSE'), licence);
-  await writeFile(join(pack, 'verified.json'), JSON.stringify({ commit, verifiedAt: new Date().toISOString(), files: { LICENSE: gitBlobHash(licence), 'detection-rules/link_redirect_redirect.yml': gitBlobHash(rule) } }));
+  await writeFile(join(pack, 'verified.json'), JSON.stringify({ commit, verifiedAt: new Date().toISOString(), files: { LICENSE: await gitBlobHash(licence), 'detection-rules/link_redirect_redirect.yml': await gitBlobHash(rule) } }));
   const pinned = await run(process.execPath, [...args, '--mql-engine', executable, '--direction', 'inbound', '--json', join(folder, 'pinned.json')], { env: { ...process.env, ANGRY_CARP_CACHE_DIR: cache } });
   assert.match(pinned.stdout, /Imported rules: 1 matched/);
   assert.match(await readFile(join(folder, 'pinned.json'), 'utf8'), new RegExp(commit));
@@ -62,6 +62,7 @@ test('CLI executes local rules, saves private details, discloses counts, and pre
       assert.equal(error.code, 2);
       assert.equal(error.stdout, '');
       if (extras.length === 0) assert.match(String(error.stderr), /Sublime rules unavailable \(offline\)/);
+      else assert.match(String(error.stderr), /Supply --mql-rules and --mql-revision together for local rules/);
 
       return true;
     });

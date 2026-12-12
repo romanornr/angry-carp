@@ -3,36 +3,42 @@
     "file": "impersonation_ripple.yml",
     "path": "detection-rules/impersonation_ripple.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "b41a460c9756522eb5b00c5e379881e5efedde77"
+    "blob": "b41a460c9756522eb5b00c5e379881e5efedde77",
+    "sha256": "086866684a0f7a20e21aef4bb2d3f22612d821d4f35819ab57c0d9114b901f18"
   },
   {
     "file": "link_9wolf_phishkit_initial_landing_uri.yml",
     "path": "detection-rules/link_9wolf_phishkit_initial_landing_uri.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "12e064ee1e4f2f40a930f744d7b7c99a48a40d00"
+    "blob": "12e064ee1e4f2f40a930f744d7b7c99a48a40d00",
+    "sha256": "61e917a58f6e2626bcf540ec15c996b9ee18c31638bcb6a13ba376a2f25e25a6"
   },
   {
     "file": "link_google_cloud_storage_short_filename.yml",
     "path": "detection-rules/link_google_cloud_storage_short_filename.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "736d2ff0bd9a80bd8cd4a84d4b0ffd0bb82cb61b"
+    "blob": "736d2ff0bd9a80bd8cd4a84d4b0ffd0bb82cb61b",
+    "sha256": "3769a1bbf79e7afa1969839ef03b1178377e6a8449870faa286f1be85a6c1cf1"
   },
   {
     "file": "link_redirect_redirect.yml",
     "path": "detection-rules/link_redirect_redirect.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "fc47ead8bf37647f7071c5407f4b68c7ef24f589"
+    "blob": "fc47ead8bf37647f7071c5407f4b68c7ef24f589",
+    "sha256": "fa514485ec4ef4ac471b54646c5f0e205f15b6edde6b00b3f95ae3159c0c5931"
   },
   {
     "file": "open_redirect_snapchat.yml",
     "path": "detection-rules/open_redirect_snapchat.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "716925bc5938473de808bf021a637acf877d7471"
+    "blob": "716925bc5938473de808bf021a637acf877d7471",
+    "sha256": "336c145d035e7533bfe8c0960a56fcc81adf9b2bb0a5a618bc72b34cf00305b2"
   },
   {
     "file": "sender_suspicious_cc_display_name.yml",
     "path": "detection-rules/sender_suspicious_cc_display_name.yml",
     "commit": "1f95e6d8e2f3153707b451812502741acbb4fe9b",
-    "blob": "670789937f2529559d289523754ac3c14675494c"
+    "blob": "670789937f2529559d289523754ac3c14675494c",
+    "sha256": "4a0d3716e3cac3d1873575782a14d5b9a7eb707f74f7ef367f84d9cea4c6aacf"
   }
 ]

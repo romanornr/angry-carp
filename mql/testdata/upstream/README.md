@@ -1,8 +1,7 @@
 # Original Sublime rule fixtures
 
-These six rules are Sublime Security's, MIT-licensed, and not stored in this repository.
-`rules.json` lists each by commit and git blob hash.
-`npm run mql:rules` (also run by `npm test`) downloads that commit into the user cache, where Sublime's licence stays with its rules, and writes verified copies of the listed rules here, ignored by git.
+The [rule manifest](rules.json) records the source commit, path, Git blob ID and SHA-256 for six MIT-licensed Sublime rules.
+Run `npm run mql:rules` to prepare the local copies.
 
 They exercise complete predicates and their exclusions. They are not a default
 warning pack, a phishing benchmark, or a claim of Sublime platform equivalence.

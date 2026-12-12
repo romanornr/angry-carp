@@ -111,7 +111,7 @@ offset and one-based line and Unicode column within the `source` string.
 The compatibility tests follow [Sublime's documented null behavior](https://docs.sublime.security/docs/null-handling),
 [string functions](https://docs.sublime.security/docs/strings-module), and
 [regex functions](https://docs.sublime.security/docs/regex-module).
-The unchanged [WordPress recipient rule](testdata/wordpress/link_wordress_recipient_email.yml)
+The unchanged WordPress recipient rule in the [fixture manifest](testdata/wordpress/rules.json)
 now imports completely. Its 24 synthetic EML fixtures agree with Sublime's public
 analysis API through the actual TypeScript-to-Go pipeline. Another 117 synthetic
 cases check the default Base64 scanner.
@@ -304,10 +304,11 @@ rules when explicit rule options are absent. Go is
 required to build from source and run the cross-language development tests,
 but not to execute a previously built binary.
 
-`--mql-engine` alone uses the pinned Sublime commit and a verified user cache.
+`--mql-engine` alone fetches the pinned Sublime commit over Git HTTPS on a cache miss.
 `--offline` requires that pack to be cached. Both `--mql-rules` and
-`--mql-revision` together bypass the pin, cache and network entirely.
-Pack verification establishes provenance, not support for every rule.
+`--mql-revision` together bypass the rule cache and download. Other lookups still
+require `--offline` to disable them. Each cache hit checks the rule files against
+their recorded Git blob IDs. The engine determines which rules it supports.
 Direction is an explicit operator assertion. Omitting it leaves `type.inbound` unavailable; headers cannot
 supply it. The revision records your source claim without authenticating a Git
 checkout. No global simulation exclusions are applied.

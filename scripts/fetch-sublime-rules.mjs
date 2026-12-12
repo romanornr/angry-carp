@@ -1,70 +1,82 @@
-/**
- * Materializes verified Sublime fixtures at their existing test paths.
- * Historical manifests remain independent of the production pin.
- * The shared downloader owns staging cleanup before this process exits.
- */
-import { copyFile, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+// Fixture revisions stay independent of the runtime pin.
+// Always verify the source first because a matching local copy can hide an incorrect manifest commit.
+import { hash } from 'node:crypto';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as v from 'valibot';
-import { defaultCacheRoot, ensureRulePack, gitBlobHash, pinnedSublimeRules } from '../core/src/node/sublime-rule-pack.ts';
+import { Curator, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '../core/src/node/rule-pack/installation/curator.ts';
+import { fixtureManifestSchema, gitBlobHash, PackError, throwIfAborted } from '../core/src/node/rule-pack/description.ts';
 
-const hash = v.pipe(v.string(), v.regex(/^[0-9a-f]{40}$/));
-const manifestSchema = v.pipe(v.array(v.strictObject({
-  file: v.pipe(v.string(), v.regex(/^[^/\\:]+\.yml$/), v.check(value => value !== '.' && value !== '..')),
-  path: v.pipe(v.string(), v.regex(/^detection-rules\/[^/\\:]+\.yml$/)), commit: hash, blob: hash,
-})), v.minLength(1), v.check(entries => new Set(entries.map(entry => entry.file)).size === entries.length));
-const controller = new AbortController();
-const interrupt = () => controller.abort();
-process.on('SIGINT', interrupt);
-process.on('SIGTERM', interrupt);
-const timer = setTimeout(() => controller.abort(new DOMException('Acquisition deadline', 'TimeoutError')), 60_000);
-const packs = new Map();
-
-async function packFor(commit) {
-  if (packs.has(commit)) return packs.get(commit);
-  const pack = await ensureRulePack({ commit, cacheRoot: defaultCacheRoot(), allowNetwork: true, signal: controller.signal });
-  if (pack.kind !== 'ready') throw new Error(pack.reason);
-  process.stdout.write(`${commit}: ${pack.fetched ? 'fetched' : 'cached'}\n`);
-  packs.set(commit, pack);
-
-  return pack;
-}
-
-try {
-  const pin = await packFor(pinnedSublimeRules().commit);
-  process.stdout.write(`Pinned pack root: ${pin.directory}\n`);
+export async function materialize({ testdata, cacheRoot, signal }) {
+  const fixtures = [];
 
   for (const folder of ['fields/rules', 'upstream', 'wordpress', 'candidates']) {
-    const directory = fileURLToPath(new URL(`../mql/testdata/${folder}/`, import.meta.url));
-    const entries = v.parse(manifestSchema, JSON.parse(await readFile(join(directory, 'rules.json'), 'utf8')));
+    const directory = join(testdata, folder);
+    const entries = v.parse(fixtureManifestSchema, JSON.parse(await readFile(join(directory, 'rules.json'), 'utf8')));
 
-    for (const entry of entries) {
-      const destination = join(directory, entry.file);
-      let correct = false;
+    for (const entry of entries) fixtures.push({ ...entry, destination: join(directory, entry.file) });
+  }
 
-      try { correct = gitBlobHash(await readFile(destination)) === entry.blob; }
-      catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-      }
+  const pin = pinnedSublimeRules().commit;
+  const curator = new Curator({ cacheRoot });
+  const packs = new Map();
 
-      if (!correct) {
-        const pack = await packFor(entry.commit);
-        await copyFile(join(pack.directory, ...entry.path.split('/')), destination);
-        if (gitBlobHash(await readFile(destination)) !== entry.blob) throw new Error('verification_failed');
-      }
+  for (const commit of new Set([pin, ...fixtures.map(entry => entry.commit)])) {
+    const pack = await curator.import({ commit, allowNetwork: true, signal });
+    if (pack.kind !== 'ready') return pack;
+    packs.set(commit, pack.directory);
+    process.stdout.write(`${commit}: ${pack.fetched ? 'fetched' : 'cached'}\n`);
+  }
+
+  process.stdout.write(`Pinned pack root: ${packs.get(pin)}\n`);
+
+  for (const { commit, path, blob, sha256, destination } of fixtures) {
+    throwIfAborted(signal);
+    const content = await readFile(join(packs.get(commit), path)).catch(error => {
+      if (error.code === 'ENOENT') throw new PackError('verification_failed', { cause: error });
+      throw error;
+    });
+    if (await gitBlobHash(content) !== blob || hash('sha256', content) !== sha256) throw new PackError('verification_failed');
+
+    try {
+      const stat = await lstat(destination);
+      if (!stat.isFile() || stat.nlink !== 1) throw new PackError('verification_failed');
+      if (stat.size === content.length && content.equals(await readFile(destination))) continue;
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     }
 
-    for (const commit of new Set(entries.map(entry => entry.commit))) await packFor(commit);
+    throwIfAborted(signal);
+    await writeFile(destination, content);
+    if (!content.equals(await readFile(destination))) throw new PackError('verification_failed');
   }
-} catch (error) {
-  let reason = 'filesystem_error';
-  if (error instanceof v.ValiError || error instanceof SyntaxError) reason = 'verification_failed';
-  if (error instanceof Error && ['offline', 'cancelled', 'timeout', 'download_failed', 'rate_limited', 'invalid_archive', 'verification_failed', 'limit_exceeded', 'cache_invalid', 'filesystem_error'].includes(error.message)) reason = error.message;
-  process.stderr.write(`Sublime rules unavailable (${reason}). Run once with network.\n`);
-  process.exitCode = 1;
-} finally {
-  clearTimeout(timer);
-  process.off('SIGINT', interrupt);
-  process.off('SIGTERM', interrupt);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const controller = new AbortController();
+  const interrupt = () => controller.abort();
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+  const timer = setTimeout(() => controller.abort(new DOMException('Acquisition deadline', 'TimeoutError')), 60_000);
+  let failure;
+
+  try {
+    const testdata = fileURLToPath(new URL('../mql/testdata/', import.meta.url));
+    failure = await materialize({ testdata, cacheRoot: defaultCacheRoot(), signal: controller.signal });
+  } catch (error) {
+    let reason = 'filesystem_error';
+    if (error instanceof v.ValiError || error instanceof SyntaxError) reason = 'verification_failed';
+    if (error instanceof PackError) reason = error.reason;
+    failure = { kind: 'unavailable', reason };
+  } finally {
+    clearTimeout(timer);
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+  }
+
+  if (failure) {
+    process.stderr.write(rulePackFailureMessage(failure) + '\n');
+    process.exitCode = 1;
+  }
 }

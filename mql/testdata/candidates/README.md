@@ -3,14 +3,10 @@
 These original YAML files exercise newly supported language capabilities. They
 are separate from the pinned six-rule baseline and are not automatically activated.
 
-`link_storage_google_lis.yml` is the
-[upstream rule](https://github.com/sublime-security/sublime-rules/blob/1f95e6d8e2f3153707b451812502741acbb4fe9b/detection-rules/link_storage_google_lis.yml).
-Its SHA-256 is `81ccf51a5a6b48c725cb54e53ed853b93f746ab71e2f82ee5f0fdfe455f75ba2`.
-The rules are Sublime Security's, MIT-licensed, and not stored in this repository.
-`rules.json` lists each by commit and git blob hash.
-`npm run mql:rules` (also run by `npm test`) downloads that commit into the user cache, where Sublime's licence stays with its rules, and writes verified copies of the listed rules here, ignored by git.
+The [rule manifest](rules.json) records the source commit, path, Git blob ID and SHA-256 for Sublime's MIT-licensed candidate rule.
+Run `npm run mql:rules` to prepare `link_storage_google_lis.yml`.
 
-Positive and negative whole-predicate cases are in `../../substring_test.go`.
+Positive and negative whole-predicate cases are in `../../evaluator/substring_test.go`.
 Matching synthetic evidence proves those cases, not detection quality.
 
 The 2026-09-28 local benchmark found zero matches. Under the all-inbound
