@@ -77,8 +77,8 @@
 			"default": "./dist/node/evaluate-mql.js"
 		},
 		"./node/rule-pack": {
-			"types": "./dist/node/rule-pack/installation/curator.d.ts",
-			"default": "./dist/node/rule-pack/installation/curator.js"
+			"types": "./dist/node/rule-pack/acquire.d.ts",
+			"default": "./dist/node/rule-pack/acquire.js"
 		}
 	},
 	"files": [

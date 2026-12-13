@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/core/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 import { createMqlEvaluator } from '@angry-carp/core/node/evaluate-mql';
-import { Curator, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '@angry-carp/core/node/rule-pack';
+import { acquireRulePack, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '@angry-carp/core/node/rule-pack';
 import { readInput } from '@angry-carp/core/node/read-input';
 import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/core/email-analysis/output';
 
@@ -113,7 +113,7 @@ export async function runAnalyze(args: string[]) {
       let pack;
 
       try {
-        pack = await new Curator({ cacheRoot: defaultCacheRoot() }).import({ commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal });
+        pack = await acquireRulePack({ cacheRoot: defaultCacheRoot(), commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal });
       } finally {
         process.off('SIGINT', interrupt);
         process.off('SIGTERM', interrupt);

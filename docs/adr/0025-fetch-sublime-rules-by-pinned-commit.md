@@ -5,8 +5,9 @@ A commit fixes both the file list and the contents while allowing the production
 A submodule would require a separate acquisition step for consumers of the packaged CLI.
 
 On a cache miss, `isomorphic-git` fetches that exact commit at depth one over HTTPS into a private bare repository.
-The client checks the commit identity, reads its trees and selects only the root `LICENSE` and regular `detection-rules/*.yml` files.
-It compares each file's Git blob ID with the tree entry and checks the staged files again before publishing the directory by rename.
+The downloader checks the commit identity and selects only the root `LICENSE` and regular `detection-rules/*.yml` files.
+It compares the returned tree and blob IDs with the requested IDs.
+Before publication by rename, the staged marker must match the fetched inventory and the files must pass the same checks as a cache hit.
 The download limits apply to the HTTP bodies and selected files. They do not bound Git's memory use while expanding a pack.
 
 Each reuse checks the complete inventory and file hashes against the local `verified.json`.

@@ -5,7 +5,7 @@ import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as v from 'valibot';
-import { Curator, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '../core/src/node/rule-pack/installation/curator.ts';
+import { acquireRulePack, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '../core/src/node/rule-pack/acquire.ts';
 import { fixtureManifestSchema, gitBlobHash, PackError, throwIfAborted } from '../core/src/node/rule-pack/description.ts';
 
 export async function materialize({ testdata, cacheRoot, signal }) {
@@ -19,11 +19,10 @@ export async function materialize({ testdata, cacheRoot, signal }) {
   }
 
   const pin = pinnedSublimeRules().commit;
-  const curator = new Curator({ cacheRoot });
   const packs = new Map();
 
   for (const commit of new Set([pin, ...fixtures.map(entry => entry.commit)])) {
-    const pack = await curator.import({ commit, allowNetwork: true, signal });
+    const pack = await acquireRulePack({ cacheRoot, commit, allowNetwork: true, signal });
     if (pack.kind !== 'ready') return pack;
     packs.set(commit, pack.directory);
     process.stdout.write(`${commit}: ${pack.fetched ? 'fetched' : 'cached'}\n`);

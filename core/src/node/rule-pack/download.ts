@@ -6,60 +6,46 @@ import { join } from 'node:path';
 import git, { type HttpClient } from 'isomorphic-git';
 import httpWeb from 'isomorphic-git/http/web';
 import * as v from 'valibot';
-import { fileMapSchema, gitBlobHash, packLimits, PackError, throwIfAborted, type DownloadedPack, type GitCommit } from '../description.ts';
+import { fileMapSchema, packLimits, PackError, throwIfAborted, type GitCommit } from './description.ts';
 
-export type Config = { repositoryUrl?: string };
+const url = 'https://github.com/sublime-security/sublime-rules.git';
 
-export class Client {
-  private readonly url: string;
+/** The caller provides a private, empty staging directory and owns cleanup on every exit. */
+export async function download({ stage, commit, signal }: { stage: string; commit: GitCommit; signal: AbortSignal }) {
+  throwIfAborted(signal);
+  const directory = join(stage, 'pack');
 
-  constructor({ repositoryUrl = 'https://github.com/sublime-security/sublime-rules.git' }: Config = {}) {
-    this.url = repositoryUrl;
-  }
+  // The Git cache shares the verified pack and index across reads of this commit.
+  const repo = { fs, gitdir: join(stage, 'download.git'), cache: {} };
 
-  /** The caller provides a private, empty staging directory and owns cleanup on every exit. */
-  async download({ commit, dest, allowNetwork, signal }: { commit: GitCommit; dest: string; allowNetwork: boolean; signal: AbortSignal }): Promise<DownloadedPack> {
+  try {
+    await mkdir(directory);
+    await mkdir(join(directory, 'detection-rules'));
+    await git.init({ ...repo, bare: true });
+    await git.addRemote({ ...repo, remote: 'origin', url });
     throwIfAborted(signal);
-    if (!allowNetwork) throw new PackError('offline');
-    const url = this.url;
-    const base = URL.parse(url);
-    if (!base || base.username || base.password || base.search || base.hash) throw new PackError('download_failed');
-    const directory = join(dest, 'pack');
+    const fetched = await git.fetch({ ...repo, http: gitHttp(signal), url, remote: 'origin', ref: commit, depth: 1, singleBranch: true, tags: false });
+    throwIfAborted(signal);
+    if (fetched.fetchHead !== commit) throw new PackError('verification_failed');
+    const files = await selectedFiles(repo, commit);
+    let total = 0;
 
-    // Reuse the verified pack and its index across all reads of this commit.
-    const repo = { fs, gitdir: join(dest, 'download.git'), cache: {} };
-
-    try {
-      await mkdir(directory);
-      await mkdir(join(directory, 'detection-rules'));
-      await git.init({ ...repo, bare: true });
-      await git.addRemote({ ...repo, remote: 'origin', url });
+    for (const [path, oid] of Object.entries(files)) {
       throwIfAborted(signal);
-      const fetched = await git.fetch({ ...repo, http: gitHttp(url, signal), url, remote: 'origin', ref: commit, depth: 1, singleBranch: true, tags: false });
+      const { blob, oid: actual } = await git.readBlob({ ...repo, oid });
+      total += blob.byteLength;
+      if (blob.byteLength > packLimits.fileBytes || total > packLimits.totalBytes) throw new PackError('limit_exceeded');
+      if (actual !== oid) throw new PackError('verification_failed');
       throwIfAborted(signal);
-      if (fetched.fetchHead !== commit) throw new PackError('verification_failed');
-      const files = await selectedFiles(repo, commit);
-      let total = 0;
-
-      for (const [path, oid] of Object.entries(files)) {
-        throwIfAborted(signal);
-        const { blob, oid: actual } = await git.readBlob({ ...repo, oid });
-        total += blob.byteLength;
-        if (blob.byteLength > packLimits.fileBytes || total > packLimits.totalBytes) throw new PackError('limit_exceeded');
-        if (actual !== oid || await gitBlobHash(blob) !== oid) throw new PackError('verification_failed');
-        throwIfAborted(signal);
-        await writeFile(join(directory, path), blob);
-      }
-
-      throwIfAborted(signal);
-
-      return { tempDir: dest, directory, files };
-    } catch (error) {
-      throwIfAborted(signal);
-      if (error instanceof PackError) throw error;
-      if (error instanceof Error && 'code' in error && 'syscall' in error) throw new PackError('filesystem_error', { cause: error });
-      throw new PackError('verification_failed', { cause: error });
+      await writeFile(join(directory, path), blob);
     }
+
+    return { directory, files };
+  } catch (error) {
+    throwIfAborted(signal);
+    if (error instanceof PackError) throw error;
+    if (error instanceof Error && 'code' in error && 'syscall' in error) throw error;
+    throw new PackError('verification_failed', { cause: error });
   }
 }
 
@@ -95,16 +81,19 @@ async function selectedFiles(repo: Repository, commit: GitCommit) {
   return v.parse(fileMapSchema, paths);
 }
 
-function gitHttp(url: string, signal: AbortSignal): HttpClient {
-  const requests = new Set<string>();
+function gitHttp(signal: AbortSignal): HttpClient {
+  const endpoints = new Map([
+    ['GET', { url: `${url}/info/refs?service=git-upload-pack`, limit: 8 * 1024 * 1024 }],
+    ['POST', { url: `${url}/git-upload-pack`, limit: 16 * 1024 * 1024 }],
+  ]);
 
   return {
     async request(request) {
       throwIfAborted(signal);
       const method = request.method ?? 'GET';
-      const expected = method === 'GET' ? `${url}/info/refs?service=git-upload-pack` : `${url}/git-upload-pack`;
-      if (!['GET', 'POST'].includes(method) || request.url !== expected || requests.has(method)) throw new PackError('download_failed');
-      requests.add(method);
+      const endpoint = endpoints.get(method);
+      if (!endpoint || request.url !== endpoint.url) throw new PackError('download_failed');
+      endpoints.delete(method);
       const controller = new AbortController();
 
       try {
@@ -112,12 +101,10 @@ function gitHttp(url: string, signal: AbortSignal): HttpClient {
         const response = await httpWeb.request({ ...request, body, signal: AbortSignal.any([signal, controller.signal]), fetchOptions: { redirect: 'manual', credentials: 'omit' } });
         if (response.statusCode === 403 || response.statusCode === 429) throw new PackError('rate_limited');
         if (response.statusCode !== 200 || !response.body) throw new PackError('download_failed');
-        const limit = method === 'GET' ? 8 * 1024 * 1024 : 16 * 1024 * 1024;
 
-        return { ...response, body: await boundedBody(response.body, limit, signal) };
+        return { ...response, body: await boundedBody(response.body, endpoint.limit, signal) };
       } catch (error) {
         controller.abort();
-        throwIfAborted(signal);
         if (error instanceof PackError) throw error;
         throw new PackError('download_failed', { cause: error });
       }

@@ -3,12 +3,11 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, symlink
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { Curator, gitBlobHash } from './curator.ts';
+import { acquireRulePack, gitBlobHash } from './acquire.ts';
 
 const commit = 'b'.repeat(40);
 const yaml = 'name: test rule\ndetection: true\n';
 const marker = { commit, verifiedAt: '2026-10-09T00:00:00.000Z', files: { LICENSE: 'fd4ccf48a4a0811fa4a7709f1e8d484fa29c987b', 'detection-rules/test.yml': '6057ed7616714309c6e3af703bd616bf0b08c034' } };
-const options = { commit, allowNetwork: false, signal: new AbortController().signal };
 
 async function seed(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'rule cache '));
@@ -19,7 +18,7 @@ async function seed(t: TestContext) {
   await writeFile(join(directory, 'LICENSE'), 'Synthetic test licence\n');
   await writeFile(join(directory, 'verified.json'), JSON.stringify(marker));
 
-  return { directory, root, curator: new Curator({ cacheRoot: root }) };
+  return { directory, options: { cacheRoot: root, commit, allowNetwork: false, signal: t.signal } };
 }
 
 async function cacheContents(root: string) {
@@ -36,14 +35,14 @@ async function cacheContents(root: string) {
 }
 
 test('invalid commits and pre-aborted requests cannot use a valid pack', async t => {
-  const { root, curator, directory } = await seed(t);
-  assert.deepEqual(await curator.import(options), { kind: 'ready', directory, commit, fetched: false });
-  assert.deepEqual(await curator.import({ ...options, signal: AbortSignal.abort() }), { kind: 'unavailable', reason: 'cancelled' });
-  assert.deepEqual(await curator.import({ ...options, signal: AbortSignal.abort(new DOMException('deadline', 'TimeoutError')) }), { kind: 'unavailable', reason: 'timeout' });
+  const { directory, options } = await seed(t);
+  assert.deepEqual(await acquireRulePack(options), { kind: 'ready', directory, commit, fetched: false });
+  assert.deepEqual(await acquireRulePack({ ...options, signal: AbortSignal.abort() }), { kind: 'unavailable', reason: 'cancelled' });
+  assert.deepEqual(await acquireRulePack({ ...options, signal: AbortSignal.abort(new DOMException('deadline', 'TimeoutError')) }), { kind: 'unavailable', reason: 'timeout' });
 
-  for (const commit of ['main', 'abc', 'A'.repeat(40), 'g'.repeat(40), '../escape', '']) assert.deepEqual(await curator.import({ ...options, commit, allowNetwork: true }), { kind: 'unavailable', reason: 'verification_failed' });
+  for (const commit of ['main', 'abc', 'A'.repeat(40), 'g'.repeat(40), '../escape', '']) assert.deepEqual(await acquireRulePack({ ...options, commit, allowNetwork: true }), { kind: 'unavailable', reason: 'verification_failed' });
 
-  assert.deepEqual(await readdir(join(root, 'sublime-rules')), [commit]);
+  assert.deepEqual(await readdir(join(options.cacheRoot, 'sublime-rules')), [commit]);
 });
 
 test('damaged cache preserved online and offline', async t => {
@@ -80,20 +79,20 @@ test('damaged cache preserved online and offline', async t => {
 
   for (const [name, mutate] of mutations) {
     await t.test(name, async t => {
-      const { directory, root, curator } = await seed(t);
+      const { directory, options } = await seed(t);
       await mutate(directory);
-      const before = await cacheContents(root);
+      const before = await cacheContents(options.cacheRoot);
 
       for (const allowNetwork of [true, false]) {
-        assert.deepEqual(await curator.import({ ...options, allowNetwork }), { kind: 'unavailable', reason: 'cache_invalid', directory });
-        assert.deepEqual(await cacheContents(root), before);
+        assert.deepEqual(await acquireRulePack({ ...options, allowNetwork }), { kind: 'unavailable', reason: 'cache_invalid', directory });
+        assert.deepEqual(await cacheContents(options.cacheRoot), before);
       }
     });
   }
 });
 
 test('a permission failure is a filesystem error', async t => {
-  const { directory, curator } = await seed(t);
+  const { directory, options } = await seed(t);
   await chmod(join(directory, 'verified.json'), 0);
-  assert.deepEqual(await curator.import(options), { kind: 'unavailable', reason: 'filesystem_error' });
+  assert.deepEqual(await acquireRulePack(options), { kind: 'unavailable', reason: 'filesystem_error' });
 });

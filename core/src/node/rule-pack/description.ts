@@ -27,7 +27,6 @@ const fixtureSchema = v.pipe(v.strictObject({ file: basenameSchema, path: v.stri
 export const fixtureManifestSchema = v.pipe(v.array(fixtureSchema), v.minLength(1), v.check(entries => new Set(entries.map(entry => entry.file)).size === entries.length));
 
 export type RulePack = { kind: 'ready'; directory: string; commit: GitCommit; fetched: boolean };
-export type DownloadedPack = { tempDir: string; directory: string; files: FileMap };
 
 export type RulePackFailure =
   | { kind: 'unavailable'; reason: 'cache_invalid'; directory: string }
