@@ -29,14 +29,21 @@
 		"extract:links": "node cli/dist/main.js extract-links",
 		"report": "node cli/dist/main.js report",
 		"jev": "node --env-file-if-exists=.env tools/jev/src/main.ts",
+		"format": "oxfmt --write \"tools/jev/src/*.test.ts\"",
+		"format:check": "oxfmt --check \"tools/jev/src/*.test.ts\"",
+		"check:dupes": "jscpd --config .jscpd.json",
+		"check:dupes:new": "npm run check:dupes -- --baseline-from-ref origin/main --fail-on-new-clones",
 		"lint:structure": "konsistent validate && konsistent check --error-on-warnings"
 	},
 	"devDependencies": {
 		"@stylistic/eslint-plugin": "5.10.0",
 		"@types/node": "^22.10.10",
-		"konsistent": "1.0.0-beta.9",
+		"jscpd": "5.4.3",
+		"konsistent": "1.0.0-beta.15",
+		"oxfmt": "0.80.0",
 		"oxlint": "1.82.0",
 		"oxlint-tsgolint": "7.0.2001",
-		"typescript": "^7.0.2"
+		"typescript": "^7.0.2",
+		"vitest": "5.1.2"
 	}
 }

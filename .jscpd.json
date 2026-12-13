@@ -1,0 +1,8 @@
+{
+  "path": ["core/src", "cli/src", "cli/build-resources.mjs", "flue/src", "tools/jev/src", "scripts", "mql", "experiments"],
+  "format": ["typescript", "javascript", "go", "rust", "python"],
+  "ignore": ["**/internal/syntax/**", "**/target/**", "**/node_modules/**"],
+  "minLines": 5,
+  "minTokens": 50,
+  "failOnEmpty": true
+}
