@@ -59,7 +59,8 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	if len(args) == 0 || args[0] != "import" && args[0] != "evaluate" && args[0] != "coverage" {
 		return fmt.Errorf("usage: mql-engine <import|evaluate|coverage> --rules DIRECTORY --revision REVISION")
 	}
-	flags := flag.NewFlagSet("mql-engine "+args[0], flag.ContinueOnError)
+	mode := args[0]
+	flags := flag.NewFlagSet("mql-engine "+mode, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	directory := flags.String("rules", "", "directory of unchanged YAML rules")
 
@@ -72,12 +73,10 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 		return fmt.Errorf("--rules and --revision are required; no positional arguments allowed")
 	}
 
-	if args[0] == "coverage" {
-		return runCoverage(ctx, *directory, *revision, output)
-	}
+	var coverage []coveredRule
 	var message evaluator.Evidence
 
-	if args[0] == "evaluate" {
+	if mode == "evaluate" {
 		data, err := readEvidence(ctx, input)
 		if err != nil {
 			return err
@@ -94,7 +93,6 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	}
 	result := report{Version: evaluator.Version, Exclusions: "individual_rules_only; global simulation exclusions are not applied", Supported: []imported{}, Unsupported: []rejected{}}
 	ids := make(map[string]bool)
-	includeSource, evaluate := args[0] == "import", args[0] == "evaluate"
 	// Thread one message allowance through the existing traversal, as in Kubernetes admission.
 	// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/admission/plugin/cel/condition.go#L65-L91
 	remainingBudget := evaluator.MessageCostLimit
@@ -105,6 +103,11 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 		var program *evaluator.Program
 		if diagnostic == nil {
 			program, diagnostic = evaluator.Compile(rule)
+		}
+
+		if mode == "coverage" {
+			coverage = append(coverage, coverageFor(relative, data, diagnostic))
+			return nil
 		}
 
 		if diagnostic != nil {
@@ -118,12 +121,12 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 		ids[rule.ID] = true
 
 		record := reportedRule{ID: rule.ID, Name: rule.Name, Revision: rule.Revision, Path: rule.Path}
-		if includeSource {
+		if mode == "import" {
 			record.Source = &rule.Source
 		}
 
 		result.Supported = append(result.Supported, imported{record, rule.Digest, program.Requirements()})
-		if evaluate {
+		if mode == "evaluate" {
 			evaluation, remaining := program.Evaluate(ctx, message, remainingBudget)
 			remainingBudget = remaining
 			result.Results = append(result.Results, evaluation)
@@ -136,6 +139,10 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output io.Writ
 	}
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
+
+	if mode == "coverage" {
+		return encoder.Encode(coverageReport{Version: evaluator.Version, Revision: *revision, Summary: summarizeCoverage(coverage), Rules: coverage})
+	}
 
 	return encoder.Encode(result)
 }

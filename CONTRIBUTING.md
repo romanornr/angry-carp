@@ -23,6 +23,8 @@ npm run brands:check   # verify the brand directory snapshot
 npm run mql:build      # build the standalone MQL subset engine (requires Go)
 npm run check:dupes    # report duplicate code, including tests
 npm run check:dupes:new # fail on new matches against the local origin/main ref
+npm run check:dupes:renamed # report identifier renames, ignoring comments
+npm run check:complexity # rank files and folders by estimated complexity
 npm run format:check   # check the Jev test files with Oxfmt
 npm run format         # format those same files in place
 npm run mql:test       # test the Go engine with the race detector

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/romanornr/angry-carp/mql"
@@ -129,21 +130,32 @@ func DecodeEvidence(data []byte) (Evidence, error) {
 		return Evidence{}, fmt.Errorf("expected evidence version 1 and a fields object")
 	}
 
-	message := Evidence{fields: make(map[string]inputField, len(wire.Fields))}
-	for path, raw := range wire.Fields {
-		kind, ok := rootFields[path]
+	fields, err := decodeFields(wire.Fields, "")
+
+	return Evidence{fields: fields}, err
+}
+
+func decodeFields(rawFields map[string]json.RawMessage, linkID string) (map[string]inputField, error) {
+	kinds, label, prefix := rootFields, "evidence", ""
+	if linkID != "" {
+		kinds, label, prefix = linkFields, "link", "link "+linkID+" "
+	}
+	fields := make(map[string]inputField, len(rawFields))
+
+	for path, raw := range rawFields {
+		kind, ok := kinds[path]
 		if !ok {
-			return Evidence{}, fmt.Errorf("unknown evidence field %q", path)
+			return nil, fmt.Errorf("unknown %s field %q", label, path)
 		}
 
-		field, err := decodeField(raw, kind, "")
+		field, err := decodeField(raw, kind, linkID)
 		if err != nil {
-			return Evidence{}, fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s%s: %w", prefix, path, err)
 		}
-		message.fields[path] = field
+		fields[path] = field
 	}
 
-	return message, nil
+	return fields, nil
 }
 
 func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, error) {
@@ -266,24 +278,15 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 			}
 			ids[entry.EvidenceID] = true
 
-			item := link{id: entry.EvidenceID, fields: make(map[string]inputField)}
 			if entry.Fields == nil {
 				return nil, fmt.Errorf("link requires a fields object")
 			}
 
-			for path, raw := range entry.Fields {
-				kind, ok := linkFields[path]
-				if !ok {
-					return nil, fmt.Errorf("unknown link field %q", path)
-				}
-
-				value, err := decodeField(raw, kind, entry.EvidenceID)
-				if err != nil {
-					return nil, fmt.Errorf("link %s %s: %w", entry.EvidenceID, path, err)
-				}
-				item.fields[path] = value
+			fields, err := decodeFields(entry.Fields, entry.EvidenceID)
+			if err != nil {
+				return nil, err
 			}
-			links = append(links, item)
+			links = append(links, link{id: entry.EvidenceID, fields: fields})
 		}
 
 		return present{links, wire.EvidenceIDs}, nil
@@ -292,19 +295,13 @@ func decodeField(raw []byte, kind valueKind, inheritedID string) (inputField, er
 	}
 }
 
+// checkJSON already verified a single top-level value.
+// Nested values come from json.RawMessage and cannot contain trailing data.
 func strictJSON(data []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 
-	if err := d.Decode(target); err != nil {
-		return err
-	}
-
-	if err := d.Decode(new(any)); err != io.EOF {
-		return fmt.Errorf("expected one JSON value")
-	}
-
-	return nil
+	return d.Decode(target)
 }
 
 // checkJSON rejects duplicate keys, keys with several spellings, and deeply nested data.
@@ -328,11 +325,13 @@ func checkJSON(data []byte) error {
 			return nil
 		}
 
-		switch delim {
-		case '{':
-			seen := make(map[string]bool)
+		if delim != '{' && delim != '[' {
+			return fmt.Errorf("unexpected JSON delimiter")
+		}
+		seen := make(map[string]bool)
 
-			for d.More() {
+		for d.More() {
+			if delim == '{' {
 				key, err := d.Token()
 				if err != nil {
 					return err
@@ -343,25 +342,15 @@ func checkJSON(data []byte) error {
 					return fmt.Errorf("invalid or duplicate JSON key")
 				}
 
-				for _, char := range name {
-					if !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '.' || char == '_' || char == '[' || char == ']') {
-						return fmt.Errorf("noncanonical JSON key %q", name)
-					}
+				if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789._[]") != "" {
+					return fmt.Errorf("noncanonical JSON key %q", name)
 				}
 				seen[name] = true
+			}
 
-				if err := read(depth + 1); err != nil {
-					return err
-				}
+			if err := read(depth + 1); err != nil {
+				return err
 			}
-		case '[':
-			for d.More() {
-				if err := read(depth + 1); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("unexpected JSON delimiter")
 		}
 		_, err = d.Token()
 

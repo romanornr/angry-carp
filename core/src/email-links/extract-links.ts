@@ -157,7 +157,9 @@ export function extractEmailLinks(input: string) {
         urlAttributes[key] = (urlAttributes[key] ?? 0) + 1;
       }
 
-      if (node.tagName === 'meta' && attrs.get('http-equiv')?.toLowerCase() === 'refresh') {
+      const refresh = node.tagName === 'meta' && attrs.get('http-equiv')?.toLowerCase() === 'refresh';
+
+      if (refresh) {
         const key = 'meta[http-equiv=refresh]';
         urlAttributes[key] = (urlAttributes[key] ?? 0) + 1;
       }
@@ -175,10 +177,12 @@ export function extractEmailLinks(input: string) {
       if (node.tagName === 'blockquote' || (node.tagName === 'div' &&
           attrs.get('class')?.split(/[\t\n\f\r ]+/).includes('gmail_quote'))) quoted = true;
 
+      const quoteContext: OccurrenceSource['quoteContext'] = quoted ? 'marked_quote' : 'unmarked';
+
       if (scripts.length < MAX_OCCURRENCES) {
         for (const construct of inspectHtmlScript(node, attrs)) {
           if (scripts.length === MAX_OCCURRENCES) { limits.add('script_limit'); break; }
-          scripts.push({ quoteContext: quoted ? 'marked_quote' : 'unmarked', elementSpan: span(node.sourceCodeLocation), construct });
+          scripts.push({ quoteContext, elementSpan: span(node.sourceCodeLocation), construct });
         }
       } else limits.add('script_limit');
 
@@ -192,10 +196,7 @@ export function extractEmailLinks(input: string) {
       if (node.tagName === 'base') unsupported.base++;
       if (node.tagName === 'form') unsupported.form++;
 
-      if (attrs.has('formaction') || attrs.has('background') || attrs.has('poster') ||
-          (node.tagName === 'meta' && attrs.get('http-equiv')?.toLowerCase() === 'refresh')) {
-        unsupported.otherUrlAttribute++;
-      }
+      if (attrs.has('formaction') || attrs.has('background') || attrs.has('poster') || refresh) unsupported.otherUrlAttribute++;
 
       // Skip subtrees outside the supported HTML content and record that they remain unexamined.
       if (node.tagName === 'svg') { unsupported.svg++; continue; }
@@ -222,8 +223,6 @@ export function extractEmailLinks(input: string) {
         if (reference.kind === 'omitted' || reference.value === null ||
             (reference.kind === 'web' && reference.url === null)) limits.add('reference_limit');
 
-        let quoteContext: OccurrenceSource['quoteContext'] = 'unmarked';
-        if (quoted) quoteContext = 'marked_quote';
         const source = {
           quoteContext,
           id: occurrences.length,
@@ -310,34 +309,21 @@ function clip(text: string, length: number): string {
 function parseReference(value: string): Reference {
   // Classify the full attribute before shortening retained text so padding cannot hide a hostname.
   const retained = retain(value);
-  const schemeRelative = value.trim().startsWith('//');
+  const trimmed = value.trim();
+  const schemeRelative = trimmed.startsWith('//');
+  const url = URL.parse(schemeRelative ? 'https:' + trimmed : value);
+  if (schemeRelative && url) return { kind: 'scheme_relative', value: retained, hostname: retain(url.hostname) };
 
-  if (!value.trim()) {
-    if (retained === null) return { kind: 'omitted', reason: 'reference_limit' };
-    return { kind: 'empty', value };
-  }
-
-  let url: URL;
-
-  try {
-    if (schemeRelative) {
-      // Supply a temporary scheme to parse the hostname while retaining the scheme-relative classification.
-      url = new URL('https:' + value.trim());
-    } else {
-      url = new URL(value);
-    }
-  } catch {
-    if (retained === null) return { kind: 'omitted', reason: 'reference_limit' };
-    if (schemeRelative || /^[a-z][a-z\d+.-]*:/i.test(value.trim())) return { kind: 'invalid', value };
-    return { kind: 'relative', value };
-  }
-
-  if (schemeRelative) return { kind: 'scheme_relative', value: retained, hostname: retain(url.hostname) };
-
-  if (url.protocol === 'http:' || url.protocol === 'https:') {
+  if (url?.protocol === 'http:' || url?.protocol === 'https:') {
     return { kind: 'web', value: retained, url: retain(url.href), hostname: retain(url.hostname) };
   }
   if (retained === null) return { kind: 'omitted', reason: 'reference_limit' };
+  if (!trimmed) return { kind: 'empty', value };
+
+  if (!url) {
+    if (schemeRelative || /^[a-z][a-z\d+.-]*:/i.test(trimmed)) return { kind: 'invalid', value };
+    return { kind: 'relative', value };
+  }
   if (url.protocol === 'cid:') return { kind: 'cid', value };
   if (url.protocol === 'data:') return { kind: 'data', value };
   return { kind: 'other', value };
@@ -356,16 +342,11 @@ export function summarizeEmailLinks(result: EmailLinks) {
     relativeReferences: 'unresolved',
     embeddedResourceResolution: 'unavailable',
     occurrences: result.occurrences.map((occurrence) => {
-      let hostname: string | null = null;
+      const { id, kind, reference } = occurrence;
 
-      if (occurrence.reference.kind === 'web' || occurrence.reference.kind === 'scheme_relative') {
-        hostname = occurrence.reference.hostname;
-      }
-
-      let enclosingAnchorId: number | null = null;
-      if (occurrence.kind === 'image') enclosingAnchorId = occurrence.enclosingAnchorId;
-      return { id: occurrence.id, role: occurrence.kind, referenceKind: occurrence.reference.kind,
-        hostname, enclosingAnchorId };
+      return { id, role: kind, referenceKind: reference.kind,
+        hostname: reference.kind === 'web' || reference.kind === 'scheme_relative' ? reference.hostname : null,
+        enclosingAnchorId: kind === 'image' ? occurrence.enclosingAnchorId : null };
     }),
     coverage: {
       limits: [...result.coverage.limits],

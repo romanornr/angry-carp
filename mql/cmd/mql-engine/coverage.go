@@ -1,14 +1,11 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
-	"io"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/romanornr/angry-carp/mql"
-	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
 // coverageReport says per rule whether it imports, what first stopped parser, and what it references.
@@ -51,37 +48,20 @@ type predictionMiss struct {
 	RejectedWithoutGaps int `json:"rejected_without_gaps"`
 }
 
-func runCoverage(ctx context.Context, directory, revision string, output io.Writer) error {
-	var rules []coveredRule
-
-	err := walkRuleDocuments(ctx, directory, func(relative string, data []byte) error {
-		parsed, diagnostic := mql.ParseRule(data, revision, relative)
-		if diagnostic == nil {
-			_, diagnostic = evaluator.Compile(parsed)
-		}
-
-		rule := coveredRule{Path: relative, Status: "supported"}
-		if diagnostic != nil {
-			rule.Status, rule.Diagnostic, rule.Blocker = diagnostic.Code, diagnostic, blockerGroup(diagnostic)
-		}
-
-		needs, err := scanYAMLNeeds(data)
-		if err != nil {
-			rule.ScanError = err.Error()
-		} else {
-			rule.Needs, rule.Gaps = &needs, gaps(needs)
-		}
-		rules = append(rules, rule)
-
-		return nil
-	})
-	if err != nil {
-		return err
+func coverageFor(path string, data []byte, diagnostic *mql.Diagnostic) coveredRule {
+	rule := coveredRule{Path: path, Status: "supported"}
+	if diagnostic != nil {
+		rule.Status, rule.Diagnostic, rule.Blocker = diagnostic.Code, diagnostic, blockerGroup(diagnostic)
 	}
-	encoder := json.NewEncoder(output)
-	encoder.SetIndent("", "  ")
 
-	return encoder.Encode(coverageReport{Version: evaluator.Version, Revision: revision, Summary: summarizeCoverage(rules), Rules: rules})
+	needs, err := scanYAMLNeeds(data)
+	if err != nil {
+		rule.ScanError = err.Error()
+	} else {
+		rule.Needs, rule.Gaps = &needs, gaps(needs)
+	}
+
+	return rule
 }
 
 func summarizeCoverage(rules []coveredRule) coverageSummary {
@@ -141,7 +121,7 @@ func blockerGroup(d *mql.Diagnostic) string {
 	}
 
 	if text, ok := strings.CutPrefix(d.Message, "token recognition error at: '"); ok {
-		return "unreadable " + firstRunes(strings.TrimSpace(strings.TrimSuffix(text, "'")), 2)
+		return fmt.Sprintf("unreadable %.2s", strings.TrimSpace(strings.TrimSuffix(text, "'")))
 	}
 
 	for _, prefix := range []string{"mismatched input '", "extraneous input '"} {
@@ -156,9 +136,4 @@ func blockerGroup(d *mql.Diagnostic) string {
 	}
 
 	return "unreadable expression"
-}
-
-func firstRunes(text string, count int) string {
-	runes := []rune(text)
-	return string(runes[:min(count, len(runes))])
 }

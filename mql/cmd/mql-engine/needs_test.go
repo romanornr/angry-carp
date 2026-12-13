@@ -12,7 +12,7 @@ import (
 	"github.com/romanornr/angry-carp/mql/evaluator"
 )
 
-func compile(t *testing.T, source string) *evaluator.Program {
+func checkSupported(t *testing.T, source string) {
 	t.Helper()
 
 	condition, diagnostic := mql.ParseCondition(source)
@@ -20,12 +20,14 @@ func compile(t *testing.T, source string) *evaluator.Program {
 		t.Fatal(diagnostic)
 	}
 
-	program, diagnostic := evaluator.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml", Condition: condition})
+	_, diagnostic = evaluator.Compile(mql.Rule{ID: "test", Name: "test", Source: source, Revision: "test", Path: "test.yml", Condition: condition})
 	if diagnostic != nil {
 		t.Fatal(diagnostic)
 	}
 
-	return program
+	for _, gap := range gaps(scan(t, source)) {
+		t.Fatalf("%s: supported source predicted gap %s", source, gap)
+	}
 }
 
 func scan(t *testing.T, source string) needs {
@@ -163,20 +165,16 @@ func TestSupportedFunctionsCompile(t *testing.T) {
 		`any(body.links, any(keys(.href_url.query_params_decoded), . == "a"))`,
 		`any(body.links, any(flatten(values(.href_url.query_params_decoded)), . == "a"))`,
 		`any(strings.scan_base64(sender.display_name), . == "a")`,
-		`strings.contains(sender.display_name, "a")`,
-		`strings.icontains(sender.display_name, "a")`,
-		`strings.ends_with(sender.display_name, "a")`,
-		`regex.imatch(sender.display_name, "a")`,
-		`regex.icontains(sender.display_name, "a")`,
-		`regex.contains(sender.display_name, "a")`,
-		`strings.iends_with(sender.display_name, "a")`,
 		`strings.ilike(sender.display_name, "a*")`,
 	} {
-		compile(t, source)
+		checkSupported(t, source)
+	}
 
-		for _, gap := range gaps(scan(t, source)) {
-			t.Fatalf("%s: supported source predicted gap %s", source, gap)
-		}
+	for _, function := range []string{
+		"strings.contains", "strings.icontains", "strings.ends_with", "strings.iends_with",
+		"regex.imatch", "regex.icontains", "regex.contains",
+	} {
+		checkSupported(t, function+`(sender.display_name, "a")`)
 	}
 }
 

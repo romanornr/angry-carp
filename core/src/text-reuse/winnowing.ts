@@ -72,20 +72,13 @@ type Comparison = {
 export function findSharedPassages(input: v.InferOutput<typeof passageComparisonSchema>): Comparison {
   const first = tokenize(input.firstBody);
   const second = tokenize(input.secondBody);
-  const secondByHash = new Map<number, number[]>();
-
-  for (const fingerprint of fingerprints(second)) {
-    const positions = secondByHash.get(fingerprint.hash) ?? [];
-    positions.push(fingerprint.start);
-    secondByHash.set(fingerprint.hash, positions);
-  }
-
+  const secondByHash = Map.groupBy(fingerprints(second), fingerprint => fingerprint.hash);
   const matches: Match[] = [];
   let candidatePairs = 0;
   let limitReason: LimitReason | null = null;
 
   candidates: for (const fingerprint of fingerprints(first)) {
-    for (const secondStart of secondByHash.get(fingerprint.hash) ?? []) {
+    for (const { start: secondStart } of secondByHash.get(fingerprint.hash) ?? []) {
       if (candidatePairs === maxCandidatePairs) {
         limitReason = 'candidate_limit';
         break candidates;
@@ -96,20 +89,8 @@ export function findSharedPassages(input: v.InferOutput<typeof passageComparison
         firstStart >= match.firstStart && firstStart + algorithm.gramTokens <= match.firstStart + match.length &&
         firstStart - match.firstStart === secondStart - match.secondStart)) continue;
 
-      // Token equality confirms the match because different grams can have the same hash.
-      let equal = true;
-
-      for (let offset = 0; offset < algorithm.gramTokens; offset++) {
-        if (first[firstStart + offset].value !== second[secondStart + offset].value) {
-          equal = false;
-          break;
-        }
-      }
-
-      if (!equal) continue;
-
       const match = extendMatch(first, second, firstStart, secondStart);
-      if (match.length < algorithm.minimumPassageTokens) continue;
+      if (!match || match.length < algorithm.minimumPassageTokens) continue;
 
       if (matches.length === maxMatches) {
         limitReason = 'match_limit';
@@ -173,17 +154,20 @@ function fingerprints(tokens: Token[]) {
   return selected;
 }
 
-function extendMatch(first: Token[], second: Token[], firstStart: number, secondStart: number): Match {
-  let length = algorithm.gramTokens;
+function extendMatch(first: Token[], second: Token[], firstStart: number, secondStart: number): Match | null {
+  let length = 0;
+
+  while (firstStart + length < first.length && secondStart + length < second.length &&
+    first[firstStart + length].value === second[secondStart + length].value) length++;
+
+  // A hash collision can share a prefix and still differ within the gram.
+  if (length < algorithm.gramTokens) return null;
 
   while (firstStart > 0 && secondStart > 0 && first[firstStart - 1].value === second[secondStart - 1].value) {
     firstStart--;
     secondStart--;
     length++;
   }
-
-  while (firstStart + length < first.length && secondStart + length < second.length &&
-    first[firstStart + length].value === second[secondStart + length].value) length++;
 
   return { firstStart, secondStart, length };
 }

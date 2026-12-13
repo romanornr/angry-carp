@@ -10,6 +10,13 @@ const root = new URL('../', import.meta.url);
 const executable = fileURLToPath(new URL('node_modules/oxlint/bin/oxlint', root));
 const config = fileURLToPath(new URL('.oxlintrc.json', root));
 
+function lint(path, name, status = 0, args = ['--format', 'json']) {
+  const result = spawnSync(executable, ['--config', config, ...args, path], { encoding: 'utf8', timeout: 10_000 });
+  assert.equal(result.status, status, `${name}: ${result.stderr || result.stdout}`);
+
+  return result.stdout;
+}
+
 test('spacing lint rejects missing structural boundaries and fixes only blank lines', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'angry-carp-style-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -31,30 +38,24 @@ test('spacing lint rejects missing structural boundaries and fixes only blank li
   for (const [name, source] of cases) {
     const path = join(directory, 'fixture.ts');
     await writeFile(path, `${source}\n`);
-    const check = spawnSync(executable, ['--config', config, '--format', 'json', path], { encoding: 'utf8', timeout: 10_000 });
-    assert.equal(check.status, 1, `${name}: ${check.stderr || check.stdout}`);
-    const diagnostics = JSON.parse(check.stdout).diagnostics;
+    const check = lint(path, name, 1);
+    const diagnostics = JSON.parse(check).diagnostics;
     assert.ok(diagnostics.some(({ code }) => code.startsWith('@stylistic(')), name);
-    assert.ok(diagnostics.every(({ code }) => code.startsWith('@stylistic(')), check.stdout);
+    assert.ok(diagnostics.every(({ code }) => code.startsWith('@stylistic(')), check);
 
-    const fix = spawnSync(executable, ['--config', config, '--fix', path], { encoding: 'utf8', timeout: 10_000 });
-    assert.equal(fix.status, 0, `${name}: ${fix.stderr || fix.stdout}`);
-
-    // Two rules can insert at the same boundary; Oxlint needs another pass to remove the extra blank.
-    const normalize = spawnSync(executable, ['--config', config, '--fix', path], { encoding: 'utf8', timeout: 10_000 });
-    assert.equal(normalize.status, 0, `${name}: ${normalize.stderr || normalize.stdout}`);
+    // Two rules can insert at the same boundary.
+    // Oxlint needs another pass to remove the extra blank.
+    lint(path, name, 0, ['--fix']);
+    lint(path, name, 0, ['--fix']);
     const fixed = await readFile(path, 'utf8');
     assert.deepEqual(fixed.split('\n').filter(line => line.trim()), source.split('\n').filter(line => line.trim()), name);
     if (name === 'setup and loop') assert.match(fixed, /let total = 0;\n\n  \/\/ Accumulate values\.\n  for/);
     if (name === 'comment before else if') assert.match(fixed, /return 0;\n\n  \/\/ Explain the next branch\.\n  \/\/ Keep this explanation together\.\n  else if/);
 
-    const repeated = spawnSync(executable, ['--config', config, '--fix', path], { encoding: 'utf8', timeout: 10_000 });
-    assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout);
+    lint(path, name, 0, ['--fix']);
     assert.equal(await readFile(path, 'utf8'), fixed, 'Repeated fixes must not add more spacing');
 
-    const finalCheck = spawnSync(executable, ['--config', config, '--format', 'json', path], { encoding: 'utf8', timeout: 10_000 });
-    assert.equal(finalCheck.status, 0, `${name}: ${finalCheck.stderr || finalCheck.stdout}`);
-    assert.deepEqual(JSON.parse(finalCheck.stdout).diagnostics, []);
+    assert.deepEqual(JSON.parse(lint(path, name)).diagnostics, []);
   }
 });
 
@@ -93,11 +94,8 @@ export function optional(value: string) {
 }
 `;
   await writeFile(path, source);
-  const check = spawnSync(executable, ['--config', config, '--format', 'json', path], { encoding: 'utf8', timeout: 10_000 });
-  assert.equal(check.status, 0, check.stderr || check.stdout);
-  assert.deepEqual(JSON.parse(check.stdout).diagnostics, []);
-  const fix = spawnSync(executable, ['--config', config, '--fix', path], { encoding: 'utf8', timeout: 10_000 });
-  assert.equal(fix.status, 0, fix.stderr || fix.stdout);
+  assert.deepEqual(JSON.parse(lint(path, 'long expressions')).diagnostics, []);
+  lint(path, 'long expressions', 0, ['--fix']);
   assert.equal(await readFile(path, 'utf8'), source, 'No reflow or changes to template-literal content');
 });
 

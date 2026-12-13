@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parseMessage } from '../email-analysis/parse-message.ts';
 import { observeMessage } from '../email-analysis/observations.ts';
-import { projectMqlEvidence } from '../mql/evidence.ts';
+import { projectMqlEvidence, type MessageDirection } from '../mql/evidence.ts';
+import type { MqlEvaluator } from '../mql/protocol.ts';
 import { createMqlEvaluator } from './evaluate-mql.ts';
 import { fixtureManifestSchema } from './rule-pack/description.ts';
 import { loadBrandDirectory } from './load-brand-directory.ts';
@@ -32,6 +33,14 @@ async function fixtureRules(folder: string) {
   assert.ok(entries.every(entry => entry.commit === revision), `Expected a single revision in ${rulesDirectory}`);
 
   return { rulesDirectory, revision };
+}
+
+async function evaluateMessage(evaluate: MqlEvaluator, direction: MessageDirection, eml: Uint8Array, label: string) {
+  const result = await analyzeEmail(eml, { directory, network, mql: { evaluate, direction } });
+  assert.equal(result.kind, 'analyzed', label);
+  assert.equal(result.mqlEvaluation.kind, 'evaluated', label);
+
+  return result.mqlEvaluation.report;
 }
 
 before(async () => {
@@ -62,12 +71,10 @@ test('shared analyzer evaluates unchanged rules with the real binary and preserv
   assert.match(formatAnalysis(result), /Imported rules: 1 matched, 5 did not match/);
   assert.match(formatAnalysis(result), /do not change warnings/);
 
-  const unknown = await analyzeEmail(bytes, { directory, network, mql: { evaluate, direction: 'unknown' } });
-  if (unknown.kind !== 'analyzed' || unknown.mqlEvaluation.kind !== 'evaluated') assert.fail('Expected rule results');
-  assert.deepEqual(unknown.mqlEvaluation.report.results.map(({ kind }) => kind), Array(6).fill('incomplete'));
-  const outbound = await analyzeEmail(bytes, { directory, network, mql: { evaluate, direction: 'outbound' } });
-  if (outbound.kind !== 'analyzed' || outbound.mqlEvaluation.kind !== 'evaluated') assert.fail('Expected rule results');
-  assert.deepEqual(outbound.mqlEvaluation.report.results.map(({ kind }) => kind), Array(6).fill('no_match'));
+  for (const [direction, expected] of [['unknown', 'incomplete'], ['outbound', 'no_match']] as const) {
+    const report = await evaluateMessage(evaluate, direction, bytes, direction);
+    assert.deepEqual(report.results.map(({ kind }) => kind), Array(6).fill(expected), direction);
+  }
 });
 
 test('missing engines, invalid reports and cancellation remain explicit failures', async () => {
@@ -95,16 +102,19 @@ test('missing engines, invalid reports and cancellation remain explicit failures
   } finally { clearTimeout(timer); }
 });
 
+async function messageFixtures(folder: string) {
+  const rules = await fixtureRules(folder);
+  const data: unknown = JSON.parse(await readFile(join(rules.rulesDirectory, 'message-reference.json'), 'utf8'));
+
+  return { evaluate: createMqlEvaluator({ executable: binary, ...rules }), data };
+}
+
 test('unchanged WordPress rule agrees with upstream on complete synthetic EML fixtures', async () => {
-  const rules = await fixtureRules('wordpress');
-  const fixtures = v.parse(v.array(v.strictObject({ name: v.string(), eml: v.string(), expected: v.nullable(v.boolean()) })),
-    JSON.parse(await readFile(join(rules.rulesDirectory, 'message-reference.json'), 'utf8')));
-  const evaluate = createMqlEvaluator({ executable: binary, ...rules });
+  const { evaluate, data } = await messageFixtures('wordpress');
+  const fixtures = v.parse(v.array(v.strictObject({ name: v.string(), eml: v.string(), expected: v.nullable(v.boolean()) })), data);
 
   for (const fixture of fixtures) {
-    const result = await analyzeEmail(Buffer.from(fixture.eml), { directory, network, mql: { evaluate, direction: 'inbound' } });
-    if (result.kind !== 'analyzed' || result.mqlEvaluation.kind !== 'evaluated') assert.fail(`${fixture.name}: evaluation unavailable`);
-    const report = result.mqlEvaluation.report;
+    const report = await evaluateMessage(evaluate, 'inbound', Buffer.from(fixture.eml), fixture.name);
     assert.equal(report.unsupported.length, 0, fixture.name);
     assert.equal(report.results.length, 1, fixture.name);
     const outcome = report.results[0];
@@ -119,15 +129,11 @@ test('unchanged WordPress rule agrees with upstream on complete synthetic EML fi
 });
 
 test('rules unlocked by the first field batch agree with upstream verdicts end to end', async () => {
-  const rules = await fixtureRules('fields/rules');
-  const fixtures = v.parse(v.array(v.strictObject({ rule: v.string(), name: v.string(), eml: v.string(), expected: v.boolean() })),
-    JSON.parse(await readFile(join(rules.rulesDirectory, 'message-reference.json'), 'utf8')));
-  const evaluate = createMqlEvaluator({ executable: binary, ...rules });
+  const { evaluate, data } = await messageFixtures('fields/rules');
+  const fixtures = v.parse(v.array(v.strictObject({ rule: v.string(), name: v.string(), eml: v.string(), expected: v.boolean() })), data);
 
   for (const fixture of fixtures) {
-    const result = await analyzeEmail(Buffer.from(fixture.eml), { directory, network, mql: { evaluate, direction: 'inbound' } });
-    if (result.kind !== 'analyzed' || result.mqlEvaluation.kind !== 'evaluated') assert.fail(`${fixture.rule} ${fixture.name}: evaluation unavailable`);
-    const report = result.mqlEvaluation.report;
+    const report = await evaluateMessage(evaluate, 'inbound', Buffer.from(fixture.eml), `${fixture.rule} ${fixture.name}`);
     assert.equal(report.unsupported.length, 0, 'every unlocked rule imports');
     const id = report.supported.find(({ rule }) => rule.path === `${fixture.rule}.yml`)?.rule.id;
     const outcome = report.results.find(({ rule_id }) => rule_id === id);
@@ -146,11 +152,10 @@ test('large accepted rule packs do not repeat source text in evaluation reports'
   }
 
   const evaluate = createMqlEvaluator({ executable: binary, rulesDirectory, revision: 'synthetic' });
-  const result = await analyzeEmail(bytes, { directory, network, mql: { evaluate, direction: 'inbound' } });
-  if (result.kind !== 'analyzed' || result.mqlEvaluation.kind !== 'evaluated') assert.fail(JSON.stringify(result.kind === 'analyzed' ? result.mqlEvaluation : result));
-  assert.equal(result.mqlEvaluation.report.supported.length, 2048);
-  assert.deepEqual(result.mqlEvaluation.report.results.map(({ kind }) => kind), Array(2048).fill('no_match'));
-  assert.ok(result.mqlEvaluation.report.supported.every(({ rule }) => !('source' in rule)));
+  const report = await evaluateMessage(evaluate, 'inbound', bytes, 'large pack');
+  assert.equal(report.supported.length, 2048);
+  assert.deepEqual(report.results.map(({ kind }) => kind), Array(2048).fill('no_match'));
+  assert.ok(report.supported.every(({ rule }) => !('source' in rule)));
 });
 
 test('the real binary evaluates projected HTML over 16 KiB and the caller rejects oversized evidence', async () => {

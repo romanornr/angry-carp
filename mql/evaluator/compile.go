@@ -2,6 +2,8 @@ package evaluator
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common"
@@ -111,7 +113,7 @@ func Compile(rule mql.Rule) (*Program, *mql.Diagnostic) {
 		return nil, internalDiagnostic(rule.Source, buildErr)
 	}
 
-	result := &Program{rule: rule, needed: Requirements{keys(c.fields), keys(c.functions)}, program: program}
+	result := &Program{rule: rule, needed: Requirements{slices.Sorted(maps.Keys(c.fields)), slices.Sorted(maps.Keys(c.functions))}, program: program}
 	for _, witness := range c.witnesses {
 		program, buildErr := build(witness.expr)
 		if buildErr != nil {

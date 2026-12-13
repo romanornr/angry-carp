@@ -95,8 +95,10 @@ export async function buildBrandDirectory(json: string, metadata: unknown) {
       }
     }
 
+    const key = normalizeName(name);
+
     return {
-      name, key: normalizeName(name), tokens: new Set(nameTokens(name)), domain: row.domain,
+      name, key, tokens: nameTokens(key), domain: row.domain,
       additionalDomains: [...new Set(row['additional-domains'])], url: row.url ?? null,
       regions: row.regions, hosts,
     };
@@ -104,13 +106,11 @@ export async function buildBrandDirectory(json: string, metadata: unknown) {
   entries.sort((a, b) => compareStrings(a.key, b.key) || compareStrings(a.domain, b.domain)
     || compareStrings(JSON.stringify(a), JSON.stringify(b)));
 
-  const byName = new Map<string, Entry[]>();
+  const byName = Map.groupBy(entries, entry => entry.key);
   const byWord = new Map<string, Entry[]>();
   const byHost = new Map<string, Entry[]>();
 
   for (const entry of entries) {
-    append(byName, entry.key, entry);
-
     for (const word of entry.tokens) append(byWord, word, entry);
 
     for (const host of entry.hosts.keys()) append(byHost, host, entry);
@@ -124,33 +124,28 @@ export async function buildBrandDirectory(json: string, metadata: unknown) {
       matchedBy = 'exact_hostname';
       found = byHost.get(query.value) ?? [];
     } else {
-      const exact = byName.get(normalizeName(query.value));
+      const key = normalizeName(query.value);
+      matchedBy = 'exact_name';
+      found = byName.get(key) ?? [];
 
-      if (exact) {
-        matchedBy = 'exact_name';
-        found = exact;
-      } else {
+      if (!found.length) {
         matchedBy = 'name_words';
-        const words = nameTokens(query.value);
-        const buckets = words.map((word) => byWord.get(word) ?? []).sort((a, b) => a.length - b.length);
-        found = (buckets[0] ?? []).filter((entry) => words.every((word) => entry.tokens.has(word)));
+        const words = [...nameTokens(key)];
+        const buckets = words.map(word => byWord.get(word) ?? []).sort((a, b) => a.length - b.length);
+        found = (buckets[0] ?? []).filter(entry => words.every(word => entry.tokens.has(word)));
       }
     }
 
     return {
       query, source: { ...source }, matchedBy,
       totalMatches: found.length, truncated: found.length > 8,
-      matches: found.slice(0, 8).map((entry) => {
-        let matchedHostFields: HostField[] = [];
-        if (query.kind === 'hostname') matchedHostFields = [...(entry.hosts.get(query.value) ?? [])];
-        return {
-          name: entry.name, domain: entry.domain, url: entry.url, regions: [...entry.regions],
-          additionalDomains: entry.additionalDomains.slice(0, 12),
-          totalAdditionalDomains: entry.additionalDomains.length,
-          additionalDomainsTruncated: entry.additionalDomains.length > 12,
-          matchedHostFields,
-        };
-      }),
+      matches: found.slice(0, 8).map(entry => ({
+        name: entry.name, domain: entry.domain, url: entry.url, regions: [...entry.regions],
+        additionalDomains: entry.additionalDomains.slice(0, 12),
+        totalAdditionalDomains: entry.additionalDomains.length,
+        additionalDomainsTruncated: entry.additionalDomains.length > 12,
+        matchedHostFields: query.kind === 'hostname' ? [...(entry.hosts.get(query.value) ?? [])] : [],
+      })),
     };
   }
 
@@ -163,8 +158,8 @@ function normalizeName(value: string) {
   return value.normalize('NFC').toLowerCase().trim().replace(/\s+/gu, ' ');
 }
 
-function nameTokens(value: string) {
-  return [...new Set(normalizeName(value).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])];
+function nameTokens(normalized: string) {
+  return new Set(normalized.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
 }
 
 function append<T>(index: Map<string, T[]>, key: string, value: T) {

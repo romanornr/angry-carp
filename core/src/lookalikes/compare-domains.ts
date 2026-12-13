@@ -102,25 +102,22 @@ export function compareDomains(input: v.InferOutput<typeof domainComparisonSchem
   if (literal) resemblance.push({ kind: 'label_contained', form: 'literal', ...literal });
   if (confusable) resemblance.push({ kind: 'label_contained', form: 'skeleton', ...confusable });
 
-  // A reference can be a host, so these methods exclude siblings under the same registrable domain.
-  if (reference.registrableDomain !== observed.registrableDomain) {
-    const foldedReference = maybeRemoveDiacritics(reference.label);
-    const foldedObserved = maybeRemoveDiacritics(observed.label);
-    const foldedReferenceSkeleton = skeleton(foldedReference);
-    const foldedObservedSkeleton = skeleton(foldedObserved);
-    if (referenceSkeleton !== observedSkeleton && foldedReferenceSkeleton === foldedObservedSkeleton) resemblance.push({ kind: 'folded_label' });
+  const foldedReference = maybeRemoveDiacritics(reference.label);
+  const foldedObserved = maybeRemoveDiacritics(observed.label);
+  const foldedReferenceSkeleton = skeleton(foldedReference);
+  const foldedObservedSkeleton = skeleton(foldedObserved);
+  if (referenceSkeleton !== observedSkeleton && foldedReferenceSkeleton === foldedObservedSkeleton) resemblance.push({ kind: 'folded_label' });
 
-    if (Array.from(foldedReference).length >= 5) {
-      if (hasOneCharacterSwap({ reference: foldedReference, observed: foldedObserved })) {
-        resemblance.push({ kind: 'character_swap', form: 'folded' });
-      } else if (hasOneCharacterSwap({ reference: foldedReferenceSkeleton, observed: foldedObservedSkeleton })) {
-        resemblance.push({ kind: 'character_swap', form: 'skeleton' });
-      }
+  if (Array.from(foldedReference).length >= 5) {
+    if (hasOneCharacterSwap({ reference: foldedReference, observed: foldedObserved })) {
+      resemblance.push({ kind: 'character_swap', form: 'folded' });
+    } else if (hasOneCharacterSwap({ reference: foldedReferenceSkeleton, observed: foldedObservedSkeleton })) {
+      resemblance.push({ kind: 'character_swap', form: 'skeleton' });
     }
-
-    const embedded = embeddedDomain({ reference: reference.registrableDomain, observed: observed.unicode });
-    if (embedded) resemblance.push({ kind: 'registrable_domain_embedded', ...embedded });
   }
+
+  const embedded = embeddedDomain({ reference: reference.registrableDomain, observed: observed.unicode });
+  if (embedded) resemblance.push({ kind: 'registrable_domain_embedded', ...embedded });
 
   return { ...comparison, kind: 'compared', relationship, resemblance };
 }
