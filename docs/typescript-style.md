@@ -54,8 +54,11 @@ and relative library imports. Approved exceptions and limitations are recorded
 in the structural-lint research.
 Konsistent misses global `fetch`, re-exports, and dynamic imports; its import
 checks supplement Oxlint and code review. Oxlint separately rejects `fetch` and
-`globalThis.fetch` in `core/src/` outside `lookups/request-json.ts`, with tests
-excluded. That transport checks the caller's lookup permission before sending.
+`globalThis.fetch` in `core/src/` outside `lookups/request-json.ts` and tests.
+The lookup transport checks the caller's lookup permission before sending.
+`node/rule-pack/acquire.ts` checks `allowNetwork` before calling `download.ts`
+to fetch the pinned commit through `isomorphic-git`. The HTTP adapter restricts
+endpoints, refuses redirects and limits request and response bytes.
 This lint rule does not sandbox network access through other APIs.
 
 Presence and import checks do not establish documentation or test quality.

@@ -1,0 +1,6 @@
+{
+  "repository": "sublime-security/sublime-rules",
+  "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+  "directory": "detection-rules",
+  "licence": "MIT"
+}

@@ -33,3 +33,9 @@ skills-lock.json
 
 /cli/resources/
 /.scratch/
+
+# Verified copies of Sublime's rules written by npm run mql:rules.
+/mql/testdata/fields/rules/*.yml
+/mql/testdata/upstream/*.yml
+/mql/testdata/wordpress/*.yml
+/mql/testdata/candidates/*.yml

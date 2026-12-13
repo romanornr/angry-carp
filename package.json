@@ -12,6 +12,8 @@
 		"node": ">=24"
 	},
 	"scripts": {
+		"mql:rules": "node scripts/fetch-sublime-rules.mjs",
+		"pretest": "npm run mql:rules",
 		"mql:build": "go build -o .scratch/bin/mql-engine ./mql/cmd/mql-engine",
 		"mql:test": "go test -race ./mql/...",
 		"mql:check": "go vet ./mql/...",

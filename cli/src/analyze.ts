@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { analyzeEmail, MAX_MESSAGE_BYTES } from '@angry-carp/core/email-analysis';
 import { loadBrandDirectory } from '@angry-carp/core/brands/local';
 import { createMqlEvaluator } from '@angry-carp/core/node/evaluate-mql';
+import { acquireRulePack, defaultCacheRoot, pinnedSublimeRules, rulePackFailureMessage } from '@angry-carp/core/node/rule-pack';
 import { readInput } from '@angry-carp/core/node/read-input';
 import { formatAnalysis, assessmentPacket, terminalOptions } from '@angry-carp/core/email-analysis/output';
 
@@ -24,8 +25,8 @@ Analyze an email using DNS and registration lookups. The command reports its
 findings without opening links from the message or calling an AI model.
 
 Options:
-  --offline                   Switch off DNS, domain registration and IP registration lookups.
-  --mql-engine <executable>   Evaluate imported rules with this trusted local binary.
+  --offline                   Switch off lookups and rule downloads. Verified cached rules remain available.
+  --mql-engine <executable>   Evaluate pinned Sublime rules with this trusted local binary.
   --mql-rules <directory>     Read original YAML rules locally; requires --mql-engine and --mql-revision.
   --mql-revision <revision>   Record the rule source revision; does not verify a checkout.
   --direction inbound|outbound  Supply message direction explicitly for imported rules.
@@ -38,7 +39,8 @@ Options:
                               You can repeat this option. At most 16 references are used.
 
 Imported rule results are supplemental and do not change warning levels or routing.
-Omitting --direction leaves direction unavailable. No engine or rules are downloaded.
+Omitting --direction leaves direction unavailable. No engine is downloaded.
+With --mql-engine, pinned rules are acquired unless both rule options are supplied.
 
 Assessment JSON leaves out message bodies, raw headers, and paths from extracted
 links. Source notes retain their URLs and claims, so the JSON can still identify
@@ -54,7 +56,7 @@ A match alone does not prove phishing.
 Exit status:
   0  Analysis completed. Read the findings to see whether further assessment is needed.
   1  Analysis failed, or an input, reference file, or output path could not be used.
-  2  An option was invalid or an output file already exists.
+  2  An option was invalid, an output file already exists, or pinned rules are unavailable.
   4  Analysis completed, but a requested file could not be saved.
      Output already printed to stdout is still available.
      Running analysis again repeats the network lookups.
@@ -75,17 +77,17 @@ export async function runAnalyze(args: string[]) {
 
   let mql: Parameters<typeof analyzeEmail>[1]['mql'];
   const executable = values['mql-engine'];
-  const rulesDirectory = values['mql-rules'];
-  const revision = values['mql-revision'];
+  let rulesDirectory = values['mql-rules'];
+  let revision = values['mql-revision'];
   const direction = values.direction;
+  const localRules = rulesDirectory !== undefined || revision !== undefined;
 
-  if (executable !== undefined || rulesDirectory !== undefined || revision !== undefined || direction !== undefined) {
-    if (!executable || !rulesDirectory || !revision || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
-      process.stderr.write('Rule evaluation requires --mql-engine, --mql-rules and --mql-revision; direction must be inbound or outbound.\n');
+  if (executable !== undefined || localRules || direction !== undefined) {
+    if (!executable || (localRules && (!rulesDirectory || !revision)) || (direction !== undefined && direction !== 'inbound' && direction !== 'outbound')) {
+      process.stderr.write('Rule evaluation requires --mql-engine. Supply --mql-rules and --mql-revision together for local rules. Direction must be inbound or outbound.\n');
       process.exitCode = 2;
       return;
     }
-    mql = { evaluate: createMqlEvaluator({ executable, rulesDirectory, revision }), direction: direction ?? 'unknown' };
   }
 
   for (const path of [values.output, values.json]) {
@@ -99,6 +101,37 @@ export async function runAnalyze(args: string[]) {
     process.stderr.write('Output already exists. Choose a new path or reuse the saved result. No lookups ran.\n');
     process.exitCode = 2;
     return;
+  }
+
+  if (executable) {
+    if (!localRules) {
+      const controller = new AbortController();
+      const interrupt = () => controller.abort();
+      process.on('SIGINT', interrupt);
+      process.on('SIGTERM', interrupt);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
+      let pack;
+
+      try {
+        pack = await acquireRulePack({ cacheRoot: defaultCacheRoot(), commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal });
+      } finally {
+        process.off('SIGINT', interrupt);
+        process.off('SIGTERM', interrupt);
+      }
+
+      if (pack.kind === 'unavailable') {
+        const alternative = pack.reason === 'offline' || pack.reason === 'cache_invalid' ? ' Alternatively, pass both --mql-rules and --mql-revision.' : '';
+        process.stderr.write(rulePackFailureMessage(pack) + alternative + '\n');
+        process.exitCode = 2;
+        return;
+      }
+      rulesDirectory = pack.directory;
+      revision = pack.commit;
+    }
+
+    if (rulesDirectory !== undefined && revision !== undefined) {
+      mql = { evaluate: createMqlEvaluator({ executable, rulesDirectory, revision }), direction: direction ?? 'unknown' };
+    }
   }
 
   const directory = await loadBrandDirectory();

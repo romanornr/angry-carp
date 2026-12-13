@@ -1,11 +1,7 @@
 # Complete WordPress recipient-link rule
 
-`link_wordress_recipient_email.yml` is unchanged from Sublime's MIT-licensed
-[sublime-rules repository](https://github.com/sublime-security/sublime-rules/blob/1f95e6d8e2f3153707b451812502741acbb4fe9b/detection-rules/link_wordress_recipient_email.yml).
-The filename retains the upstream spelling. Revision:
-`1f95e6d8e2f3153707b451812502741acbb4fe9b`. YAML SHA-256:
-`1647fb74f7a21a92f2e4095b869b0c80c08cdc33175b169e59f5a68177eb9368`.
-The accompanying LICENSE is copied from that checkout.
+The [rule manifest](rules.json) records the source commit, path, Git blob ID and SHA-256 for Sublime's MIT-licensed WordPress rule.
+Run `npm run mql:rules` to prepare `link_wordress_recipient_email.yml`. The filename retains the upstream spelling.
 
 The JSON fixtures contain synthetic inputs and results obtained on 2026-09-28
 from the documented, unauthenticated `https://analyzer.sublime.security/v0/messages/analyze`

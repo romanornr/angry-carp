@@ -1,0 +1,51 @@
+[
+  {
+    "file": "gophish_abuse_pixel_tracking.yml",
+    "path": "detection-rules/gophish_abuse_pixel_tracking.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "57f09fc3843cf7f2d6be75e72f151f4d26d92835",
+    "sha256": "776435241127c697d7e04d1654936a9a4c1f4a9a296e396e5a5158a18500c6de"
+  },
+  {
+    "file": "link_hidden_span_split_url.yml",
+    "path": "detection-rules/link_hidden_span_split_url.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "3e4efb5acf726b6c397d3f7a3c5df0f26fb98341",
+    "sha256": "d72318925ca22ba14bc07d7f02852c5cb28a4a9a50ac9274f8c300e41595d65b"
+  },
+  {
+    "file": "link_telegraph.yml",
+    "path": "detection-rules/link_telegraph.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "9044b8ca5570691e30d358ef72259e12f5bf62c8",
+    "sha256": "c9fa779348d4d826076c958d4195bf7928ad5a52ec5605a9624de3c128682c10"
+  },
+  {
+    "file": "open_redirect_meta_youtube.yml",
+    "path": "detection-rules/open_redirect_meta_youtube.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "23d905ab05ef4ffebf5295cd4682340aa0e65ad3",
+    "sha256": "1adc289c3951b2d1075acf7bd52833bdd53dbedd45a9b2c2f853a1b67efc2a08"
+  },
+  {
+    "file": "open_redirect_shibboleth.yml",
+    "path": "detection-rules/open_redirect_shibboleth.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "6a3710e0afc65f1fec2cd61426afe1c0e7a8b3e6",
+    "sha256": "fae3e8e13fc7073a47103314a2daffa12effbd7f1651414edfe2d76f86cf4585"
+  },
+  {
+    "file": "open_redirect_youtube_google.yml",
+    "path": "detection-rules/open_redirect_youtube_google.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "c44ccbd71255d7616b3fdff1fda7c0ee34623287",
+    "sha256": "d8b98da0cc4b2c6418f64498563391599e3554730f1f30e5aba2862f1d1bb941"
+  },
+  {
+    "file": "recon_numeric_hex_subject.yml",
+    "path": "detection-rules/recon_numeric_hex_subject.yml",
+    "commit": "ba89962b1ae8395a67d5214d7ae1f04682b12347",
+    "blob": "cdf52dcd00adf9d682119f3ddbd8b106ea5473a0",
+    "sha256": "4078d73f0bebc991b8e7898821517aadc16a2e814f41f0554f8b4cd62ed0cdca"
+  }
+]

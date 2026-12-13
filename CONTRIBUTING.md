@@ -29,6 +29,14 @@ npm run mql:test       # test the Go engine with the race detector
 npm run mql:check      # run Go vet on the engine
 ```
 
+The first `npm test` fetches two pinned Sublime commits over Git HTTPS and
+writes 15 verified rule fixtures. Later runs can use the verified cache offline.
+Run `npm run mql:rules` before direct workspace tests, `go test` or benchmarks.
+Setup creates missing copies and leaves existing files untouched. If it reports
+a mismatch, inspect the named file and move it aside before rerunning setup.
+The local Git server tests require `git` and `git-upload-pack`. The CLI uses
+`isomorphic-git` and needs no system Git executable.
+
 ## Secret check before each commit
 
 `npm ci` switches on a pre-commit hook that runs [gitleaks](https://github.com/gitleaks/gitleaks) on staged changes. It blocks commits containing API keys or other secrets and masks them in its output. Install gitleaks itself once, since npm cannot. [.gitleaks.toml](.gitleaks.toml) adds rules for keys the defaults miss, such as OpenRouter's.

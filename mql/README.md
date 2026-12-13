@@ -12,6 +12,7 @@ it with CEL-Go's AST APIs instead of generating and reparsing CEL text. There is
 
 ## Run the example
 
+Run `npm run mql:rules` from the repository root before examples, direct tests or benchmarks.
 From this directory with Go 1.23 or later:
 
 ```sh
@@ -63,8 +64,8 @@ cannot be read reports `scan_error` and is never counted as needing nothing.
 
 Only individual detection rules are evaluated. Global simulation exclusions are
 not applied, and the report states that policy. A `type: exclusion` document is
-rejected explicitly. No automatic download, activation, or signing mechanism is
-implemented in this increment.
+rejected explicitly. The Go engine does not download rules or authenticate them.
+The standalone analyze command can acquire verified pinned rules before invoking it.
 
 ## Supported language
 
@@ -110,7 +111,7 @@ offset and one-based line and Unicode column within the `source` string.
 The compatibility tests follow [Sublime's documented null behavior](https://docs.sublime.security/docs/null-handling),
 [string functions](https://docs.sublime.security/docs/strings-module), and
 [regex functions](https://docs.sublime.security/docs/regex-module).
-The unchanged [WordPress recipient rule](testdata/wordpress/link_wordress_recipient_email.yml)
+The unchanged WordPress recipient rule in the [fixture manifest](testdata/wordpress/rules.json)
 now imports completely. Its 24 synthetic EML fixtures agree with Sublime's public
 analysis API through the actual TypeScript-to-Go pipeline. Another 117 synthetic
 cases check the default Base64 scanner.
@@ -298,12 +299,17 @@ node cli/dist/main.js analyze /path/to/message.eml --offline \
 
 The six fixture rules illustrate the integration; they are not a recommended
 production detection pack. The binary is trusted local software. Neither the
-command nor the library adapter installs software or downloads rules. Go is
+command nor the library adapter installs software. The command downloads pinned
+rules when explicit rule options are absent. Go is
 required to build from source and run the cross-language development tests,
 but not to execute a previously built binary.
 
-The CLI requires all three `--mql-*` options together. Direction is an explicit
-operator assertion. Omitting it leaves `type.inbound` unavailable; headers cannot
+`--mql-engine` alone fetches the pinned Sublime commit over Git HTTPS on a cache miss.
+`--offline` requires that pack to be cached. Both `--mql-rules` and
+`--mql-revision` together bypass the rule cache and download. Other lookups still
+require `--offline` to disable them. Each cache hit checks the rule files against
+their recorded Git blob IDs. The engine determines which rules it supports.
+Direction is an explicit operator assertion. Omitting it leaves `type.inbound` unavailable; headers cannot
 supply it. The revision records your source claim without authenticating a Git
 checkout. No global simulation exclusions are applied.
 
