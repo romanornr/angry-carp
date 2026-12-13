@@ -109,13 +109,12 @@ export async function runAnalyze(args: string[]) {
       const interrupt = () => controller.abort();
       process.on('SIGINT', interrupt);
       process.on('SIGTERM', interrupt);
-      const timer = setTimeout(() => controller.abort(new DOMException('Acquisition deadline', 'TimeoutError')), 60_000);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
       let pack;
 
       try {
-        pack = await new Curator({ cacheRoot: defaultCacheRoot() }).import({ commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal: controller.signal });
+        pack = await new Curator({ cacheRoot: defaultCacheRoot() }).import({ commit: pinnedSublimeRules().commit, allowNetwork: !values.offline, signal });
       } finally {
-        clearTimeout(timer);
         process.off('SIGINT', interrupt);
         process.off('SIGTERM', interrupt);
       }

@@ -1,23 +1,26 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { fork, spawnSync, type ChildProcess } from 'node:child_process';
+import { execFileSync, fork, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { before, test, type TestContext } from 'node:test';
 import git, { type TreeEntry } from 'isomorphic-git';
 import * as v from 'valibot';
 import { Client } from './client.ts';
 import { Curator } from '../installation/curator.ts';
-import { commitSchema, gitBlobHash, PackError } from '../description.ts';
+import { commitSchema, gitBlobHash } from '../description.ts';
 
-const pin = v.parse(commitSchema, 'e55306ce48035e4811b61e618b95f2044b65f763');
 const yaml = 'name: test rule\ndetection: true\n';
 const licence = 'Synthetic test licence\n';
 const expectedFiles = { LICENSE: 'fd4ccf48a4a0811fa4a7709f1e8d484fa29c987b', 'detection-rules/test.yml': '6057ed7616714309c6e3af703bd616bf0b08c034' };
-const options = { commit: pin, allowNetwork: true, signal: new AbortController().signal };
+
+before(() => {
+  execFileSync('git', ['--version']);
+  execFileSync('git-upload-pack', ['-h'], { env: {} });
+});
 
 async function fixture(root: string, entries?: TreeEntry[], content = yaml) {
   const gitdir = join(root, 'fixtures', 'rules.git');
@@ -37,10 +40,6 @@ async function fixture(root: string, entries?: TreeEntry[], content = yaml) {
 }
 
 async function server(t: TestContext, mode = 'normal', entries?: TreeEntry[], content = yaml) {
-  const version = spawnSync('git', ['--version'], { encoding: 'utf8' });
-  assert.equal(version.status, 0, `Git preflight: ${version.error?.message ?? version.stderr}`);
-  const help = spawnSync('git-upload-pack', ['-h'], { env: {}, encoding: 'utf8' });
-  assert.equal(help.status, 0, `git-upload-pack preflight with empty env: ${help.error?.message ?? help.stderr}`);
   const root = await mkdtemp(join(tmpdir(), 'rule pack test '));
   let child: ChildProcess | undefined;
   let exited: Promise<unknown> | undefined;
@@ -76,9 +75,7 @@ const server = http.createServer((req,res) => {
 server.listen(0,'127.0.0.1',() => process.send({kind:'ready',port:server.address().port}));
 process.on('message',message => {if(message === 'stop') { server.close(() => process.disconnect());server.closeAllConnections(); }});
 `);
-  child = fork(helper, [createRequire(import.meta.url).resolve('git-http-mock-server/middleware.js'), join(root, 'fixtures'), mode], { cwd: root, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
-  child.stdout?.resume();
-  child.stderr?.resume();
+  child = fork(helper, [createRequire(import.meta.url).resolve('git-http-mock-server/middleware.js'), join(root, 'fixtures'), mode], { cwd: root, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   exited = once(child, 'exit');
   const requests: unknown[] = [];
   child.on('message', message => { if (typeof message === 'object' && message && 'kind' in message && message.kind === 'request') requests.push(message); });
@@ -86,74 +83,78 @@ process.on('message',message => {if(message === 'stop') { server.close(() => pro
   const url = `http://127.0.0.1:${ready.port}/rules.git`;
   const client = new Client({ repositoryUrl: url });
   const cacheRoot = join(root, 'cache');
+  const curator = new Curator({ cacheRoot, client });
+  const options = { commit, allowNetwork: true, signal: t.signal };
 
-  return { root, url, client, cacheRoot, commit, requests, stop, child, curator: new Curator({ cacheRoot, client }) };
+  return { root, url, client, cacheRoot, parent: join(cacheRoot, 'sublime-rules'), options, requests, stop, child, curator };
 }
 
 test('exact non-tip depth-one fetch, selected bytes, publication and stopped-server warm reuse', { timeout: 30000 }, async t => {
-  const setup = await server(t);
-  assert.equal(setup.commit, pin);
-  const downloaded = await setup.client.download({ ...options, dest: join(setup.root, 'direct') });
-  const gitdir = join(downloaded.tempDir, 'download.git');
-  assert.equal(await readFile(join(gitdir, 'shallow'), 'utf8'), pin + '\n');
-  const { commit } = await git.readCommit({ fs, gitdir, oid: pin });
-  assert.equal(commit.parent.length, 1);
-  await assert.rejects(git.readCommit({ fs, gitdir, oid: commit.parent[0] }), { code: 'NotFoundError' });
-  assert.deepEqual(downloaded.files, expectedFiles);
-  assert.equal(await readFile(join(downloaded.directory, 'detection-rules/test.yml'), 'utf8'), yaml);
-  await rm(downloaded.tempDir, { recursive: true });
-  const result = await setup.curator.import(options);
-  assert.deepEqual(result, { kind: 'ready', directory: join(setup.cacheRoot, 'sublime-rules', pin), commit: pin, fetched: true });
-  assert.equal(result.kind, 'ready');
-  if (result.kind !== 'ready') return;
-  assert.deepEqual((await readdir(result.directory)).sort(), ['LICENSE', 'detection-rules', 'verified.json']);
-  const marker = await readFile(join(result.directory, 'verified.json'), 'utf8');
+  const { root, options, client, parent, curator, stop } = await server(t);
+  const { commit } = options;
+  const dest = await mkdtemp(join(root, 'direct-'));
+  await client.download({ ...options, dest });
+  const gitdir = join(dest, 'download.git');
+  assert.equal(await readFile(join(gitdir, 'shallow'), 'utf8'), commit + '\n');
+  const pinned = await git.readCommit({ fs, gitdir, oid: commit });
+  await assert.rejects(git.readCommit({ fs, gitdir, oid: pinned.commit.parent[0] }), { code: 'NotFoundError' });
+
+  const directory = join(parent, commit);
+  assert.deepEqual(await curator.import(options), { kind: 'ready', directory, commit, fetched: true });
+  assert.deepEqual((await readdir(directory)).sort(), ['LICENSE', 'detection-rules', 'verified.json']);
+  const marker = await readFile(join(directory, 'verified.json'), 'utf8');
   assert.deepEqual(JSON.parse(marker).files, expectedFiles);
-  assert.equal(await readFile(join(result.directory, 'LICENSE'), 'utf8'), licence);
-  await setup.stop();
-  assert.deepEqual(await setup.curator.import({ ...options, allowNetwork: false }), { ...result, fetched: false });
-  assert.equal(await readFile(join(result.directory, 'verified.json'), 'utf8'), marker);
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), [pin]);
+  assert.equal(await readFile(join(directory, 'LICENSE'), 'utf8'), licence);
+  assert.equal(await readFile(join(directory, 'detection-rules/test.yml'), 'utf8'), yaml);
+  await stop();
+  assert.deepEqual(await curator.import({ ...options, allowNetwork: false }), { kind: 'ready', directory, commit, fetched: false });
+  assert.equal(await readFile(join(directory, 'verified.json'), 'utf8'), marker);
+  assert.deepEqual(await readdir(parent), [commit]);
 });
 
 test('transport statuses, empty versus malformed 200, and counted caps', { timeout: 60000 }, async t => {
   for (const [mode, reason] of [['empty', 'download_failed'], ['malformed', 'verification_failed'], ['truncated', 'verification_failed'], ['status-302', 'download_failed'], ['status-403', 'rate_limited'], ['status-429', 'rate_limited'], ['status-404', 'download_failed'], ['reset', 'download_failed'], ['get-limit', 'limit_exceeded'], ['post-limit', 'limit_exceeded']]) {
     await t.test(mode, async t => {
-      const setup = await server(t, mode);
-      assert.deepEqual(await setup.curator.import(options), { kind: 'unavailable', reason });
-      assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), []);
-      if (mode === 'status-302') assert.equal(setup.requests.length, 1);
+      const { curator, options, parent, requests } = await server(t, mode);
+      assert.deepEqual(await curator.import(options), { kind: 'unavailable', reason });
+      assert.deepEqual(await readdir(parent), []);
+      if (mode === 'status-302') assert.equal(requests.length, 1);
     });
   }
 });
 
 test('permission, cancellation and timeout without partial publication', { timeout: 30000 }, async t => {
-  const setup = await server(t, 'stall');
-  assert.deepEqual(await setup.curator.import({ ...options, allowNetwork: false }), { kind: 'unavailable', reason: 'offline' });
-  await assert.rejects(setup.client.download({ ...options, allowNetwork: false, dest: join(setup.root, 'direct') }), error => error instanceof PackError && error.reason === 'offline');
-  assert.deepEqual(await setup.curator.import({ ...options, signal: AbortSignal.abort() }), { kind: 'unavailable', reason: 'cancelled' });
-  assert.deepEqual(await setup.curator.import({ ...options, signal: AbortSignal.timeout(150) }), { kind: 'unavailable', reason: 'timeout' });
+  const { curator, options, client, root, requests, child, parent } = await server(t, 'stall');
+  await assert.rejects(new Client({ repositoryUrl: 'invalid' }).download({ ...options, dest: root }), { reason: 'download_failed' });
+  await assert.rejects(client.download({ ...options, allowNetwork: false, dest: root }), { reason: 'offline' });
+  assert.deepEqual(await curator.import({ ...options, allowNetwork: false }), { kind: 'unavailable', reason: 'offline' });
+  assert.equal(requests.length, 0);
   const controller = new AbortController();
-  const request = setup.curator.import({ ...options, signal: controller.signal });
-  const timer = setTimeout(() => controller.abort(), 150);
-  t.after(() => clearTimeout(timer));
+  const requested = once(child, 'message', { signal: t.signal });
+  const request = curator.import({ ...options, signal: controller.signal });
+  await requested;
+  controller.abort();
   assert.deepEqual(await request, { kind: 'unavailable', reason: 'cancelled' });
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), []);
+  assert.deepEqual(await curator.import({ ...options, signal: AbortSignal.timeout(150) }), { kind: 'unavailable', reason: 'timeout' });
+  assert.deepEqual(await readdir(parent), []);
 });
 
-test('cancellation after download leaves no published pack or staging directory', async t => {
-  const setup = await server(t);
-  const controller = new AbortController();
-  const download = setup.client.download.bind(setup.client);
-  t.mock.method(setup.client, 'download', async (request: Parameters<Client['download']>[0]) => {
-    const pack = await download(request);
-    controller.abort();
+for (const reason of ['cancelled', 'verification_failed']) {
+  test(`no publication or staging residue after download: ${reason}`, { timeout: 30000 }, async t => {
+    const { curator, options, client, parent } = await server(t);
+    const controller = new AbortController();
+    const download = client.download.bind(client);
+    t.mock.method(client, 'download', async (request: Parameters<Client['download']>[0]) => {
+      const pack = await download(request);
+      if (reason === 'cancelled') controller.abort();
+      else await writeFile(join(pack.directory, 'LICENSE'), 'changed');
 
-    return pack;
+      return pack;
+    });
+    assert.deepEqual(await curator.import({ ...options, signal: controller.signal }), { kind: 'unavailable', reason });
+    assert.deepEqual(await readdir(parent), []);
   });
-  assert.deepEqual(await setup.curator.import({ ...options, signal: controller.signal }), { kind: 'unavailable', reason: 'cancelled' });
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), []);
-});
+}
 
 test('selected mode, path and file limits from actual Git trees', { timeout: 60000 }, async t => {
   const rule: TreeEntry = { mode: '100644', path: 'test.yml', oid: expectedFiles['detection-rules/test.yml'], type: 'blob' };
@@ -162,57 +163,47 @@ test('selected mode, path and file limits from actual Git trees', { timeout: 600
     ['no rules', []],
     ['duplicate', [rule, rule]],
     ['symlink', [{ ...rule, mode: '120000' }]],
-    ['submodule', [{ mode: '160000', path: 'test.yml', oid: pin, type: 'commit' }]],
+    ['submodule', [{ mode: '160000', path: 'test.yml', oid: 'a'.repeat(40), type: 'commit' }]],
     ['drive', [{ ...rule, path: 'C:test.yml' }]],
     ['backslash', [{ ...rule, path: 'a\\test.yml' }]],
   ] satisfies [string, TreeEntry[]][]) {
     await t.test(name, async t => {
-      const setup = await server(t, 'normal', entries);
-      assert.deepEqual(await setup.curator.import({ ...options, commit: setup.commit }), { kind: 'unavailable', reason: 'verification_failed' });
-      assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), []);
+      const { curator, options, parent } = await server(t, 'normal', entries);
+      assert.deepEqual(await curator.import(options), { kind: 'unavailable', reason: 'verification_failed' });
+      assert.deepEqual(await readdir(parent), []);
     });
   }
 
-  for (const [count, size] of [[8192, 1], [64, 1024 * 1024]]) {
-    await t.test(`${count} rules plus the licence exceed the pack limit`, async t => {
+  for (const [count, size] of [[8192, 1], [64, 1024 * 1024], [1, 1024 * 1024 + 1]]) {
+    await t.test(`rejects ${count} rules of ${size} bytes plus the licence`, async t => {
       const content = 'x'.repeat(size);
       const oid = await gitBlobHash(Buffer.from(content));
       const entries = Array.from({ length: count }, (_, index) => ({ ...rule, oid, path: `${index}.yml` }));
-      const setup = await server(t, 'normal', entries, content);
-      assert.deepEqual(await setup.curator.import({ ...options, commit: setup.commit }), { kind: 'unavailable', reason: 'limit_exceeded' });
-      assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), []);
+      const { curator, options, parent } = await server(t, 'normal', entries, content);
+      assert.deepEqual(await curator.import(options), { kind: 'unavailable', reason: 'limit_exceeded' });
+      assert.deepEqual(await readdir(parent), []);
     });
   }
 
-  for (const size of [1024 * 1024, 1024 * 1024 + 1]) {
-    await t.test(`file bytes ${size}`, async t => {
-      const setup = await server(t, 'normal', undefined, 'x'.repeat(size));
-      const result = await setup.curator.import({ ...options, commit: setup.commit });
-      if (size > 1024 * 1024) assert.deepEqual(result, { kind: 'unavailable', reason: 'limit_exceeded' });
-      else {
-        assert.equal(result.kind, 'ready');
-        if (result.kind === 'ready') assert.equal((await readFile(join(result.directory, 'detection-rules/test.yml'))).byteLength, 1024 * 1024);
-      }
-    });
-  }
+  await t.test('accepts a file exactly at the byte limit', async t => {
+    const { curator, options } = await server(t, 'normal', undefined, 'x'.repeat(1024 * 1024));
+    const result = await curator.import(options);
+    assert.equal(result.kind, 'ready');
+    assert.equal((await readFile(join(result.directory, 'detection-rules/test.yml'))).byteLength, 1024 * 1024);
+  });
 });
 
-test('same-process competing downloads publish once', { timeout: 30000 }, async t => {
-  const setup = await server(t, 'barrier');
-  const results = await Promise.all([setup.curator.import(options), setup.curator.import(options)]);
-  assert.equal(results.filter(result => result.kind === 'ready' && result.fetched).length, 1);
-  assert.equal(results.filter(result => result.kind === 'ready').length, 2);
-  assert.equal(await readFile(join(setup.cacheRoot, 'sublime-rules', pin, 'detection-rules/test.yml'), 'utf8'), yaml);
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), [pin]);
-});
-
-async function acquisitionChild(t: TestContext, root: string, cacheRoot: string, url: string) {
-  const helper = join(root, 'acquire.mjs');
-  await writeFile(helper, `import {Curator} from ${JSON.stringify(new URL('../installation/curator.ts', import.meta.url).href)};\nimport {Client} from ${JSON.stringify(new URL('./client.ts', import.meta.url).href)};\nconst result=await new Curator({cacheRoot:process.argv[2],client:new Client({repositoryUrl:process.argv[3]})}).import({commit:${JSON.stringify(pin)},allowNetwork:true,signal:new AbortController().signal});process.send(result);process.disconnect();\n`);
-  const child = fork(helper, [cacheRoot, url], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+function acquisitionChild(t: TestContext, { cacheRoot, url, options }: Awaited<ReturnType<typeof server>>) {
+  const script = `
+import { Curator } from ${JSON.stringify(new URL('../installation/curator.ts', import.meta.url).href)};
+import { Client } from ${JSON.stringify(new URL('./client.ts', import.meta.url).href)};
+const [cacheRoot, repositoryUrl, commit] = process.argv.slice(1);
+const curator = new Curator({ cacheRoot, client: new Client({ repositoryUrl }) });
+process.send(await curator.import({ commit, allowNetwork: true, signal: new AbortController().signal }));
+process.disconnect();
+`;
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', script, cacheRoot, url, options.commit], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const exited = once(child, 'exit');
-  child.stdout?.resume();
-  child.stderr?.resume();
   t.after(async () => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); await exited; });
 
   return { child, exited, result: once(child, 'message') };
@@ -220,25 +211,28 @@ async function acquisitionChild(t: TestContext, root: string, cacheRoot: string,
 
 test('two actual processes publish one winner through a response barrier', { timeout: 30000 }, async t => {
   const setup = await server(t, 'barrier');
-  const first = await acquisitionChild(t, setup.root, setup.cacheRoot, setup.url);
-  const second = await acquisitionChild(t, setup.root, setup.cacheRoot, setup.url);
-  const results = (await Promise.all([first.result, second.result])).map(result => v.parse(v.object({ kind: v.literal('ready'), commit: commitSchema, fetched: v.boolean() }), result[0]));
+  const first = acquisitionChild(t, setup);
+  const second = acquisitionChild(t, setup);
+  const results = (await Promise.all([first.result, second.result])).map(([message]) => message);
   await Promise.all([first.exited, second.exited]);
-  assert.deepEqual(results.map(result => result.fetched).sort(), [false, true]);
-  assert.equal(await readFile(join(setup.cacheRoot, 'sublime-rules', pin, 'detection-rules/test.yml'), 'utf8'), yaml);
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), [pin]);
+  const { commit } = setup.options;
+  const directory = join(setup.parent, commit);
+  const winner = { kind: 'ready', directory, commit, fetched: true };
+  assert.deepEqual(new Set(results), new Set([winner, { ...winner, fetched: false }]));
+  assert.equal(await readFile(join(directory, 'detection-rules/test.yml'), 'utf8'), yaml);
+  assert.deepEqual(await readdir(setup.parent), [commit]);
 });
 
 test('SIGKILL stage remains ignored and unpublished', { timeout: 30000 }, async t => {
   const setup = await server(t, 'stall');
   const requested = once(setup.child, 'message', { signal: t.signal });
-  const worker = await acquisitionChild(t, setup.root, setup.cacheRoot, setup.url);
+  const worker = acquisitionChild(t, setup);
   await requested;
   worker.child.kill('SIGKILL');
   await worker.exited;
-  const entries = await readdir(join(setup.cacheRoot, 'sublime-rules'));
+  const entries = await readdir(setup.parent);
   assert.equal(entries.length, 1);
   assert.match(entries[0], /^\.stage-/);
-  assert.deepEqual(await setup.curator.import({ ...options, allowNetwork: false }), { kind: 'unavailable', reason: 'offline' });
-  assert.deepEqual(await readdir(join(setup.cacheRoot, 'sublime-rules')), entries);
+  assert.deepEqual(await setup.curator.import({ ...setup.options, allowNetwork: false }), { kind: 'unavailable', reason: 'offline' });
+  assert.deepEqual(await readdir(setup.parent), entries);
 });

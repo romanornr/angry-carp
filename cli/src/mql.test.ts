@@ -42,7 +42,7 @@ test('CLI executes local rules, saves private details, discloses counts, and pre
     return true;
   });
 
-  const cache = join(folder, 'cache');
+  const cache = join(folder, 'cache with spaces');
   const commit = pinnedSublimeRules().commit;
   const pack = join(cache, 'sublime-rules', commit);
   await mkdir(join(pack, 'detection-rules'), { recursive: true });

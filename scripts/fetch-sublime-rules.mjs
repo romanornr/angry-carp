@@ -39,17 +39,19 @@ export async function materialize({ testdata, cacheRoot, signal }) {
     });
     if (await gitBlobHash(content) !== blob || hash('sha256', content) !== sha256) throw new PackError('verification_failed');
 
+    throwIfAborted(signal);
+
     try {
-      const stat = await lstat(destination);
-      if (!stat.isFile() || stat.nlink !== 1) throw new PackError('verification_failed');
-      if (stat.size === content.length && content.equals(await readFile(destination))) continue;
+      await writeFile(destination, content, { flag: 'wx' });
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+      if (error.code !== 'EEXIST') throw error;
     }
 
-    throwIfAborted(signal);
-    await writeFile(destination, content);
-    if (!content.equals(await readFile(destination))) throw new PackError('verification_failed');
+    const stat = await lstat(destination);
+
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size !== content.length || !content.equals(await readFile(destination))) {
+      throw Object.assign(new PackError('verification_failed'), { path: destination });
+    }
   }
 }
 
@@ -58,25 +60,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const interrupt = () => controller.abort();
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', interrupt);
-  const timer = setTimeout(() => controller.abort(new DOMException('Acquisition deadline', 'TimeoutError')), 60_000);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]);
   let failure;
 
   try {
     const testdata = fileURLToPath(new URL('../mql/testdata/', import.meta.url));
-    failure = await materialize({ testdata, cacheRoot: defaultCacheRoot(), signal: controller.signal });
+    failure = await materialize({ testdata, cacheRoot: defaultCacheRoot(), signal });
   } catch (error) {
-    let reason = 'filesystem_error';
-    if (error instanceof v.ValiError || error instanceof SyntaxError) reason = 'verification_failed';
-    if (error instanceof PackError) reason = error.reason;
-    failure = { kind: 'unavailable', reason };
+    if (error instanceof PackError) failure = { kind: 'unavailable', reason: error.reason, path: error.path };
+    else if (error instanceof v.ValiError || error instanceof SyntaxError) failure = { kind: 'unavailable', reason: 'verification_failed' };
+    else failure = { kind: 'unavailable', reason: 'filesystem_error' };
   } finally {
-    clearTimeout(timer);
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', interrupt);
   }
 
   if (failure) {
-    process.stderr.write(rulePackFailureMessage(failure) + '\n');
+    if (failure.path) process.stderr.write(`Fixture ${JSON.stringify(failure.path)} does not match the verified source or is linked. Move it aside and rerun npm run mql:rules.\n`);
+    else process.stderr.write(rulePackFailureMessage(failure) + '\n');
     process.exitCode = 1;
   }
 }

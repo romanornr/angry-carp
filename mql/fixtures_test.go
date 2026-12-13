@@ -20,7 +20,7 @@ var fixtureFolders = []string{"fields/rules", "upstream", "wordpress", "candidat
 
 func TestSublimeRuleFixtures(t *testing.T) {
 	if err := verifyFixtures(os.DirFS("testdata")); err != nil {
-		t.Fatalf("%v. Run \"npm run mql:rules\" from the repository root to restore listed fixtures.", err)
+		t.Fatalf("%v. Inspect changed or extra files and move them aside. Run \"npm run mql:rules\" from the repository root to create missing copies.", err)
 	}
 }
 

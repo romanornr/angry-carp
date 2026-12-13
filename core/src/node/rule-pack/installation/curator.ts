@@ -1,6 +1,6 @@
 // A commit directory becomes visible only after its files have been verified.
 // Rechecking against the local marker detects damage but assumes the marker and files were not forged together.
-import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import envPaths from 'env-paths';
 import * as v from 'valibot';
@@ -36,12 +36,15 @@ export class Curator {
       const current = await cachedPack(target);
       if (current) return current;
       if (!allowNetwork) return { kind: 'unavailable', reason: 'offline' };
-      const downloaded = await this.client.download({ commit, dest: this.parent, allowNetwork, signal });
+      await mkdir(this.parent, { recursive: true });
+      throwIfAborted(signal);
+      const stage = await mkdtemp(join(this.parent, '.stage-'));
 
       try {
+        const downloaded = await this.client.download({ commit, dest: stage, allowNetwork, signal });
         return await activate(downloaded, target);
       } finally {
-        await rm(downloaded.tempDir, { recursive: true, force: true });
+        await rm(stage, { recursive: true, force: true });
       }
     } catch (error) {
       return { kind: 'unavailable', reason: error instanceof PackError ? error.reason : 'filesystem_error' };
@@ -68,7 +71,7 @@ async function cachedPack({ directory, commit, signal }: Target): Promise<RulePa
     const stat = await lstat(markerPath);
     if (!stat.isFile() || stat.size > maxMarkerBytes) return invalid;
     const marker = v.parse(markerSchema, JSON.parse(await readFile(markerPath, 'utf8')));
-    if (marker.commit !== commit || !await verifyFiles({ directory, files: marker.files, hasMarker: true, signal })) return invalid;
+    if (marker.commit !== commit || !await verifyFiles({ directory, files: marker.files, signal })) return invalid;
     return { kind: 'ready', directory, commit, fetched: false };
   } catch (error) {
     throwIfAborted(signal);
@@ -77,13 +80,12 @@ async function cachedPack({ directory, commit, signal }: Target): Promise<RulePa
   }
 }
 
-async function verifyFiles({ directory, files, hasMarker, signal }: { directory: string; files: FileMap; hasMarker: boolean; signal: AbortSignal }): Promise<boolean> {
+async function verifyFiles({ directory, files, signal }: { directory: string; files: FileMap; signal: AbortSignal }): Promise<boolean> {
   throwIfAborted(signal);
   const root = await readdir(directory, { withFileTypes: true });
-  if (root.length !== (hasMarker ? 3 : 2)) return false;
+  if (root.length !== 3 || !root.some(entry => entry.name === 'verified.json' && entry.isFile())) return false;
   if (!root.some(entry => entry.name === 'detection-rules' && entry.isDirectory())) return false;
   if (!root.some(entry => entry.name === 'LICENSE' && entry.isFile())) return false;
-  if (hasMarker && !root.some(entry => entry.name === 'verified.json' && entry.isFile())) return false;
   const rules = await readdir(join(directory, 'detection-rules'), { withFileTypes: true });
   if (rules.length + 1 !== Object.keys(files).length) return false;
   if (rules.some(rule => !rule.isFile() || !Object.hasOwn(files, `detection-rules/${rule.name}`))) return false;
@@ -104,13 +106,13 @@ async function verifyFiles({ directory, files, hasMarker, signal }: { directory:
   return true;
 }
 
-async function activate(downloaded: DownloadedPack, target: Target): Promise<RulePack | RulePackFailure> {
+async function activate({ directory: staged, files }: DownloadedPack, target: Target): Promise<RulePack | RulePackFailure> {
   const { directory, commit, signal } = target;
-  if (!await verifyFiles({ directory: downloaded.directory, files: downloaded.files, hasMarker: false, signal })) throw new PackError('verification_failed');
-  const marker = JSON.stringify({ commit, verifiedAt: new Date().toISOString(), files: downloaded.files }) + '\n';
+  const marker = JSON.stringify({ commit, verifiedAt: new Date().toISOString(), files }) + '\n';
   if (Buffer.byteLength(marker) > maxMarkerBytes) throw new PackError('limit_exceeded');
   throwIfAborted(signal);
-  await writeFile(join(downloaded.directory, 'verified.json'), marker);
+  await writeFile(join(staged, 'verified.json'), marker, { flag: 'wx' });
+  if (!await verifyFiles({ directory: staged, files, signal })) throw new PackError('verification_failed');
 
   // Another process may have published while we were downloading or may win the rename.
   const current = await cachedPack(target);
@@ -118,7 +120,7 @@ async function activate(downloaded: DownloadedPack, target: Target): Promise<Rul
   throwIfAborted(signal);
 
   try {
-    await rename(downloaded.directory, directory);
+    await rename(staged, directory);
   } catch (error) {
     const winner = await cachedPack(target);
     if (winner) return winner;
