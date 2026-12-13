@@ -17,13 +17,26 @@ They are review aids, not a filesystem sandbox or a complete
 dependency-graph check.
 
 The configuration preserves intentional patterns: Node's runner owns
-top-level test promises, `using` declarations own resource cleanup, and
+top-level test promises outside the Jev workspace, `using` declarations own resource cleanup, and
 object-rest destructuring can omit fields. Authentication parsing and
 terminal escaping intentionally match control characters. Tests may
 stringify captured values and sort comparison fixtures without a comparator.
 The `test` exemption also matches `t.test`, so await or return subtests
-explicitly. Other promise calls inside tests remain checked. No line-length limit or formatting preset is enabled. The explicit
+explicitly. Other promise calls inside tests remain checked. Oxlint does not enforce a line-length limit. The explicit
 `oxlint --fix` option can apply spacing fixes; the normal lint command only checks.
+
+### Tooling pilot
+
+Run `npm test` as usual. The Jev workspace runs its two test files with Vitest
+and keeps Node's strict assertions. All other workspaces use the Node runner.
+`npm run format:check` and `npm run format` cover only Jev tests. Use the
+latter to rewrite them. Keep formatting changes out of unrelated refactors.
+
+`npm run check:dupes` reports existing matches, including tests. For a branch
+check, fetch `origin/main` first and run `npm run check:dupes:new` from the
+repository root. JSCPD compares the working files with that Git revision.
+Inspect matches for shared behavior before extracting a helper. The check
+runs separately from lint so lint also works without a Git remote.
 
 ### Tool selection, checked 2026-09-24
 
@@ -33,8 +46,7 @@ Oxlint's type-aware engine uses TypeScript Go, avoiding a second compiler
 installation solely for ESLint. Keep the existing typecheck command.
 
 [Konsistent](https://github.com/vercel-labs/konsistent) is a project-local
-dev dependency, pinned to `1.0.0-beta.9`. Its presence conventions require the
-three workspace README files and the assessment-output and report-preparation
+dev dependency. Its presence conventions require all four workspace README files and the assessment-output and report-preparation
 regression test files. Builds and TypeScript already check the implementation
 files and their consumed exports. Four additional conventions require adjacent
 library tests, imports from the tested module, and restrictions on selected Node
@@ -47,9 +59,9 @@ excluded. That transport checks the caller's lookup permission before sending.
 This lint rule does not sandbox network access through other APIs.
 
 Presence and import checks do not establish documentation or test quality.
-One fixture test proves all five deletions fail while their parent directories
-remain. Missing parent directories match nothing in beta.9; workspace build
-and typecheck commands remain necessary.
+The convention test removes each guide, both regression files and the routing
+and request-json tests in turn. Workspace builds and type checks still matter
+when an entire directory disappears.
 
 Keep `konsistent.json` at the root and run the npm scripts there. The root is
 the tool's default config location. `.github/` is an optional location selected
@@ -72,7 +84,7 @@ It uses an interactive approval workflow and defers configuration authoring
 to the separate `konsistent-config` skill. The local installation is under
 `.agents/skills/konsistent-fix-violations/`, which is gitignored; it is not
 bundled with Angry Carp's runtime or installed globally. The skill adds no
-lint rules. Use the installed beta.9 docs for predicate compatibility.
+lint rules. Use the installed package docs for predicate compatibility.
 
 Pinned `oxlint` 1.82.0 was published on September 7, and `oxlint-tsgolint`
 7.0.2001 on July 21. Both were over two weeks old at review. Archive hashes
@@ -87,8 +99,8 @@ adoption. The isolated trial verified archive hashes and npm registry
 signatures for its dependency set; none declared install hooks, and OSV
 returned no advisories for those versions. The six newly installed root
 dependency artifacts match that reviewed set. Existing locked versions
-were unchanged. Konsistent carries a nested TypeScript 5.9.3 for parsing;
-the project's compiler remains 7.0.2. This is a development-only dependency
+were unchanged. That release carried a nested TypeScript 5.9.3 for parsing.
+The project's compiler remains 7.0.2. This is a development-only dependency
 and does not enter the installed checks or CLI runtime dependency trees.
 For updates, inspect the release changes, regenerate the lockfile with
 scripts disabled, review new artifacts, and rerun the negative fixtures.

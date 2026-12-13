@@ -17,6 +17,9 @@ test('structural lint accepts present files and rejects each missing guide or re
     ['core/README.md', 'workspace-usage-guides'],
     ['cli/README.md', 'workspace-usage-guides'],
     ['flue/README.md', 'workspace-usage-guides'],
+    ['tools/jev/README.md', 'workspace-usage-guides'],
+    ['core/src/email-analysis/routing.test.ts', 'source-modules-have-tests'],
+    ['core/src/lookups/request-json.test.ts', 'source-modules-have-tests'],
     ['core/src/email-analysis/analysis-output.test.ts', 'boundary-regression-files'],
     ['core/src/reporting/report-preparation.test.ts', 'boundary-regression-files'],
   ];
