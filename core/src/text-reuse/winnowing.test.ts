@@ -100,7 +100,6 @@ test('returns a marked partial result when repeated text exceeds the match budge
   const body = 'echo '.repeat(100);
   const result = compare(body, body);
   assert.equal(result.kind, 'limited');
-  if (result.kind !== 'limited') assert.fail('Expected a partial result');
   assert.equal(result.reason, 'match_limit');
   assert.equal(result.matches.length, 10);
   assert.equal(result.matches[0].tokenCount, 100);
@@ -124,7 +123,6 @@ test('marks comparisons partial when many below-threshold matches exhaust the ca
   const second = Array.from({ length: 240 }, (_, index) => `one two three four five six seven B${index}`).join(' ');
   const result = compare(first, second);
   assert.equal(result.kind, 'limited');
-  if (result.kind !== 'limited') assert.fail('Expected a bounded comparison');
   assert.equal(result.reason, 'candidate_limit');
   assert.deepEqual(result.matches, []);
 });

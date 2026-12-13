@@ -24,6 +24,14 @@ export type RequestFailure =
     reason: 'permission_denied' | 'request_failed' | 'name_resolution' | 'connection_reset' | 'cancelled' | 'timeout' | 'invalid_response' | 'response_too_large' | 'redirected';
   };
 
+export function cancelled(signal: AbortSignal): RequestFailure {
+  if (signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') {
+    return { kind: 'unavailable', reason: 'timeout' };
+  }
+
+  return { kind: 'unavailable', reason: 'cancelled' };
+}
+
 /**
  * requestJson sends one GET and returns parsed JSON or a failure reason without retrying.
  * Denied permission returns permission_denied before fetch.
@@ -88,11 +96,7 @@ export async function requestJson({ url, signal, accept, lookupKind, network }: 
       return { kind: 'unavailable', reason: 'invalid_response' };
     }
   } catch (error) {
-    if (signal.aborted) {
-      let reason: 'timeout' | 'cancelled' = 'cancelled';
-      if (signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') reason = 'timeout';
-      return { kind: 'unavailable', reason };
-    }
+    if (signal.aborted) return cancelled(signal);
 
     const causes: unknown[] = [error];
     if (error instanceof Error) causes.push(error.cause);

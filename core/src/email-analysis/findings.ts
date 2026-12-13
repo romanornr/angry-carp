@@ -13,13 +13,13 @@
 import * as v from 'valibot';
 import { inspectDomain, domainNameSchema } from '../lookalikes/compare-domains.ts';
 import { deriveReportingCandidates } from './reporting-candidates.ts';
-import { authenticationIdentity, classifyHost, prioritizeHosts } from './observations.ts';
+import { authenticationIdentity, type HostObservation } from './observations.ts';
 import type { AnalysisEvidence } from './analyze-email.ts';
 
 type Finding = { kind: 'observation' | 'concern'; code: string; text: string; evidenceIds: string[] };
 
 /** Derives findings and reporting candidates, adding coverage notes when evidence or output is limited. */
-export function deriveFindings(evidence: AnalysisEvidence) {
+export function deriveFindings(evidence: AnalysisEvidence, prioritizedHosts: HostObservation[]) {
   const findings: Finding[] = [];
 
   for (const html of evidence.observations.html) {
@@ -100,7 +100,7 @@ export function deriveFindings(evidence: AnalysisEvidence) {
   // Inspect every recorded occurrence independently of reference selection and comparison budgets.
   // Chromium applies script checks per label, not across the full hostname:
   // https://github.com/chromium/chromium/blob/fcd1720dfbc767af07055b27f303207fab09c45d/components/url_formatter/url_formatter.cc#L325-L350
-  for (const host of prioritizeHosts(evidence.observations.hosts)) {
+  for (const host of prioritizedHosts) {
     const input = v.safeParse(domainNameSchema, host.host);
     if (!input.success) continue;
     const domain = inspectDomain(input.output);
@@ -118,35 +118,38 @@ export function deriveFindings(evidence: AnalysisEvidence) {
       text: `${domain.ascii} contains labels with incompatible script combinations: ${mixed.map(({ text }) => text).join(', ')}. This does not establish impersonation or malicious ownership.` });
   }
 
-  const pairs = new Map<string, Finding>();
+  // The registration plan includes skipped checks, so these local findings work offline.
+  const domains = new Map(evidence.rdap.flatMap(({ domain, sourceIds }) => sourceIds.map(id => [id, domain] as const)));
+  const actions = Map.groupBy(prioritizedHosts.filter(host => host.role === 'action'), host => host.sourceId);
   const supportedHosts = new Map<string, string[]>();
-  const actions = evidence.observations.hosts.filter((host) => host.role === 'action' && host.context === 'unmarked');
+  const pairs = new Set<string>();
+  let omittedPairs = false;
 
-  for (const image of evidence.observations.hosts.filter((host) => host.role === 'image' && host.context === 'unmarked')) {
-    const imageDomain = classifyHost(image.host);
+  for (const image of prioritizedHosts) {
+    if (image.role !== 'image') continue;
+    const imageDomain = domains.get(image.id);
+    if (!imageDomain) continue;
 
-    for (const action of actions) {
-      if (image.sourceId !== action.sourceId) continue;
+    for (const action of actions.get(image.sourceId) ?? []) {
       if (image.enclosingActionId !== null && image.enclosingActionId !== action.id) continue;
-      const actionDomain = classifyHost(action.host);
-      if (imageDomain.kind !== 'dns' || actionDomain.kind !== 'dns' || imageDomain.registration === actionDomain.registration) continue;
+      const actionDomain = domains.get(action.id);
+      if (!actionDomain || imageDomain === actionDomain) continue;
       supportedHosts.set(action.id, [image.id, action.id]);
-      const key = `${imageDomain.registration}/${actionDomain.registration}`;
+      const key = `${imageDomain}/${actionDomain}`;
       if (pairs.has(key)) continue;
 
       if (pairs.size === 32) {
-        if (!evidence.coverage.some(({ reason }) => reason === 'image_action_finding_limit')) {
-          evidence.coverage.push({ sourceId: 'message', reason: 'image_action_finding_limit' });
-        }
+        omittedPairs = true;
         continue;
       }
-      pairs.set(key, { kind: 'concern', code: 'image_action_domain_difference',
+      pairs.add(key);
+      findings.push({ kind: 'concern', code: 'image_action_domain_difference',
         text: `Image host ${image.host} and action host ${action.host} use different registration domains. This does not establish ownership or deception.`,
         evidenceIds: [image.id, action.id] });
     }
   }
 
-  findings.push(...[...pairs.values()].slice(0, 32));
+  if (omittedPairs) evidence.coverage.push({ sourceId: 'message', reason: 'image_action_finding_limit' });
 
   for (const comparison of evidence.comparisons) {
     const result = comparison.result;

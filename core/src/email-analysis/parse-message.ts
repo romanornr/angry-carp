@@ -248,39 +248,30 @@ export async function parseMessage(bytes: Uint8Array, signal: AbortSignal): Prom
   return { kind: 'parsed', message };
 }
 
+export const recipientFields: ReadonlySet<string> = new Set(['to', 'cc', 'delivered-to', 'x-original-to']);
+export const senderFields = ['from', 'sender', 'reply-to', 'return-path'] as const;
+const addressFields = new Set([...recipientFields, ...senderFields]);
+
 function readAddresses(headers: Header[]): AddressFields {
-  return headers.flatMap((header, headerIndex): AddressFields => {
-    if (!['from', 'sender', 'reply-to', 'return-path', 'to', 'cc', 'delivered-to', 'x-original-to'].includes(header.name)) return [];
-
-    if (Buffer.byteLength(header.value) > 16 * 1024) {
-      return [{ headerIndex, field: header.name, result: { kind: 'unparsed', reason: 'header_limit' } }];
-    }
-
-    if (header.name === 'return-path' && header.value.trim() === '<>') {
-      return [{ headerIndex, field: header.name, result: { kind: 'null_reverse_path' } }];
-    }
+  return headers.flatMap(({ name: field, value }, headerIndex): AddressFields => {
+    if (!addressFields.has(field)) return [];
+    if (Buffer.byteLength(value) > 16 * 1024) return [{ headerIndex, field, result: { kind: 'unparsed', reason: 'header_limit' } }];
+    if (field === 'return-path' && value.trim() === '<>') return [{ headerIndex, field, result: { kind: 'null_reverse_path' } }];
+    const invalid = [{ headerIndex, field, result: { kind: 'unparsed', reason: 'invalid_address' } }] satisfies AddressFields;
 
     try {
       let parsed: ReturnType<typeof addresses.parseFrom>;
-      if (header.name === 'from') parsed = addresses.parseFrom(header.value);
-      else if (header.name === 'reply-to') parsed = addresses.parseReplyTo(header.value);
-      else if (['to', 'cc', 'delivered-to', 'x-original-to'].includes(header.name)) parsed = addresses.parseAddressList(header.value);
+      if (field === 'from') parsed = addresses.parseFrom(value);
+      else if (field === 'reply-to') parsed = addresses.parseReplyTo(value);
+      else if (recipientFields.has(field)) parsed = addresses.parseAddressList(value);
       else {
-        const mailbox = addresses.parseSender(header.value);
-        parsed = null;
-        if (mailbox) parsed = [mailbox];
+        const mailbox = addresses.parseSender(value);
+        parsed = mailbox && [mailbox];
       }
+      if (!parsed) return invalid;
+      const mailboxes = parsed.flatMap(entry => entry.type === 'group' ? entry.addresses : [entry]);
 
-      if (!parsed) return [{ headerIndex, field: header.name, result: { kind: 'unparsed', reason: 'invalid_address' } }];
-
-      const mailboxes = parsed.flatMap((entry) => {
-        if (entry.type === 'group') return entry.addresses;
-        return [entry];
-      });
-
-      return [{ headerIndex, field: header.name, result: { kind: 'parsed', addresses: mailboxes.map(({ name, domain, address }) => ({ name, domain, address })) } }];
-    } catch {
-      return [{ headerIndex, field: header.name, result: { kind: 'unparsed', reason: 'invalid_address' } }];
-    }
+      return [{ headerIndex, field, result: { kind: 'parsed', addresses: mailboxes.map(({ name, domain, address }) => ({ name, domain, address })) } }];
+    } catch { return invalid; }
   });
 }

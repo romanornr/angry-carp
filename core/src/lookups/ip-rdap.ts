@@ -12,9 +12,7 @@
  * Network registration alone does not identify a website's operator on a shared or proxied address.
  */
 import * as v from 'valibot';
-import { domainSchema } from './rdap.ts';
-import { requestJson, type RequestFailure } from './request-json.ts';
-import { createRdapBootstrap, type RdapOptions, type RdapDiscovery } from './rdap-bootstrap.ts';
+import { requestRdap, type RdapOptions, type RdapResult } from './rdap-bootstrap.ts';
 export type { RequestFailure } from './request-json.ts';
 export type { RdapOptions } from './rdap-bootstrap.ts';
 
@@ -36,7 +34,6 @@ const prefixSchema = v.pipe(
   v.string(),
   v.transform((prefix) => prefix.split('/')),
   v.tuple([ipAddressSchema, v.pipe(v.string(), v.regex(/^(?:0|[1-9]\d{0,2})$/), v.toNumber())]),
-  v.check(([address, length]) => length <= addressBits(address).bits),
 );
 
 const bootstrapSchema = v.object({
@@ -55,61 +52,24 @@ const recordSchema = v.object({
   country: optionalText,
 });
 
-type IpRdapLookup = {
-  queriedAddress: IpAddress;
-  sourceUrl: string;
-  retrievedAt: string;
-  discovery: RdapDiscovery;
-} & (
-  | RequestFailure
-  | { kind: 'not_found' }
-  | { kind: 'no_service' }
-  | { kind: 'found'; network: Omit<v.InferOutput<typeof recordSchema>, 'objectClassName'> }
-);
+type IpRdapLookup = { queriedAddress: IpAddress } & RdapResult<{
+  kind: 'found';
+  network: Omit<v.InferOutput<typeof recordSchema>, 'objectClassName'>;
+}>;
 
 /** Queries a registry for network registration without contacting the supplied address. */
 export async function lookupIpRdap(queriedAddress: IpAddress, options: RdapOptions): Promise<IpRdapLookup> {
   const target = addressBits(queriedAddress);
-  let bootstrapUrl: 'https://data.iana.org/rdap/ipv4.json' | 'https://data.iana.org/rdap/ipv6.json' = 'https://data.iana.org/rdap/ipv4.json';
-  if (target.ipVersion === 'v6') bootstrapUrl = 'https://data.iana.org/rdap/ipv6.json';
-  let signal = AbortSignal.timeout(15_000);
-  if (options.signal) signal = AbortSignal.any([signal, options.signal]);
-  const accept = 'application/rdap+json, application/json';
-  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal, options.network);
   const schema = v.pipe(bootstrapSchema, v.check(({ services }) => services.every(([prefixes]) =>
-    prefixes.every(([address]) => addressBits(address).ipVersion === target.ipVersion))));
-  const bootstrap = await readBootstrap(bootstrapUrl, schema, signal, 'ipRdap');
-  const discovery = { queriedAddress, sourceUrl: bootstrapUrl, retrievedAt: new Date().toISOString(), discovery: null };
-  if (bootstrap.kind !== 'received') return { ...discovery, ...bootstrap };
-  const selectedDiscovery = { sourceUrl: bootstrapUrl, retrievedAt: bootstrap.retrievedAt };
-
-  // RFC 9224 uses the longest binary prefix, including prefixes between byte boundaries.
-  let longest = -1;
-  let serviceUrls: string[] = [];
-
-  for (const [prefixes, urls] of bootstrap.body.services) {
-    for (const [address, length] of prefixes) {
-      const network = addressBits(address);
-      const shift = BigInt(target.bits - length);
-
-      if (length >= longest && (target.value >> shift) === (network.value >> shift)) {
-        if (length > longest) serviceUrls = [];
-        longest = length;
-        serviceUrls.push(...urls);
-      }
-    }
-  }
-
-  const baseUrl = serviceUrls.find(isHttpsService);
-  if (!baseUrl) return { ...discovery, ...selectedDiscovery, discovery: selectedDiscovery, kind: 'no_service' };
-
-  const sourceUrl = `${baseUrl.replace(/\/$/, '')}/ip/${queriedAddress}`;
-  const response = await requestJson({ url: sourceUrl, signal, accept, lookupKind: 'ipRdap', network: options.network });
-  const source = { queriedAddress, sourceUrl, retrievedAt: new Date().toISOString(),
-    discovery: selectedDiscovery };
-  if (response.kind === 'http_error' && response.status === 404) return { ...source, kind: 'not_found' };
-  if (response.kind !== 'received') return { ...source, ...response };
-  const record = v.safeParse(recordSchema, response.body);
+    prefixes.every(([address, length]) => length <= target.bits && address.includes(':') === (target.ipVersion === 'v6')))));
+  const response = await requestRdap(options, {
+    registry: `ip${target.ipVersion}`, target: queriedAddress, schema,
+    select: ({ services }) => matchingServices(target, services),
+  });
+  if (response.kind !== 'received') return { queriedAddress, ...response };
+  const { kind, body, ...metadata } = response;
+  const source = { queriedAddress, ...metadata };
+  const record = v.safeParse(recordSchema, body);
   if (!record.success) return { ...source, kind: 'unavailable', reason: 'invalid_response' };
   const start = addressBits(record.output.startAddress);
   const end = addressBits(record.output.endAddress);
@@ -122,6 +82,27 @@ export async function lookupIpRdap(queriedAddress: IpAddress, options: RdapOptio
   const { objectClassName, ...network } = record.output;
 
   return { ...source, kind: 'found', network };
+}
+
+function matchingServices(target: ReturnType<typeof addressBits>, services: v.InferOutput<typeof bootstrapSchema>['services']) {
+  // RFC 9224 uses the longest binary prefix, including prefixes between byte boundaries.
+  let longest = -1;
+  let serviceUrls: string[] = [];
+
+  for (const [prefixes, urls] of services) {
+    for (const [address, length] of prefixes) {
+      const network = addressBits(address);
+      const shift = BigInt(target.bits - length);
+
+      if (length >= longest && (target.value >> shift) === (network.value >> shift)) {
+        if (length > longest) serviceUrls = [];
+        longest = length;
+        serviceUrls.push(...urls);
+      }
+    }
+  }
+
+  return serviceUrls;
 }
 
 function addressBits(address: IpAddress):
@@ -141,11 +122,4 @@ function addressBits(address: IpAddress):
 
   return { ipVersion: 'v6', bits: 128,
     value: words.reduce((value, word) => (value << 16n) | BigInt(`0x${word}`), 0n) };
-}
-
-function isHttpsService(input: string): boolean {
-  const url = URL.parse(input);
-
-  return url !== null && url.protocol === 'https:' && !url.username && !url.password
-    && !url.port && !url.search && !url.hash && v.is(domainSchema, url.hostname);
 }

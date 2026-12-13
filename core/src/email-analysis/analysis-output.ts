@@ -108,17 +108,9 @@ export function analysisForModel(result: EmailAnalysis) {
   }
 
   const hosts = prioritizeHosts(result.observations.hosts).filter(({ host }) => v.is(domainSchema, host) || v.is(ipAddressSchema, host));
-  const representatives = new Map<string, typeof hosts[number]>();
-
-  for (const host of hosts) if (!representatives.has(host.role)) representatives.set(host.role, host);
-
-  const selectedHosts = new Set(representatives.values());
-
-  for (const host of hosts) {
-    if (selectedHosts.size === 64) break;
-    selectedHosts.add(host);
-  }
-
+  const roles = Map.groupBy(hosts, host => host.role);
+  const representatives = Array.from(roles.values(), group => group[0]);
+  const selectedHosts = [...new Set([...representatives, ...hosts])].slice(0, 64);
   const routing = { ...result.routing, gapsOmitted: 0 };
 
   if (routing.kind === 'assessment_required') {
@@ -134,8 +126,8 @@ export function analysisForModel(result: EmailAnalysis) {
     verification: result.message.verification,
     findings: result.findings,
     sourceNotes: result.sourceNotes,
-    hosts: [...selectedHosts],
-    hostsOmitted: { invalid: result.observations.hosts.length - hosts.length, budget: hosts.length - selectedHosts.size },
+    hosts: selectedHosts,
+    hostsOmitted: { invalid: result.observations.hosts.length - hosts.length, budget: hosts.length - selectedHosts.length },
     comparisons: result.comparisons.map((comparison) => {
       const result = comparison.result;
       if (result.kind !== 'compared') return { id: comparison.id, kind: result.kind, referenceSource: comparison.referenceSource };
@@ -155,14 +147,11 @@ export function analysisForModel(result: EmailAnalysis) {
     retries: result.retries.map(({ checkId, previousResult, retryResult }) => ({ checkId, previousKind: previousResult.kind, retryKind: retryResult.kind })),
     checks: checks.filter(({ result }) => result.kind !== 'skipped').map((check) => {
       const { id, result } = check;
-      let reason: string | null = null;
-      if ('reason' in result) reason = result.reason;
-      let dns: { rcode: string; truncated: boolean; answerCount: number } | null = null;
-      if (result.kind === 'answered') dns = { rcode: result.rcode, truncated: result.truncated, answerCount: result.answers.length };
-      let query: { name: string; type: string } | null = null;
-      if ('query' in check) query = check.query;
-      let httpStatus: number | null = null;
-      if (result.kind === 'http_error') httpStatus = result.status;
+      const query: { name: string; type: string } | null = 'query' in check ? check.query : null;
+      const reason: string | null = 'reason' in result ? result.reason : null;
+      const httpStatus = result.kind === 'http_error' ? result.status : null;
+      const dns = result.kind === 'answered' ? { rcode: result.rcode, truncated: result.truncated, answerCount: result.answers.length } : null;
+
       return { id, sourceIds: check.sourceIds.slice(0, 8), sourceIdsOmitted: Math.max(0, check.sourceIds.length - 8),
         query, kind: result.kind, reason, httpStatus, dns };
     }),
@@ -243,7 +232,8 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
     'The completed checks below do not include the requested rules.');
   if (gaps.some(({ reason }) => reason.startsWith('finding_limit'))) lines.push('The count includes only recorded findings; the analysis reached its finding limit.');
 
-  const lookupIds = new Set([...result.dns, ...result.rdap, ...result.ipRdap].map(check => check.id));
+  const checks = [...result.dns, ...result.rdap, ...result.ipRdap];
+  const lookupIds = new Set(checks.map(check => check.id));
   const lookupGap = gaps.some(({ sourceId }) => lookupIds.has(sourceId));
   const contentGap = gaps.some(({ sourceId }) => !lookupIds.has(sourceId));
   if (lookupGap) lines.push('Some DNS or registration lookups did not finish.');
@@ -286,7 +276,7 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
 
   for (const gap of result.coverage) counts.set(gap.reason, (counts.get(gap.reason) ?? 0) + 1);
 
-  for (const { id, result: check } of [...result.dns, ...result.rdap, ...result.ipRdap]) {
+  for (const { id, result: check } of checks) {
     if (check.kind === 'skipped') {
       const reason = `lookup_skipped:${check.reason}`;
       counts.set(reason, (counts.get(reason) ?? 0) + 1);
@@ -329,9 +319,7 @@ export function formatAnalysis(result: EmailAnalysis, options: TerminalOptions =
     } else if (channel.kind === 'listed') {
       for (const row of channel.references) {
         for (const route of row.channels) {
-          let destination = '';
-          if (route.kind === 'email') destination = route.address;
-          else destination = route.url;
+          const destination = route.kind === 'email' ? route.address : route.url;
           lines.push(`  ${destination}: ${route.condition}`);
         }
 

@@ -7,6 +7,10 @@ import { analyzeEmail } from './analyze-email.ts';
 import { loadBrandDirectory } from '../node/load-brand-directory.ts';
 import { analysisForModel, assessmentEvidence, formatAnalysis, formatAssessment, assessmentPacket, terminalOptions } from './analysis-output.ts';
 
+const directory = await loadBrandDirectory();
+const online = { directory, network: { dns: true, rdap: true, ipRdap: true } };
+const offline = { directory, network: { dns: false, rdap: false, ipRdap: false } };
+
 test('assessment renders only selected records and rejects invented prose or references', () => {
   const evidence = [{ id: 'finding0', text: 'Recorded domain difference; ownership unknown.\n\u001b[31m' }];
   const selection = { concern: 'high', confidence: 'moderate', hypothesis: 'impersonation',
@@ -22,11 +26,11 @@ test('assessment renders only selected records and rejects invented prose or ref
   }
 });
 
-const original = 'From: private-name <private-user@sender.example.com>\r\n' +
+const original = Buffer.from('From: private-name <private-user@sender.example.com>\r\n' +
   'DKIM-Signature: d=private-invalid/path?secret; s=test\r\n' +
   'Content-Type: text/html; charset=utf-8\r\n\r\n' +
   '<img src="https://image.example.org/private-logo" alt="private-alt">' +
-  '<a href="https://private-user@action.example.com/private-path?private-query">private-body</a>';
+  '<a href="https://private-user@action.example.com/private-path?private-query">private-body</a>');
 
 test('failed RDAP output distinguishes discovery from registry without exposing exception text', async (t) => {
   let failDiscovery = true;
@@ -40,29 +44,25 @@ test('failed RDAP output distinguishes discovery from registry without exposing 
     }
     throw new Error('private-token-in-error', { cause: { code: 'ENOTFOUND' } });
   });
-  const directory = await loadBrandDirectory();
 
   for (const discoveryFailure of [true, false]) {
     failDiscovery = discoveryFailure;
-    const result = await analyzeEmail(new TextEncoder().encode(original), { network: { dns: true, rdap: true, ipRdap: true }, directory });
+    const result = await analyzeEmail(original, online);
     const output = formatAnalysis(result, { width: 100 });
     if (discoveryFailure) assert.match(output, /unavailable\/name_resolution at https:\/\/data\.iana\.org\/rdap\/dns\.json/);
     else assert.match(output, /unavailable\/name_resolution at https:\/\/registry\.example\/domain\//);
     assert.doesNotMatch(output, /private-token-in-error/);
     assert.doesNotMatch(JSON.stringify(analysisForModel(result)), /private-token-in-error|data\.iana\.org|registry\.example/);
     assert.equal(result.kind, 'analyzed');
-
-    if (result.kind === 'analyzed') {
-      assert.equal(result.routing.kind, 'assessment_required');
-      assert.ok(result.retries.some(({ previousResult }) => previousResult.kind === 'unavailable'
-        && previousResult.reason === 'name_resolution'));
-    }
+    assert.equal(result.routing.kind, 'assessment_required');
+    assert.ok(result.retries.some(({ previousResult }) => previousResult.kind === 'unavailable'
+      && previousResult.reason === 'name_resolution'));
   }
 });
 
 test('the automatic model projection excludes private headers, bodies, URLs and invalid identity text', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
-  const result = await analyzeEmail(new TextEncoder().encode(original), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory(), sourceNotes: [{
+  const result = await analyzeEmail(original, { ...online, sourceNotes: [{
     url: 'https://support.example.com/platforms', retrievedAt: '2026-09-22', displayedDate: null,
     claim: 'No desktop application.', providedBy: 'agent', sourceAuthority: 'claimed_official',
     relation: 'supports_concern', subjectHosts: ['action.example.com'], messageDateApplicability: 'unknown',
@@ -77,7 +77,7 @@ test('the automatic model projection excludes private headers, bodies, URLs and 
   assert.match(JSON.stringify(projection), /image_action_domain_difference/);
   assert.doesNotMatch(JSON.stringify(projection), /private-/);
   assert.equal(result.kind, 'analyzed');
-  if (result.kind === 'analyzed') assert.match(result.source.sha256 ?? '', /^[0-9a-f]{64}$/);
+  assert.match(result.source.sha256 ?? '', /^[0-9a-f]{64}$/);
 });
 
 test('projection prioritizes action/mail hosts and summarizes skipped checks while retaining found RDAP', async (t) => {
@@ -115,11 +115,11 @@ test('projection prioritizes action/mail hosts and summarizes skipped checks whi
     'DKIM-Signature: d=signing-example.net; s=test\r\nAuthentication-Results: mx.example; dkim=pass header.d=auth-example.com\r\n' +
     'Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n' + tracking +
     '\r\n--b\r\nContent-Type: text/html\r\n\r\n' + actions + '\r\n--b--\r\n';
-  const result = await analyzeEmail(new TextEncoder().encode(message), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
+  const result = await analyzeEmail(Buffer.from(message), online);
   const projection = analysisForModel(result);
   assert.equal(projection.kind, 'analyzed');
-  if (projection.kind !== 'analyzed') return;
   assert.equal(projection.hosts[0].role, 'action');
+  assert.equal(projection.findings.some(finding => finding.code === 'image_action_domain_difference'), false, 'images and links are in separate MIME parts');
 
   // Enough action occurrences may also fill the disclosure cap. Deduplication must retain each mail role.
   for (const role of ['from', 'return-path', 'signature', 'authentication']) assert.ok(projection.hosts.some((host) => host.role === role), role);
@@ -142,17 +142,15 @@ test('projection prioritizes action/mail hosts and summarizes skipped checks whi
   assert.match(displayed, /Example Network; range 8\.8\.8\.0 to 8\.8\.8\.255/);
   assert.match(displayed, /Source: https:\/\/registry\.example\/ip\/8\.8\.8\.8; retrieved/);
   failNetwork = true;
-  const single = await analyzeEmail(new TextEncoder().encode(original), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
+  const single = await analyzeEmail(original, online);
   assert.equal(single.kind, 'analyzed');
-  if (single.kind !== 'analyzed') return;
   assert.ok(single.reportingCandidates.some(({ provider }) => provider === 'Example registrar'));
   assert.ok(single.reportingCandidates.some(({ provider, serviceRole }) => provider === 'cloudflare' && serviceRole === 'dns'));
   const selected = analysisForModel(single);
   assert.equal(selected.kind, 'analyzed');
-  if (selected.kind !== 'analyzed') return;
   assert.ok(selected.checks.some(({ id, kind, httpStatus }) => id.startsWith('ip') && kind === 'http_error' && httpStatus === 503));
   assert.equal(selected.routing.kind, 'assessment_required');
-  if (selected.routing.kind === 'assessment_required') assert.ok(selected.routing.gaps.some(({ sourceId }) => sourceId.startsWith('ip')));
+  assert.ok(selected.routing.gaps.some(({ sourceId }) => sourceId.startsWith('ip')));
   assert.doesNotMatch(JSON.stringify(selected), /Example registrar|Example Network|abuse@registrar|serviceRole|reverse-proxy/);
   const rendered = formatAnalysis(single, { width: 100 });
   assert.match(rendered, /abuse@registrar\.example/);
@@ -165,9 +163,8 @@ test('projection prioritizes action/mail hosts and summarizes skipped checks whi
 test('authentication domains stay distinct and terminal escaping retains astral format characters', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   const text = 'Authentication-Results: mx.example; dkim=pass header.d=first.example.com; dkim=pass header.i=private-user@second.example.com\r\n\r\nBody';
-  const result = await analyzeEmail(new TextEncoder().encode(text), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
+  const result = await analyzeEmail(Buffer.from(text), online);
   assert.equal(result.kind, 'analyzed');
-  if (result.kind !== 'analyzed') return;
   assert.match(formatAnalysis(result, { width: 100 }), /DKIM=pass \(header.d domain=first.example.com\)/);
   assert.match(formatAnalysis(result, { width: 100 }), /DKIM=pass \(header.i domain=second.example.com\)/);
   assert.doesNotMatch(formatAnalysis(result, { width: 100 }), /private-user/);
@@ -176,7 +173,7 @@ test('authentication domains stay distinct and terminal escaping retains astral 
 });
 
 test('input failure projection also excludes source metadata', async () => {
-  const result = await analyzeEmail(new Uint8Array(), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
+  const result = await analyzeEmail(new Uint8Array(), online);
   assert.deepEqual(analysisForModel(result), { kind: 'input_failure', reason: 'input_limit' });
 });
 
@@ -193,8 +190,7 @@ test('demo summary and clean summary have stable plain text; formatting leaves m
 
     return new Response(null, { status: 404 });
   });
-  const directory = await loadBrandDirectory();
-  const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), { network: { dns: true, rdap: true, ipRdap: true }, directory });
+  const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), online);
   const before = JSON.stringify({ demo, packet: assessmentPacket(demo), model: analysisForModel(demo), evidence: assessmentEvidence(demo) });
   assert.equal(formatAnalysis(demo, { summary: true }), `WARNING: Likely phishing
 This Google SAML sign-in link is disguised and fills in an imitation of your
@@ -229,7 +225,7 @@ Omit --summary for recorded evidence, registrations and check limitations.
   assert.match(detailed, /\[finding0\] concern \/ invisible_character_stuffing/);
   assert.match(detailed, /Evidence: message\/p0\/header2/);
   assert.equal(JSON.stringify({ demo, packet: assessmentPacket(demo), model: analysisForModel(demo), evidence: assessmentEvidence(demo) }), before);
-  const clean = await analyzeEmail(new TextEncoder().encode('Subject: Hello\r\n\r\nHello'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
+  const clean = await analyzeEmail(Buffer.from('Subject: Hello\r\n\r\nHello'), online);
   assert.equal(formatAnalysis(clean, { summary: true }), `No warning signs found. This is not a safety verdict.
 No email link was opened.
 
@@ -239,12 +235,10 @@ Omit --summary for recorded evidence, registrations and check limitations.
 });
 
 test('incomplete checks, input failures, caps, unknown codes and finding limits stay visible', async () => {
-  const directory = await loadBrandDirectory();
-  const failed = await analyzeEmail(new Uint8Array(), { network: { dns: true, rdap: true, ipRdap: true }, directory });
+  const failed = await analyzeEmail(new Uint8Array(), online);
   assert.equal(formatAnalysis(failed), 'The message could not be analyzed.\nThe file is empty or exceeds the message size limit.\n');
-  const parsed = await analyzeEmail(new TextEncoder().encode('Subject: Hello\r\n\r\nHello'), { network: { dns: true, rdap: true, ipRdap: true }, directory });
-  const result = { ...parsed };
-  if (result.kind !== 'analyzed') assert.fail('Expected parsed fixture');
+  const result = { ...await analyzeEmail(Buffer.from('Subject: Hello\r\n\r\nHello'), online) };
+  assert.equal(result.kind, 'analyzed');
 
   for (const count of [0, 1, 3, 4]) {
     result.findings = Array.from({ length: count }, (_, index) => ({ kind: 'concern', code: 'toString', text: `Retained record ${index}`, evidenceIds: [`source${index}`] }));
@@ -309,23 +303,23 @@ test('wrapping respects visible widths and escapes terminal instructions before 
 test('quoted signals, partial subjects and authentication claims retain their qualifications', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   const subject = Buffer.from('Security ' + '\u180e'.repeat(150)).toString('base64');
-  const result = await analyzeEmail(new TextEncoder().encode(`Subject: =?utf-8?B?${subject}?= =?unsupported?B?AAAA?=\r\n`
+  const result = await analyzeEmail(Buffer.from(`Subject: =?utf-8?B?${subject}?= =?unsupported?B?AAAA?=\r\n`
     + 'Authentication-Results: receiver.example; dkim=pass\r\nContent-Type: text/html; charset=utf-8\r\n\r\n'
     + '<blockquote><script>alert(1)</script><a href="https://google.com/accounts/samlredirect?sso_profile=secret">Login</a></blockquote>'),
-  { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
+  online);
   const displayed = formatAnalysis(result);
   assert.match(displayed, /Only the\s+readable part was counted/);
   assert.match(displayed, /In quoted content:/);
   assert.match(displayed, /supplied header claim/);
   assert.doesNotMatch(displayed, /sso_profile=secret/);
-  if (result.kind !== 'analyzed') assert.fail('Expected parsed message');
+  assert.equal(result.kind, 'analyzed');
   assert.ok(result.findings.some(({ code, kind }) => code === 'html_script_construct' && kind === 'observation'));
 });
 
 test('domain evidence remains visible and style does not depend on the finding wording', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
-  const result = await analyzeEmail(new TextEncoder().encode(original), { network: { dns: true, rdap: true, ipRdap: true }, directory: await loadBrandDirectory() });
-  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
+  const result = await analyzeEmail(original, online);
+  assert.equal(result.kind, 'analyzed');
   const plain = formatAnalysis(result);
   assert.ok(plain.includes('\nWARNING: Suspicious email\n'));
   assert.match(plain, /image\.example\.org/);
@@ -340,13 +334,10 @@ test('domain evidence remains visible and style does not depend on the finding w
 
 test('offline disclosure survives empty plans, every text view and assessment projection', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected network'); });
-  const directory = await loadBrandDirectory();
-  const network = { dns: false, rdap: false, ipRdap: false };
-  const result = await analyzeEmail(Buffer.from('Subject: Hello\r\n\r\nHello'), { directory, network });
+  const result = await analyzeEmail(Buffer.from('Subject: Hello\r\n\r\nHello'), offline);
   assert.equal(result.kind, 'analyzed');
-  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
-  assert.deepEqual(result.lookupPermission, network);
+  assert.deepEqual(result.lookupPermission, offline.network);
   const disclosure = 'DNS, domain registration and IP registration lookups were switched off.';
   const firstLines = 'The checks that ran found no warning signs.\n' + disclosure + '\nThis is not a safety verdict.';
 
@@ -360,9 +351,9 @@ test('offline disclosure survives empty plans, every text view and assessment pr
   assert.deepEqual(assessmentPacket(result).assessmentEvidence, [{ id: 'lookup_permission', text: disclosure }]);
   const projection = analysisForModel(result);
   assert.equal('lookupPermission' in projection, false);
-  if (projection.kind !== 'analyzed') assert.fail('Expected projection');
+  assert.equal(projection.kind, 'analyzed');
   assert.deepEqual(projection.skippedChecks, []);
-  const failed = await analyzeEmail(new Uint8Array(), { directory, network });
+  const failed = await analyzeEmail(new Uint8Array(), offline);
   assert.equal(failed.kind, 'input_failure');
   assert.ok(formatAnalysis(failed).includes(disclosure));
   assert.equal(fetch.mock.callCount(), 0);
@@ -370,11 +361,8 @@ test('offline disclosure survives empty plans, every text view and assessment pr
 
 test('offline concerns, authentication claims and local gaps retain their meaning and citable limitation', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected network'); });
-  const directory = await loadBrandDirectory();
-  const network = { dns: false, rdap: false, ipRdap: false };
-  const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), { directory, network });
+  const demo = await analyzeEmail(await readFile(new URL('../../../assets/demo/demo.eml', import.meta.url)), offline);
   assert.equal(demo.kind, 'analyzed');
-  if (demo.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.ok(demo.findings.some(finding => finding.code === 'concealed_google_saml_recipient_lookalike'));
   assert.match(formatAnalysis(demo), /WARNING: Likely phishing/);
   const packet = assessmentPacket(demo);
@@ -383,16 +371,14 @@ test('offline concerns, authentication claims and local gaps retain their meanin
     evidence: [{ id: 'lookup_permission', role: 'context' }] }, packet.assessmentEvidence), /lookups\s+were switched off/);
 
   for (const [claim, kind] of [['pass', 'observation'], ['fail', 'concern']]) {
-    const result = await analyzeEmail(Buffer.from(`Authentication-Results: receiver.example; dkim=${claim} header.d=example.com\r\n\r\nHello`), { directory, network });
+    const result = await analyzeEmail(Buffer.from(`Authentication-Results: receiver.example; dkim=${claim} header.d=example.com\r\n\r\nHello`), offline);
     assert.equal(result.kind, 'analyzed');
-    if (result.kind !== 'analyzed') assert.fail('Expected analysis');
     assert.ok(result.findings.some(finding => finding.code === 'reported_authentication' && finding.kind === kind));
     assert.equal(result.routing.kind, claim === 'fail' ? 'assessment_required' : 'no_concerns_detected');
   }
 
-  const limited = await analyzeEmail(Buffer.from('Subject: =?unknown-charset?B?AAAA?=\r\n\r\nHello'), { directory, network });
+  const limited = await analyzeEmail(Buffer.from('Subject: =?unknown-charset?B?AAAA?=\r\n\r\nHello'), offline);
   assert.equal(limited.kind, 'analyzed');
-  if (limited.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.equal(limited.routing.kind, 'assessment_required');
   assert.match(formatAnalysis(limited), /Some checks could not finish/);
   assert.equal(fetch.mock.callCount(), 0);

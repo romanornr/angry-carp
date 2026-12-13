@@ -12,7 +12,6 @@ test('an unexpected transport denial is a material gap even for an image-only ho
     directory: await loadBrandDirectory(), network,
   });
   assert.equal(result.kind, 'analyzed');
-  if (result.kind !== 'analyzed') assert.fail('Expected analysis');
   assert.deepEqual(result.routing, { kind: 'no_concerns_detected' });
   const check = result.dns[0];
   check.result = await lookupDns(check.query, { network });

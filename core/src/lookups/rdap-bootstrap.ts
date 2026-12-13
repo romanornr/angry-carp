@@ -1,5 +1,5 @@
 /**
- * Shares IANA service-discovery downloads within one analysis run.
+ * Shares IANA service discovery within one analysis and queries the selected RDAP registry.
  * The file format is defined in RFC 9224:
  * https://www.rfc-editor.org/rfc/rfc9224.html#section-3
  *
@@ -9,13 +9,14 @@
  * - Each caller's signal cancels only its wait, because other callers may still need the download.
  * - Failed responses are removed, and expired responses cannot satisfy a later caller.
  *
- * The domain and IP modules select a service from the downloaded data.
+ * The domain and IP modules identify candidate services and validate registry records.
  * requestJson calculates how long the response can be reused.
  */
 import * as v from 'valibot';
-import { requestJson, type RequestFailure, type LookupPermission } from './request-json.ts';
+import { cancelled, requestJson, type RequestFailure, type LookupPermission } from './request-json.ts';
 
-type BootstrapUrl = `https://data.iana.org/rdap/${'dns' | 'ipv4' | 'ipv6'}.json`;
+type Registry = 'dns' | 'ipv4' | 'ipv6';
+type BootstrapUrl = `https://data.iana.org/rdap/${Registry}.json`;
 type Response = Awaited<ReturnType<typeof requestJson>>;
 const accept = 'application/rdap+json, application/json';
 
@@ -70,15 +71,11 @@ export function createRdapBootstrap(ownerSignal: AbortSignal, network: LookupPer
 }
 
 export type RdapOptions = { network: LookupPermission; signal?: AbortSignal; bootstrap?: ReturnType<typeof createRdapBootstrap> };
-export type RdapDiscovery = { sourceUrl: string; retrievedAt: string } | null;
+type Retrieval = { sourceUrl: string; retrievedAt: string };
 
-function cancelled(signal: AbortSignal): RequestFailure {
-  if (signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') {
-    return { kind: 'unavailable', reason: 'timeout' };
-  }
-
-  return { kind: 'unavailable', reason: 'cancelled' };
-}
+export type RdapResult<T> = Retrieval & { discovery: Retrieval | null } & (
+  | RequestFailure | { kind: 'not_found' } | { kind: 'no_service' } | T
+);
 
 function waitFor(pending: Promise<Response>, signal: AbortSignal): Promise<Response> {
   return new Promise((resolve) => {
@@ -91,4 +88,50 @@ function waitFor(pending: Promise<Response>, signal: AbortSignal): Promise<Respo
       else resolve(response);
     });
   });
+}
+
+export const domainSchema = v.pipe(
+  v.string(),
+  v.toLowerCase(),
+  v.maxLength(253),
+  v.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]+$/),
+  v.regex(/\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/),
+  v.brand('Domain'),
+);
+
+function isHttpsService(input: string): boolean {
+  const url = URL.parse(input);
+
+  return url !== null && url.protocol === 'https:' && !url.username && !url.password
+    && !url.port && !url.search && !url.hash && v.is(domainSchema, url.hostname);
+}
+
+export async function requestRdap<T extends v.GenericSchema>(options: RdapOptions, query: {
+  registry: Registry;
+  target: string;
+  schema: T;
+  select: (data: v.InferOutput<T>) => string[] | undefined;
+}): Promise<RdapResult<{ kind: 'received'; body: unknown }>> {
+  let signal = AbortSignal.timeout(15_000);
+  if (options.signal) signal = AbortSignal.any([signal, options.signal]);
+  const read = options.bootstrap ?? createRdapBootstrap(signal, options.network);
+  const bootstrapUrl: BootstrapUrl = `https://data.iana.org/rdap/${query.registry}.json`;
+  const lookupKind = query.registry === 'dns' ? 'rdap' : 'ipRdap';
+  const bootstrap = await read(bootstrapUrl, query.schema, signal, lookupKind);
+
+  if (bootstrap.kind !== 'received') {
+    return { sourceUrl: bootstrapUrl, retrievedAt: new Date().toISOString(), discovery: null, ...bootstrap };
+  }
+
+  const discovery = { sourceUrl: bootstrapUrl, retrievedAt: bootstrap.retrievedAt };
+  const baseUrl = query.select(bootstrap.body)?.find(isHttpsService);
+  if (!baseUrl) return { ...discovery, discovery, kind: 'no_service' };
+
+  const path = lookupKind === 'rdap' ? 'domain' : 'ip';
+  const sourceUrl = `${baseUrl.replace(/\/$/, '')}/${path}/${query.target}`;
+  const response = await requestJson({ url: sourceUrl, signal, accept, lookupKind, network: options.network });
+  const source = { sourceUrl, retrievedAt: new Date().toISOString(), discovery };
+  if (response.kind === 'http_error' && response.status === 404) return { ...source, kind: 'not_found' };
+  if (response.kind !== 'received') return { ...source, ...response };
+  return { ...source, kind: 'received', body: response.body };
 }

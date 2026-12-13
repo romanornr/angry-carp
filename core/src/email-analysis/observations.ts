@@ -23,11 +23,13 @@ import { domainSchema } from '../lookups/rdap.ts';
 import { ipAddressSchema } from '../lookups/ip-rdap.ts';
 import { inspectDefaultIgnorables } from '../unicode/inspect-default-ignorables.ts';
 import { inspectSignInLink } from '../link-inspection/inspect-sign-in-link.ts';
-import type { ParsedMessage } from './parse-message.ts';
+import { recipientFields, senderFields, type ParsedMessage } from './parse-message.ts';
 
 // IDNA conversion uses a URL host parser, which would otherwise discard a slash and its suffix.
 const observedDomainSchema = v.pipe(v.string(), v.maxLength(1024),
   v.regex(/^[^/\\:@?#%\s]+$/u), v.transform(domainToASCII), domainSchema);
+
+const senderRole = v.picklist(senderFields);
 
 export type HostObservation = {
   id: string;
@@ -66,25 +68,16 @@ export function observeMessage(message: ParsedMessage) {
   // Anchor text is null for links found in plain text, which have no anchor.
   const links: { id: string; context: HostObservation['context']; destination: { original: string; path: string; hostname: string; fragment: string; query: string };
     anchorText: { text: string; truncated: boolean } | null; result: ReturnType<typeof inspectSignInLink> }[] = [];
-  const recipients = new Map<string, { sourceId: string; address: string; domain: string }[]>();
-  const incompleteRecipients = new Set<string>();
+  const recipients = new Map<string, { entries: { sourceId: string; address: string; domain: string }[]; incomplete: boolean }>();
 
   for (const observed of message.messages) {
-    const entries: { sourceId: string; address: string; domain: string }[] = [];
-
-    for (const field of observed.addresses) {
-      if (!['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field)) continue;
-
-      if (field.result.kind !== 'parsed') {
-        incompleteRecipients.add(observed.id);
-        continue;
-      }
-
-      for (const mailbox of field.result.addresses) entries.push({ sourceId: `${observed.rootPartId}/header${field.headerIndex}`, address: mailbox.address, domain: mailbox.domain });
-    }
-
+    const fields = observed.addresses.filter(({ field }) => recipientFields.has(field));
+    const entries = fields.flatMap(({ headerIndex, result }) => {
+      if (result.kind !== 'parsed') return [];
+      return result.addresses.map(({ address, domain }) => ({ sourceId: `${observed.rootPartId}/header${headerIndex}`, address, domain }));
+    });
     if (entries.length > 32) gaps.push({ sourceId: observed.rootPartId, reason: 'recipient_comparison_limit' });
-    recipients.set(observed.id, entries.slice(0, 32));
+    recipients.set(observed.id, { entries: entries.slice(0, 32), incomplete: fields.some(({ result }) => result.kind !== 'parsed') });
 
     for (const subject of observed.subjects) {
       text.push({ sourceId: `${observed.rootPartId}/header${subject.headerIndex}`, field: 'subject',
@@ -92,26 +85,28 @@ export function observeMessage(message: ParsedMessage) {
     }
   }
 
-  function inspectLink(original: string, observation: Pick<HostObservation, 'id' | 'context' | 'messageId'>, anchorText: { text: string; truncated: boolean } | null) {
+  function inspectLink(original: string, { id, context, messageId }: Pick<HostObservation, 'id' | 'context' | 'messageId'>,
+    anchorText: typeof links[number]['anchorText'], parsed?: URL) {
     if (links.length >= 512) {
       if (!gaps.some(({ reason }) => reason === 'link_inspection_limit')) gaps.push({ sourceId: 'message', reason: 'link_inspection_limit' });
       return;
     }
 
-    const url = URL.parse(original, original.trimStart().startsWith('//') ? 'https://relative.invalid' : undefined);
+    const url = parsed ?? URL.parse(original, original.trimStart().startsWith('//') ? 'https://relative.invalid' : undefined);
     if (!url || !['https:', 'http:'].includes(url.protocol)) return;
-    const result = inspectSignInLink({ original, url, referenceIdentities: recipients.get(observation.messageId) ?? [] });
-    if (result.hintsOmitted) gaps.push({ sourceId: observation.id, reason: 'login_hint_limit' });
-    if (result.signIn.kind === 'microsoft_oauth' && result.signIn.scopesOmitted) gaps.push({ sourceId: observation.id, reason: 'oauth_scope_limit' });
+    const recipient = recipients.get(messageId);
+    const result = inspectSignInLink({ original, url, referenceIdentities: recipient?.entries ?? [] });
+    if (result.hintsOmitted) gaps.push({ sourceId: id, reason: 'login_hint_limit' });
+    if (result.signIn.kind === 'microsoft_oauth' && result.signIn.scopesOmitted) gaps.push({ sourceId: id, reason: 'oauth_scope_limit' });
 
-    if (observation.context === 'unmarked') {
-      if (result.recipientComparison === 'unavailable') gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_unavailable' });
+    if (context === 'unmarked') {
+      if (result.recipientComparison === 'unavailable') gaps.push({ sourceId: id, reason: 'recipient_comparison_unavailable' });
 
-      if (result.recipientComparison === 'attempted' && incompleteRecipients.has(observation.messageId)) {
-        gaps.push({ sourceId: observation.id, reason: 'recipient_comparison_incomplete' });
+      if (result.recipientComparison === 'attempted' && recipient?.incomplete) {
+        gaps.push({ sourceId: id, reason: 'recipient_comparison_incomplete' });
       }
     }
-    links.push({ id: observation.id, context: observation.context, destination: { original, path: url.pathname, hostname: url.hostname, fragment: url.hash.slice(1), query: url.search.slice(1) }, anchorText, result });
+    links.push({ id, context, destination: { original, path: url.pathname, hostname: url.hostname, fragment: url.hash.slice(1), query: url.search.slice(1) }, anchorText, result });
   }
 
   function add(observation: Omit<HostObservation, 'host'>, host: string) {
@@ -153,29 +148,24 @@ export function observeMessage(message: ParsedMessage) {
       }
 
       for (const occurrence of result.occurrences) {
-        const reference = occurrence.reference;
+        const { reference } = occurrence;
+        const id = `${part.id}/html${occurrence.id}`;
 
         if ((reference.kind !== 'web' && reference.kind !== 'scheme_relative') || !reference.hostname) {
-          gaps.push({ sourceId: `${part.id}/html${occurrence.id}`, reason: `unresolved_reference:${reference.kind}:${occurrence.kind}` });
+          gaps.push({ sourceId: id, reason: `unresolved_reference:${reference.kind}:${occurrence.kind}` });
           continue;
         }
 
-        let role: HostObservation['role'] = 'action';
-        let enclosingActionId: string | null = null;
-
-        if (occurrence.kind === 'image') {
-          role = 'image';
-          if (occurrence.enclosingAnchorId !== null) enclosingActionId = `${part.id}/html${occurrence.enclosingAnchorId}`;
-        }
-
-        let context: HostObservation['context'] = occurrence.quoteContext;
-        if (part.messageId !== 'message') context = 'embedded_message';
-        if (occurrence.kind === 'image' && occurrence.alt) names.push({ sourceId: `${part.id}/html${occurrence.id}`, value: occurrence.alt, context });
-        add({ id: `${part.id}/html${occurrence.id}`, sourceId: part.id, messageId: part.messageId,
-          role, context, enclosingActionId }, reference.hostname);
+        const context = part.messageId === 'message' ? occurrence.quoteContext : 'embedded_message';
+        const observation: Omit<HostObservation, 'host'> = {
+          id, sourceId: part.id, messageId: part.messageId, role: occurrence.kind === 'image' ? 'image' : 'action', context,
+          enclosingActionId: occurrence.kind === 'image' && occurrence.enclosingAnchorId !== null ? `${part.id}/html${occurrence.enclosingAnchorId}` : null,
+        };
+        if (occurrence.kind === 'image' && occurrence.alt) names.push({ sourceId: id, value: occurrence.alt, context });
+        add(observation, reference.hostname);
 
         if (reference.value !== null && occurrence.kind === 'anchor') {
-          inspectLink(reference.value, { id: `${part.id}/html${occurrence.id}`, messageId: part.messageId, context }, { text: occurrence.text, truncated: occurrence.textTruncated });
+          inspectLink(reference.value, observation, { text: occurrence.text, truncated: occurrence.textTruncated });
         }
       }
     } else {
@@ -192,9 +182,10 @@ export function observeMessage(message: ParsedMessage) {
         let context: HostObservation['context'] = 'unmarked';
         if (/^\s*>/.test(part.content.text.slice(lineStart, match.index))) context = 'marked_quote';
         if (part.messageId !== 'message') context = 'embedded_message';
-        add({ id: `${part.id}/text${match.index}`, sourceId: part.id, messageId: part.messageId,
-          role: 'text-reference', context, enclosingActionId: null }, url.hostname);
-        inspectLink(match[0], { id: `${part.id}/text${match.index}`, messageId: part.messageId, context }, null);
+        const observation = { id: `${part.id}/text${match.index}`, sourceId: part.id, messageId: part.messageId,
+          role: 'text-reference', context, enclosingActionId: null } as const;
+        add(observation, url.hostname);
+        inspectLink(match[0], observation, null, url);
       }
 
       gaps.push({ sourceId: part.id, reason: 'plain_text_link_and_quote_boundaries_heuristic' });
@@ -202,20 +193,19 @@ export function observeMessage(message: ParsedMessage) {
   }
 
   for (const observed of message.messages) {
-    let context: HostObservation['context'] = 'unmarked';
-    if (observed.id !== 'message') context = 'embedded_message';
+    const context = observed.id === 'message' ? 'unmarked' : 'embedded_message';
 
     for (const field of observed.addresses) {
       const sourceId = `${observed.rootPartId}/header${field.headerIndex}`;
       if (field.result.kind === 'null_reverse_path') continue;
 
       if (field.result.kind !== 'parsed') {
-        const recipient = ['to', 'cc', 'delivered-to', 'x-original-to'].includes(field.field);
+        const recipient = recipientFields.has(field.field);
         gaps.push({ sourceId, reason: recipient ? 'recipient_address_unparsed' : field.result.reason });
         continue;
       }
 
-      const role = v.safeParse(v.picklist(['from', 'sender', 'reply-to', 'return-path']), field.field);
+      const role = v.safeParse(senderRole, field.field);
       if (!role.success) continue;
       field.result.addresses.forEach((mailbox, index) => {
         add({ id: `${sourceId}/address${index}`, sourceId, messageId: observed.id, role: role.output, context, enclosingActionId: null }, mailbox.domain);
@@ -235,10 +225,8 @@ export function observeMessage(message: ParsedMessage) {
           if (!['header.d', 'header.i', 'smtp.mailfrom', 'smtp.helo'].includes(`${property.type}.${property.name}`)) continue;
           const host = authenticationIdentity(property.rawValue);
           if (!host) { gaps.push({ sourceId, reason: 'invalid_authentication_identity' }); continue; }
-          let role: HostObservation['role'] = 'authentication';
-          if (property.type === 'smtp' && property.name === 'mailfrom') role = 'mail-from';
-          add({ id: `${sourceId}/claim${index}/property${propertyIndex}`, sourceId, messageId: observed.id,
-            role, context, enclosingActionId: null }, host);
+          const role = property.type === 'smtp' && property.name === 'mailfrom' ? 'mail-from' : 'authentication';
+          add({ id: `${sourceId}/claim${index}/property${propertyIndex}`, sourceId, messageId: observed.id, role, context, enclosingActionId: null }, host);
         }
       }
     }
@@ -275,12 +263,16 @@ export function authenticationIdentity(raw: string): string | null {
   return null;
 }
 
+export function normalizeDnsName(name: string) {
+  return name.toLowerCase().replace(/\.$/, '');
+}
+
 // Registration lookups need the public registration domain. For paypal.github.io, that is github.io.
 // compareDomains includes private suffixes because it compares the tenant's name instead.
 export function classifyHost(input: string) {
   const ip = v.safeParse(ipAddressSchema, input.replace(/^\[|\]$/g, ''));
   if (ip.success) return { kind: 'ip_literal', address: ip.output } as const;
-  const host = v.safeParse(observedDomainSchema, input.toLowerCase().replace(/\.$/, ''));
+  const host = v.safeParse(observedDomainSchema, normalizeDnsName(input));
   if (!host.success) return { kind: 'invalid_host' } as const;
   const parsed = parseDomain(host.output, { allowPrivateDomains: false });
   const registration = v.safeParse(domainSchema, parsed.domain);

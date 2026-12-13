@@ -10,7 +10,6 @@ import type { MqlEvidence } from './protocol.ts';
 async function project(source: string, direction: MessageDirection = 'unknown') {
   const parsed = await parseMessage(Buffer.from(source), AbortSignal.timeout(5000));
   assert.equal(parsed.kind, 'parsed');
-  if (parsed.kind !== 'parsed') assert.fail('Expected parsed message');
 
   return projectMqlEvidence({ message: parsed.message, observations: observeMessage(parsed.message), direction });
 }

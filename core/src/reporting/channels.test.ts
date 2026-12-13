@@ -8,7 +8,6 @@ import { renderReportingChannels } from './render-channels.ts';
 test('selects the requested Cloudflare role across both catalogue records', () => {
   const registrar = findReportingChannels(v.parse(reportingQuerySchema, { provider: ' Cloudflare ', serviceRole: 'registrar' }));
   assert.equal(registrar.kind, 'listed');
-  if (registrar.kind !== 'listed') return;
   assert.deepEqual(registrar.references[0].channels, [
     { kind: 'form', url: 'https://abuse.cloudflare.com/', condition: 'Select Registrar when case RDAP identifies Cloudflare as the registrar.' },
     { kind: 'email', address: 'registrar-abuse@cloudflare.com', condition: 'Use only when case RDAP identifies Cloudflare as the registrar.' },
@@ -21,7 +20,6 @@ test('selects the requested Cloudflare role across both catalogue records', () =
   for (const serviceRole of ['dns', 'reverse-proxy', 'hosting']) {
     const result = findReportingChannels(v.parse(reportingQuerySchema, { provider: 'cloudflare', serviceRole }));
     assert.equal(result.kind, 'listed');
-    if (result.kind !== 'listed') continue;
     assert.equal(result.references.length, 1);
     assert.deepEqual(result.references[0].channels.map((channel) => channel.kind), ['form']);
     assert.match(result.references[0].channels[0].condition, /does not establish Workers\/Pages hosting/);
@@ -49,7 +47,6 @@ test('keeps unknown providers, unsupported roles, and RDAP fallback distinct', (
 test('preserves conditional and alternative channels without evaluating case evidence', () => {
   const result = findReportingChannels(v.parse(reportingQuerySchema, { provider: 'trustname', serviceRole: 'registrar' }));
   assert.equal(result.kind, 'listed');
-  if (result.kind !== 'listed') return;
   assert.deepEqual(result.references[0].channels, [
     { kind: 'email', address: 'abuse@trustname.com', condition: 'Use when this address is returned as the registrar abuse contact by case RDAP.' },
     { kind: 'instructions', url: 'https://trustname.com/article/202000025104', condition: 'The helpdesk form is an alternative and may be requested in a reply. Follow its category support-code instructions. This link is the instructions page, not the form endpoint.' },
@@ -58,7 +55,6 @@ test('preserves conditional and alternative channels without evaluating case evi
   for (const serviceRole of ['registrar', 'hosting']) {
     const hostinger = findReportingChannels(v.parse(reportingQuerySchema, { provider: 'hostinger', serviceRole }));
     assert.equal(hostinger.kind, 'listed');
-    if (hostinger.kind !== 'listed') continue;
     assert.match(hostinger.references[0].channels[0].condition, /role established by case evidence/);
   }
 });
@@ -67,13 +63,11 @@ test('returns independent data and leaves the caller query untouched', () => {
   const query = v.parse(reportingQuerySchema, { provider: 'resend', serviceRole: 'sending-platform' });
   const result = findReportingChannels(query);
   assert.equal(result.kind, 'listed');
-  if (result.kind !== 'listed') return;
   Object.assign(result.query, { provider: 'other' });
   Object.assign(result.references[0].channels[0], { condition: 'corrupted' });
   Object.assign(result.references[0].sources[0], { url: 'https://wrong.example' });
   const next = findReportingChannels(query);
   assert.equal(next.kind, 'listed');
-  if (next.kind !== 'listed') return;
   assert.equal(next.query.provider, 'resend');
   assert.match(next.references[0].channels[0].condition, /terms designate this support mailbox/);
   assert.equal(next.references[0].sources[0].url, 'https://resend.com/legal/terms-of-service');
