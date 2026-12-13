@@ -4,6 +4,7 @@ import * as v from 'valibot';
 import { ipAddressSchema, lookupIpRdap } from './ip-rdap.ts';
 
 const address = v.parse(ipAddressSchema, '192.0.2.129');
+const network = { dns: true, rdap: true, ipRdap: true };
 const bootstrapUrl = 'https://data.iana.org/rdap/ipv4.json';
 const sourceUrl = 'https://registry.example/ip/192.0.2.129';
 const directory = { services: [[['192.0.2.0/24'], ['https://registry.example/']]] };
@@ -22,24 +23,22 @@ test('normalizes bare addresses and rejects URLs, ports, CIDRs, zone IDs and mal
   }
 });
 
-test('selects the longest binary prefix and returns only a containing network with provenance', async (t) => {
-  for (const sample of [
-    { input: '192.0.2.129', expected: '192.0.2.129', family: 'v4', bits: 'ipv4',
-      prefix: '192.0.2.128/25', broad: '0.0.0.0/0', other: '192.0.2.0/25',
-      start: '192.0.2.128', end: '192.0.2.255' },
-    { input: '2001:0DB8:8000::1', expected: '2001:db8:8000::1', family: 'v6', bits: 'ipv6',
-      prefix: '2001:db8:8000::/33', broad: '2001:db8::/32', other: '2001:db8::/33',
-      start: '2001:db8:8000::', end: '2001:db8:ffff:ffff:ffff:ffff:ffff:ffff' },
-    { input: '::ffff:192.0.2.1', expected: '::ffff:c000:201', family: 'v6', bits: 'ipv6',
-      prefix: '::ffff:192.0.2.1/128', broad: '::/0', other: '2001:db8::/32',
-      start: '::ffff:c000:201', end: '::ffff:c000:201' },
-    { input: '192.0.2.129', expected: '192.0.2.129', family: 'v4', bits: 'ipv4',
-      prefix: '192.0.2.129/32', broad: '192.0.2.0/24', other: '192.0.2.128/32',
-      start: '192.0.2.129', end: '192.0.2.129' },
-  ]) {
-    const requests: string[] = [];
-    t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
-      requests.push(url);
+for (const sample of [
+  { input: '192.0.2.129', expected: '192.0.2.129', family: 'v4', bits: 'ipv4',
+    prefix: '192.0.2.128/25', broad: '0.0.0.0/0', other: '192.0.2.0/25',
+    start: '192.0.2.128', end: '192.0.2.255' },
+  { input: '2001:0DB8:8000::1', expected: '2001:db8:8000::1', family: 'v6', bits: 'ipv6',
+    prefix: '2001:db8:8000::/33', broad: '2001:db8::/32', other: '2001:db8::/33',
+    start: '2001:db8:8000::', end: '2001:db8:ffff:ffff:ffff:ffff:ffff:ffff' },
+  { input: '::ffff:192.0.2.1', expected: '::ffff:c000:201', family: 'v6', bits: 'ipv6',
+    prefix: '::ffff:192.0.2.1/128', broad: '::/0', other: '2001:db8::/32',
+    start: '::ffff:c000:201', end: '::ffff:c000:201' },
+  { input: '192.0.2.129', expected: '192.0.2.129', family: 'v4', bits: 'ipv4',
+    prefix: '192.0.2.129/32', broad: '192.0.2.0/24', other: '192.0.2.128/32',
+    start: '192.0.2.129', end: '192.0.2.129' },
+]) {
+  test(`selects the longest binary prefix ${sample.prefix} and retains the containing network's provenance`, async (t) => {
+    const fetch = t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
       assert.equal(options?.credentials, 'omit');
       assert.equal(options?.redirect, 'manual');
       assert.deepEqual(options?.headers, { accept: 'application/rdap+json, application/json' });
@@ -54,14 +53,17 @@ test('selects the longest binary prefix and returns only a containing network wi
       return Response.json({ ...record, ipVersion: sample.family, startAddress: sample.start, endAddress: sample.end,
         entities: [{ privateDetail: 'omitted' }], links: [{ href: 'https://candidate.example/' }] });
     });
-    const { retrievedAt, discovery, ...result } = await lookupIpRdap(v.parse(ipAddressSchema, sample.input), { network: { dns: true, rdap: true, ipRdap: true } });
+    const { retrievedAt, discovery, ...result } = await lookupIpRdap(v.parse(ipAddressSchema, sample.input), { network });
     assert.equal(Number.isFinite(Date.parse(retrievedAt)), true);
+    const requests = fetch.mock.calls.map(call => call.arguments[0]);
+    assert.equal(discovery?.sourceUrl, requests[0]);
+    assert.ok(discovery && Number.isFinite(Date.parse(discovery.retrievedAt)));
     assert.deepEqual(result, { queriedAddress: sample.expected, sourceUrl: `https://registry.example/ip/${sample.expected}`,
       kind: 'found', network: { startAddress: sample.start, endAddress: sample.end, ipVersion: sample.family,
         name: 'EXAMPLE-NET', handle: null, type: null, country: null } });
     assert.deepEqual(requests, [`https://data.iana.org/rdap/${sample.bits}.json`, result.sourceUrl]);
-  }
-});
+  });
+}
 
 test('keeps missing services, invalid records and transport failures distinct', async (t) => {
   let bootstrap: unknown = directory;
@@ -78,12 +80,12 @@ test('keeps missing services, invalid records and transport failures distinct', 
   for (const services of [[], [[['192.0.2.0/24'], ['http://registry.example/',
     'https://127.0.0.1/', 'https://user:secret@registry.example/', 'https://registry.example/?x=1']]]]) {
     bootstrap = { services };
-    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'no_service', sourceUrl: bootstrapUrl });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network }), { kind: 'no_service', sourceUrl: bootstrapUrl });
   }
 
   for (const prefix of ['192.0.2.0/33', '192.0.2.0/-1', '192.0.2.0/8junk', 'invalid/24', '2001:db8::/32']) {
     bootstrap = { services: [[[prefix], ['https://registry.example/']]] };
-    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'invalid_response' });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network }), { kind: 'unavailable', reason: 'invalid_response' });
   }
 
   bootstrap = directory;
@@ -95,17 +97,17 @@ test('keeps missing services, invalid records and transport failures distinct', 
     { objectClassName: 'domain' },
   ]) {
     response = Response.json(invalid);
-    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'invalid_response' });
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network }), { kind: 'unavailable', reason: 'invalid_response' });
   }
 
   for (const [status, expected] of [[404, { kind: 'not_found' }], [302, { kind: 'unavailable', reason: 'redirected' }],
-    [429, { kind: 'http_error', status: 429 }]] satisfies [number, object][]) {
+    [429, { kind: 'http_error', status: 429 }]] as const) {
     response = new Response(null, { status, headers: { location: 'https://candidate.example/' } });
-    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), expected);
+    assert.partialDeepStrictEqual(await lookupIpRdap(address, { network }), expected);
   }
 
   failRequest = true;
-  assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: { dns: true, rdap: true, ipRdap: true } }), { kind: 'unavailable', reason: 'request_failed' });
+  assert.partialDeepStrictEqual(await lookupIpRdap(address, { network }), { kind: 'unavailable', reason: 'request_failed' });
 });
 
 test('denied IP registration retains discovery endpoint and never fetches', async (t) => {

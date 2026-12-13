@@ -50,7 +50,6 @@ test('shared analyzer evaluates unchanged rules with the real binary and preserv
   assert.deepEqual(result.routing, baseline.routing);
   assert.deepEqual(result.findings, baseline.findings);
   assert.equal(result.mqlEvaluation.kind, 'evaluated');
-  if (result.mqlEvaluation.kind !== 'evaluated') assert.fail(JSON.stringify(result.mqlEvaluation));
   const report = result.mqlEvaluation.report;
   assert.deepEqual(report.results.map(({ kind }) => kind).sort(), ['match', 'no_match', 'no_match', 'no_match', 'no_match', 'no_match']);
   const match = report.results.find(({ kind }) => kind === 'match');

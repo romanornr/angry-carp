@@ -10,13 +10,13 @@ test('invalid raw UTF-8 and malformed encoded words retain boundaries and readab
   const first = await parseMessage(bytes, signal);
   const again = await parseMessage(bytes, signal);
   assert.deepEqual(again, first);
-  if (first.kind !== 'parsed') assert.fail('Expected parse');
+  assert.equal(first.kind, 'parsed');
   assert.deepEqual(first.message.messages[0].subjects, [{ headerIndex: 0, text: 'Goog\u034fle \uFFFD rest' }]);
   assert.deepEqual(first.message.limitations, [{ sourceId: 'message/p0/header0', reason: 'subject_decoding_incomplete' }]);
 
   for (const subject of ['=?UTF-8?Q?=ZZ?= =?UTF-8?Q?Goog=CD=8Fle?=', '=?UTF-8?Q?unterminated Goog\u034fle']) {
     const result = await parseMessage(Buffer.from(`Subject: ${subject}\r\n\r\nNews`), signal);
-    if (result.kind !== 'parsed') assert.fail('Expected parse');
+    assert.equal(result.kind, 'parsed');
     assert.match(result.message.messages[0].subjects[0].text, /Goog\u034fle/);
     assert.deepEqual(result.message.limitations, [{ sourceId: 'message/p0/header0', reason: 'subject_decoding_incomplete' }]);
   }
@@ -40,7 +40,6 @@ Content-Type: text/html; charset=utf-8
 --b--
 `), signal);
   assert.equal(result.kind, 'parsed');
-  if (result.kind !== 'parsed') return;
   assert.deepEqual(result.message.messages[0].authentication.map(({ result }) => result.kind), ['reported_results', 'unparsed']);
   assert.equal(result.message.authenticationProvenance, 'unverified');
   assert.equal(result.message.verification, 'not_performed');
@@ -75,7 +74,6 @@ Nested text
 --b--
 `), signal);
   assert.equal(result.kind, 'parsed');
-  if (result.kind !== 'parsed') return;
   assert.deepEqual(result.message.parts[1].content, { kind: 'unavailable', reason: 'invalid_or_unsupported_charset' });
   assert.deepEqual(result.message.parts[2].content, { kind: 'attachment', decodedBytes: 3 });
   assert.equal(result.message.parts[2].filename, 'test.bin');
@@ -97,7 +95,6 @@ test('depth-limited content does not consume the independent attachment budget',
     'y'.repeat(2 * 1024 * 1024) + '\n--b--\n';
   const result = await parseMessage(encode(input), signal);
   assert.equal(result.kind, 'parsed');
-  if (result.kind !== 'parsed') return;
   assert.ok(result.message.limitations.some(({ reason }) => reason === 'embedded_depth_limit'));
   assert.deepEqual(result.message.parts.find(({ filename }) => filename === 'sibling.bin')?.content,
     { kind: 'attachment', decodedBytes: 2 * 1024 * 1024 });
@@ -106,7 +103,7 @@ test('depth-limited content does not consume the independent attachment budget',
 test('an empty reverse path is retained without a malformed-address claim', async () => {
   const result = await parseMessage(encode('Return-Path: <>\n\nbody'), signal);
   assert.equal(result.kind, 'parsed');
-  if (result.kind === 'parsed') assert.deepEqual(result.message.messages[0].addresses[0].result, { kind: 'null_reverse_path' });
+  assert.deepEqual(result.message.messages[0].addresses[0].result, { kind: 'null_reverse_path' });
 });
 
 test('cancelling inside embedded parsing stays observable and settles owned streams', async (t) => {
@@ -129,7 +126,7 @@ test('cancelling inside embedded parsing stays observable and settles owned stre
   });
   const result = await parseMessage(encode('Content-Type: message/rfc822\n\nFrom: nested@example.org\n\nbody'), controller.signal);
   assert.equal(result.kind, 'parsed');
-  if (result.kind === 'parsed') assert.deepEqual(result.message.parts[0].content, { kind: 'unavailable', reason: 'cancelled' });
+  assert.deepEqual(result.message.parts[0].content, { kind: 'unavailable', reason: 'cancelled' });
   assert.equal(streams.size, 2);
   assert.ok([...streams].every((stream) => stream.destroyed));
 });

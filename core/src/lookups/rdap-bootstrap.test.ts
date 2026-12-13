@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import * as v from 'valibot';
 import { createRdapBootstrap, domainSchema, lookupRdap } from './rdap.ts';
 import { ipAddressSchema, lookupIpRdap } from './ip-rdap.ts';
@@ -12,28 +12,38 @@ const record = { objectClassName: 'domain', ldhName: 'example.com' };
 const epoch = Date.parse('2026-09-23T00:00:00Z');
 const headers = { date: new Date(epoch).toUTCString(), 'cache-control': 'max-age=60' };
 
-test('concurrent and subsequent lookups reuse fresh discovery; registry records remain live', async (t) => {
-  t.mock.method(Date, 'now', () => epoch);
-  const calls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    calls.push(url);
-    if (url === bootstrapUrl) return Response.json(directory, { headers });
-    assert.ok(url.startsWith('https://registry.example/domain/'));
+function sharedLookups(signal = new AbortController().signal) {
+  return { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+}
 
-    return Response.json({ ...record, ldhName: url.split('/').at(-1) });
-  });
-  const signal = new AbortController().signal;
-  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+function mockRegistry(t: TestContext) {
+  t.mock.method(Date, 'now', () => epoch);
+
+  return t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === bootstrapUrl) return Response.json(directory, { headers });
+    if (url.endsWith('/ipv4.json')) return Response.json({ services: [[['192.0.2.0/24', '8.0.0.0/8'], ['https://registry.example/']]] }, { headers });
+    if (url.endsWith('/ipv6.json')) return Response.json({ services: [[['2001:db8::/32'], ['https://registry.example/']]] }, { headers });
+    const target = url.split('/').at(-1);
+    if (url.startsWith('https://registry.example/domain/')) return Response.json({ ...record, ldhName: target });
+    assert.ok(url.startsWith('https://registry.example/ip/'));
+
+    return Response.json({ objectClassName: 'ip network', startAddress: target, endAddress: target, ipVersion: target?.includes(':') ? 'v6' : 'v4' });
+  }).mock;
+}
+
+test('concurrent and subsequent lookups reuse fresh discovery; registry records remain live', async (t) => {
+  const fetch = mockRegistry(t);
+  const options = sharedLookups();
   const results = await Promise.all([lookupRdap(domain, options), lookupRdap(v.parse(domainSchema, 'other.com'), options)]);
   results.push(await lookupRdap(domain, options));
   assert.deepEqual(results.map(({ kind }) => kind), ['found', 'found', 'found']);
-  assert.equal(calls.filter((url) => url === bootstrapUrl).length, 1);
-  assert.equal(calls.length, 4);
+  assert.equal(fetch.calls.filter(call => call.arguments[0] === bootstrapUrl).length, 1);
+  assert.equal(fetch.callCount(), 4);
 
   for (const result of results) assert.deepEqual(result.discovery, { sourceUrl: bootstrapUrl, retrievedAt: new Date(epoch).toISOString() });
 
-  await lookupRdap(domain, { network, signal, bootstrap: createRdapBootstrap(signal, network) });
-  assert.equal(calls.filter((url) => url === bootstrapUrl).length, 2, 'another run owns another cache');
+  await lookupRdap(domain, sharedLookups(options.signal));
+  assert.equal(fetch.calls.filter(call => call.arguments[0] === bootstrapUrl).length, 2, 'another run owns another cache');
 });
 
 test('HTTP freshness bounds reuse, including age, no-store and concurrent uncacheable responses', async (t) => {
@@ -63,8 +73,7 @@ test('HTTP freshness bounds reuse, including age, no-store and concurrent uncach
     now = epoch;
     responseHeaders = sample.fields;
     bootstrapRequests = 0;
-    const signal = new AbortController().signal;
-    const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+    const options = sharedLookups();
     assert.equal((await lookupRdap(domain, options)).kind, 'found');
     now += sample.advance;
     assert.equal((await lookupRdap(domain, options)).kind, 'found');
@@ -73,8 +82,7 @@ test('HTTP freshness bounds reuse, including age, no-store and concurrent uncach
 
   bootstrapRequests = 0;
   responseHeaders = { ...headers, 'cache-control': 'no-store' };
-  const signal = new AbortController().signal;
-  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+  const options = sharedLookups();
   await Promise.all([lookupRdap(domain, options), lookupRdap(domain, options), lookupRdap(domain, options)]);
   assert.equal(bootstrapRequests, 3);
 });
@@ -100,8 +108,7 @@ test('failed or invalid discovery never poisons subsequent calls', async (t) => 
     [() => new Response(null, { status: 429 }), null],
   ] satisfies [() => Response, string | null][]) {
     requests = 0;
-    const signal = new AbortController().signal;
-    const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+    const options = sharedLookups();
     reply = failure;
     const failed = await lookupRdap(domain, options);
     if (reason) assert.partialDeepStrictEqual(failed, { kind: 'unavailable', reason, sourceUrl: bootstrapUrl });
@@ -113,10 +120,9 @@ test('failed or invalid discovery never poisons subsequent calls', async (t) => 
   }
 });
 
-test('a cancelled waiter does not cancel siblings; owner cancellation settles the transport', async (t) => {
-  t.mock.method(Date, 'now', () => epoch);
-
-  for (const cancelOwner of [false, true]) {
+for (const cancelOwner of [false, true]) {
+  test(`a cancelled waiter preserves siblings unless the owner cancels (cancelOwner=${cancelOwner})`, async (t) => {
+    t.mock.method(Date, 'now', () => epoch);
     const owner = new AbortController();
     const caller = new AbortController();
     const started = Promise.withResolvers<void>();
@@ -148,11 +154,11 @@ test('a cancelled waiter does not cancel siblings; owner cancellation settles th
       assert.equal((await second).kind, 'found');
     }
     assert.equal(requests, 1);
-  }
-});
+  });
+}
 
-test('discovery failure after the last waiter aborts is evicted before the next attempt', async (t) => {
-  for (const invalidBody of [false, true]) {
+for (const invalidBody of [false, true]) {
+  test(`discovery failure after the last waiter aborts is evicted (invalidBody=${invalidBody})`, async (t) => {
     const owner = new AbortController();
     const caller = new AbortController();
     const release = Promise.withResolvers<Response>();
@@ -172,48 +178,30 @@ test('discovery failure after the last waiter aborts is evicted before the next 
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal((await lookupRdap(domain, { network, signal: owner.signal, bootstrap })).kind, 'found');
     assert.equal(requests, 2);
-  }
-});
+  });
+}
 
 test('no-service results retain the actual discovery retrieval time on reuse', async (t) => {
   t.mock.method(Date, 'now', () => epoch);
-  let requests = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    requests++;
-
-    return Response.json({ services: [] }, { headers });
-  });
-  const signal = new AbortController().signal;
-  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ services: [] }, { headers }));
+  const options = sharedLookups();
   await lookupRdap(domain, options);
   const result = await lookupRdap(domain, options);
   assert.equal(result.kind, 'no_service');
   assert.equal(result.retrievedAt, new Date(epoch).toISOString());
-  assert.equal(requests, 1);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test('IPv4 and IPv6 discovery stay separate while each family is reused', async (t) => {
-  t.mock.method(Date, 'now', () => epoch);
-  const calls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    calls.push(url);
-    if (url.endsWith('/ipv4.json')) return Response.json({ services: [[['192.0.2.0/24'], ['https://registry.example/']]] }, { headers });
-    if (url.endsWith('/ipv6.json')) return Response.json({ services: [[['2001:db8::/32'], ['https://registry.example/']]] }, { headers });
-    assert.ok(url.startsWith('https://registry.example/ip/'));
-    const address = url.split('/').at(-1);
-    let ipVersion = 'v4';
-    if (address?.includes(':')) ipVersion = 'v6';
-    return Response.json({ objectClassName: 'ip network', startAddress: address, endAddress: address, ipVersion });
-  });
-  const signal = new AbortController().signal;
-  const options = { network, signal, bootstrap: createRdapBootstrap(signal, network) };
+  const fetch = mockRegistry(t);
+  const options = sharedLookups();
 
   for (const address of ['192.0.2.1', '2001:db8::1', '192.0.2.2', '2001:db8::2']) {
     assert.equal((await lookupIpRdap(v.parse(ipAddressSchema, address), options)).kind, 'found');
   }
 
-  assert.equal(calls.filter((url) => url.startsWith('https://data.iana.org/')).length, 2);
-  assert.equal(calls.length, 6);
+  assert.equal(fetch.calls.filter(call => String(call.arguments[0]).startsWith('https://data.iana.org/')).length, 2);
+  assert.equal(fetch.callCount(), 6);
 });
 
 test('bootstrap applies the initiating lookup permission independently for domain and IP discovery', async (t) => {
@@ -230,21 +218,12 @@ test('bootstrap applies the initiating lookup permission independently for domai
 });
 
 test('domain and IP registry guards still deny requests after reusable discovery', async (t) => {
-  t.mock.method(Date, 'now', () => epoch);
-  const calls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    calls.push(url);
-    if (url.endsWith('/dns.json')) return Response.json(directory, { headers });
-    if (url.endsWith('/ipv4.json')) return Response.json({ services: [[['8.0.0.0/8'], ['https://registry.example/']]] }, { headers });
-    if (url.includes('/domain/')) return Response.json(record);
-    return Response.json({ objectClassName: 'ip network', startAddress: '8.0.0.0', endAddress: '8.255.255.255', ipVersion: 'v4' });
-  });
-  const signal = new AbortController().signal;
-  const bootstrap = createRdapBootstrap(signal, network);
+  const fetch = mockRegistry(t);
+  const { bootstrap } = sharedLookups();
   const address = v.parse(ipAddressSchema, '8.8.8.8');
   assert.equal((await lookupRdap(domain, { network, bootstrap })).kind, 'found');
   assert.equal((await lookupIpRdap(address, { network, bootstrap })).kind, 'found');
-  calls.length = 0;
+  fetch.resetCalls();
   const denied = { dns: true, rdap: false, ipRdap: false };
   assert.partialDeepStrictEqual(await lookupRdap(domain, { network: denied, bootstrap }), {
     kind: 'unavailable', reason: 'permission_denied', sourceUrl: 'https://registry.example/domain/example.com',
@@ -252,5 +231,5 @@ test('domain and IP registry guards still deny requests after reusable discovery
   assert.partialDeepStrictEqual(await lookupIpRdap(address, { network: denied, bootstrap }), {
     kind: 'unavailable', reason: 'permission_denied', sourceUrl: 'https://registry.example/ip/8.8.8.8',
   });
-  assert.deepEqual(calls, []);
+  assert.equal(fetch.callCount(), 0);
 });

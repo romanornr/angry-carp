@@ -13,7 +13,7 @@
  */
 import * as v from 'valibot';
 import { findReportingChannels, reportingQuerySchema } from '../reporting/channels.ts';
-import { authenticationIdentity } from './observations.ts';
+import { authenticationIdentity, normalizeDnsName } from './observations.ts';
 import type { AnalysisEvidence } from './analyze-email.ts';
 
 type ReportingCandidate = {
@@ -61,7 +61,7 @@ export function deriveReportingCandidates(evidence: AnalysisEvidence,
   }
 
   const cloudflareDns = evidence.dns.filter((lookup) => lookup.query.type === 'NS' && lookup.result.kind === 'answered'
-    && lookup.result.answers.some((answer) => answer.type === 'NS' && answer.name.toLowerCase().replace(/\.$/, '') === lookup.query.name && /(?:^|\.)ns\.cloudflare\.com\.?$/i.test(answer.data)));
+    && lookup.result.answers.some((answer) => answer.type === 'NS' && normalizeDnsName(answer.name) === lookup.query.name && /(?:^|\.)ns\.cloudflare\.com\.?$/i.test(answer.data)));
 
   for (const lookup of cloudflareDns) {
     const [first, ...rest] = subjects(lookup.sourceIds);
@@ -112,10 +112,10 @@ export function deriveReportingCandidates(evidence: AnalysisEvidence,
 
   for (const host of mailFromHosts) {
     const mx = evidence.dns.find((lookup) => lookup.query.name === host && lookup.query.type === 'MX'
-      && lookup.result.kind === 'answered' && lookup.result.answers.some((answer) => answer.type === 'MX' && answer.name.toLowerCase().replace(/\.$/, '') === host
+      && lookup.result.kind === 'answered' && lookup.result.answers.some((answer) => answer.type === 'MX' && normalizeDnsName(answer.name) === host
         && /^\d+\s+feedback-smtp\.[a-z0-9-]+\.amazonses\.com\.?$/i.test(answer.data)));
     const txt = evidence.dns.find((lookup) => lookup.query.name === host && lookup.query.type === 'TXT'
-      && lookup.result.kind === 'answered' && lookup.result.answers.some((answer) => answer.type === 'TXT' && answer.name.toLowerCase().replace(/\.$/, '') === host
+      && lookup.result.kind === 'answered' && lookup.result.answers.some((answer) => answer.type === 'TXT' && normalizeDnsName(answer.name) === host
         && /^"?v=spf1(?:[\s"])/i.test(answer.data) && /(?:^|[\s"])include:amazonses\.com(?:[\s"]|$)/i.test(answer.data)));
     if (mx && txt) resendDns.push(mx.id, txt.id);
   }

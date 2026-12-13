@@ -4,6 +4,7 @@ import * as v from 'valibot';
 import { dnsQuerySchema, lookupDns } from './dns.ts';
 
 const query = v.parse(dnsQuerySchema, { name: 'EXAMPLE.COM', type: 'A' });
+const network = { dns: true, rdap: true, ipRdap: true };
 const sourceUrl = 'https://cloudflare-dns.com/dns-query?name=example.com&type=A';
 const record = {
   Status: 0,
@@ -15,27 +16,25 @@ const record = {
   ],
 };
 
-test('returns the complete answer chain with provenance through the fixed resolver', async (t) => {
-  const requests: { url: string; options: RequestInit | undefined }[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string, options?: RequestInit) => {
-    requests.push({ url, options });
+const answers = [
+  { name: 'example.com.', type: 'CNAME', ttl: 300, data: 'edge.example.net.' },
+  { name: 'edge.example.net.', type: 'A', ttl: 60, data: '192.0.2.1' },
+];
 
-    return Response.json(record);
-  });
-  const { retrievedAt, ...result } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+test('returns the complete answer chain with provenance through the fixed resolver', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(record));
+  const { retrievedAt, ...result } = await lookupDns(query, { network });
   assert.equal(Number.isFinite(Date.parse(retrievedAt)), true);
   assert.deepEqual(result, {
     query: { name: 'example.com', type: 'A' }, sourceUrl, kind: 'answered',
-    rcode: 'NOERROR', truncated: false,
-    answers: [
-      { name: 'example.com.', type: 'CNAME', ttl: 300, data: 'edge.example.net.' },
-      { name: 'edge.example.net.', type: 'A', ttl: 60, data: '192.0.2.1' },
-    ],
+    rcode: 'NOERROR', truncated: false, answers,
   });
-  assert.deepEqual(requests.map(({ url }) => url), [sourceUrl]);
-  assert.deepEqual(requests[0].options?.headers, { accept: 'application/dns-json' });
-  assert.equal(requests[0].options?.credentials, 'omit');
-  assert.equal(requests[0].options?.redirect, 'manual');
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, options] = fetch.mock.calls[0].arguments;
+  assert.equal(url, sourceUrl);
+  assert.deepEqual(options?.headers, { accept: 'application/dns-json' });
+  assert.equal(options?.credentials, 'omit');
+  assert.equal(options?.redirect, 'manual');
 });
 
 test('accepts DKIM query names and preserves TXT quoting', async (t) => {
@@ -45,7 +44,7 @@ test('accepts DKIM query names and preserves TXT quoting', async (t) => {
     Question: [{ name: 'resend._domainkey.example.com.', type: 16 }],
     Answer: [{ name: 'resend._domainkey.example.com.', type: 16, TTL: 600, data: '"v=DKIM1;" "p=public-key"' }],
   }));
-  const { retrievedAt, ...result } = await lookupDns(dkim, { network: { dns: true, rdap: true, ipRdap: true } });
+  const { retrievedAt, ...result } = await lookupDns(dkim, { network });
   assert.deepEqual(result, {
     query: { name: 'resend._domainkey.example.com', type: 'TXT' },
     sourceUrl: 'https://cloudflare-dns.com/dns-query?name=resend._domainkey.example.com&type=TXT',
@@ -72,45 +71,36 @@ test('distinguishes no records, DNS failures, unknown codes, and partial answers
 
   for (const [status, rcode] of [[0, 'NOERROR'], [3, 'NXDOMAIN'], [2, 'SERVFAIL'], [5, 'REFUSED'], [23, 'RCODE_23']]) {
     reply = { Status: status, TC: false, Question: record.Question };
-    const { retrievedAt, ...result } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+    const { retrievedAt, ...result } = await lookupDns(query, { network });
     assert.deepEqual(result, { query, sourceUrl, kind: 'answered', rcode, truncated: false, answers: [] });
   }
 
   reply = { ...record, TC: true };
-  const result = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+  const result = await lookupDns(query, { network });
   assert.equal(result.kind, 'answered');
-  if (result.kind !== 'answered') assert.fail('Expected partial DNS response');
   assert.equal(result.truncated, true);
-  assert.deepEqual(result.answers, [
-    { name: 'example.com.', type: 'CNAME', ttl: 300, data: 'edge.example.net.' },
-    { name: 'edge.example.net.', type: 'A', ttl: 60, data: '192.0.2.1' },
-  ]);
+  assert.deepEqual(result.answers, answers);
 });
 
 test('rejects mismatched and oversized resolver data rather than inventing observations', async (t) => {
   let reply: unknown;
   t.mock.method(globalThis, 'fetch', async () => Response.json(reply));
 
-  for (reply of [
-    {},
-    { ...record, Question: [{ name: 'other.example.', type: 1 }] },
-    { ...record, Question: [{ name: 'example.com.', type: 28 }] },
-  ]) {
-    const { retrievedAt, ...result } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
-    assert.deepEqual(result, { query, sourceUrl, kind: 'unavailable', reason: 'invalid_response' });
-  }
-
-  for (reply of [
-    { ...record, Answer: Array(21).fill(record.Answer[0]) },
-    { ...record, Answer: [{ ...record.Answer[0], data: 'x'.repeat(4097) }] },
-  ]) {
-    const { retrievedAt, ...result } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
-    assert.deepEqual(result, { query, sourceUrl, kind: 'unavailable', reason: 'response_too_large' });
+  for (const [data, reason] of [
+    [{}, 'invalid_response'],
+    [{ ...record, Question: [{ name: 'other.example.', type: 1 }] }, 'invalid_response'],
+    [{ ...record, Question: [{ name: 'example.com.', type: 28 }] }, 'invalid_response'],
+    [{ ...record, Answer: Array(21).fill(record.Answer[0]) }, 'response_too_large'],
+    [{ ...record, Answer: [{ ...record.Answer[0], data: 'x'.repeat(4097) }] }, 'response_too_large'],
+  ] as const) {
+    reply = data;
+    const { retrievedAt, ...result } = await lookupDns(query, { network });
+    assert.deepEqual(result, { query, sourceUrl, kind: 'unavailable', reason });
   }
 
   reply = { ...record, Answer: [{ name: 'example.com.', type: 65280, TTL: 0, data: 'opaque' }] };
-  const result = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
-  if (result.kind !== 'answered') assert.fail('Expected unknown record type to be preserved');
+  const result = await lookupDns(query, { network });
+  assert.equal(result.kind, 'answered');
   assert.deepEqual(result.answers, [{ name: 'example.com.', type: 'TYPE65280', ttl: 0, data: 'opaque' }]);
 });
 
@@ -118,17 +108,17 @@ test('keeps transport failures safe and treats a retry as a fresh lookup', async
   const fetch = t.mock.method(globalThis, 'fetch', async () => {
     throw new Error('private runtime details');
   });
-  const { retrievedAt, ...failed } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+  const { retrievedAt, ...failed } = await lookupDns(query, { network });
   assert.deepEqual(failed, { query, sourceUrl, kind: 'unavailable', reason: 'request_failed' });
 
   fetch.mock.mockImplementation(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } }));
-  const { retrievedAt: redirectTime, ...redirect } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+  const { retrievedAt: redirectTime, ...redirect } = await lookupDns(query, { network });
   assert.deepEqual(redirect, { query, sourceUrl, kind: 'unavailable', reason: 'redirected' });
 
   fetch.mock.mockImplementation(async () => Response.json(record));
-  assert.equal((await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } })).kind, 'answered');
+  assert.equal((await lookupDns(query, { network })).kind, 'answered');
   fetch.mock.mockImplementation(async () => Response.json({ ...record, Answer: [] }));
-  const { retrievedAt: retryTime, ...retry } = await lookupDns(query, { network: { dns: true, rdap: true, ipRdap: true } });
+  const { retrievedAt: retryTime, ...retry } = await lookupDns(query, { network });
   assert.deepEqual(retry, { query, sourceUrl, kind: 'answered', rcode: 'NOERROR', truncated: false, answers: [] });
 });
 

@@ -13,22 +13,9 @@
  * The findings module decides whether a resource concern makes the registrar a reporting candidate.
  */
 import * as v from 'valibot';
-import { requestJson, type RequestFailure } from './request-json.ts';
-import { createRdapBootstrap, type RdapOptions, type RdapDiscovery } from './rdap-bootstrap.ts';
+import { requestRdap, type domainSchema, type RdapOptions, type RdapResult } from './rdap-bootstrap.ts';
 export type { RequestFailure } from './request-json.ts';
-export { createRdapBootstrap, type RdapOptions } from './rdap-bootstrap.ts';
-
-const bootstrapUrl = 'https://data.iana.org/rdap/dns.json';
-const accept = 'application/rdap+json, application/json';
-
-export const domainSchema = v.pipe(
-  v.string(),
-  v.toLowerCase(),
-  v.maxLength(253),
-  v.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]+$/),
-  v.regex(/\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/),
-  v.brand('Domain'),
-);
+export { createRdapBootstrap, domainSchema, type RdapOptions } from './rdap-bootstrap.ts';
 
 const bootstrapSchema = v.object({
   services: v.array(v.tuple([v.array(v.string()), v.array(v.string())])),
@@ -59,49 +46,26 @@ const recordSchema = v.object({
 
 type Domain = v.InferOutput<typeof domainSchema>;
 
-type RdapLookup = {
-  queriedDomain: Domain;
-  sourceUrl: string;
-  retrievedAt: string;
-  discovery: RdapDiscovery;
-} & (
-  | RequestFailure
-  | { kind: 'not_found' }
-  | { kind: 'no_service' }
-  | {
-    kind: 'found';
-    status: string[];
-    events: v.InferOutput<typeof recordSchema>['events'];
-    registrars: { name: string | null; ianaId: string | null; abuseEmails: string[] }[];
-  }
-);
+type RdapLookup = { queriedDomain: Domain } & RdapResult<{
+  kind: 'found';
+  status: string[];
+  events: v.InferOutput<typeof recordSchema>['events'];
+  registrars: { name: string | null; ianaId: string | null; abuseEmails: string[] }[];
+}>;
 
 /** Queries public RDAP services, without authentication, redirects, or referral requests. */
 export async function lookupRdap(queriedDomain: Domain, options: RdapOptions): Promise<RdapLookup> {
-  let signal = AbortSignal.timeout(15_000);
-  if (options.signal) signal = AbortSignal.any([signal, options.signal]);
-  const readBootstrap = options.bootstrap ?? createRdapBootstrap(signal, options.network);
-  const bootstrap = await readBootstrap(bootstrapUrl, bootstrapSchema, signal, 'rdap');
-  const discovery = { queriedDomain, sourceUrl: bootstrapUrl, retrievedAt: new Date().toISOString(), discovery: null };
-  if (bootstrap.kind !== 'received') return { ...discovery, ...bootstrap };
-  const selectedDiscovery = { sourceUrl: bootstrapUrl, retrievedAt: bootstrap.retrievedAt };
-
-  // RFC 9224 selects the longest matching label suffix, not the website's URL.
-  const service = bootstrap.body.services
-    .flatMap(([suffixes, urls]) => suffixes.map((suffix) => ({ suffix, urls })))
-    .filter(({ suffix }) => queriedDomain.endsWith(`.${suffix}`))
-    .sort((a, b) => b.suffix.length - a.suffix.length)[0];
-  const baseUrl = service?.urls.find(isHttpsService);
-  if (!baseUrl) return { ...discovery, ...selectedDiscovery, discovery: selectedDiscovery, kind: 'no_service' };
-
-  const sourceUrl = `${baseUrl.replace(/\/$/, '')}/domain/${queriedDomain}`;
-  const response = await requestJson({ url: sourceUrl, signal, accept, lookupKind: 'rdap', network: options.network });
-  const source = { queriedDomain, sourceUrl, retrievedAt: new Date().toISOString(),
-    discovery: selectedDiscovery };
-  if (response.kind === 'http_error' && response.status === 404) return { ...source, kind: 'not_found' };
-  if (response.kind !== 'received') return { ...source, ...response };
-
-  const record = v.safeParse(recordSchema, response.body);
+  const response = await requestRdap(options, {
+    registry: 'dns', target: queriedDomain, schema: bootstrapSchema,
+    select: ({ services }) => services
+      .flatMap(([suffixes, urls]) => suffixes.map((suffix) => ({ suffix, urls })))
+      .filter(({ suffix }) => queriedDomain.endsWith(`.${suffix}`))
+      .sort((a, b) => b.suffix.length - a.suffix.length)[0]?.urls,
+  });
+  if (response.kind !== 'received') return { queriedDomain, ...response };
+  const { kind, body, ...metadata } = response;
+  const source = { queriedDomain, ...metadata };
+  const record = v.safeParse(recordSchema, body);
 
   if (!record.success || record.output.ldhName.toLowerCase() !== queriedDomain) {
     return { ...source, kind: 'unavailable', reason: 'invalid_response' };
@@ -138,21 +102,9 @@ export async function lookupRdap(queriedDomain: Domain, options: RdapOptions): P
   };
 }
 
-function isHttpsService(input: string): boolean {
-  const url = URL.parse(input);
-
-  return url !== null && url.protocol === 'https:' && !url.username && !url.password
-    && !url.port && !url.search && !url.hash && v.is(domainSchema, url.hostname);
-}
-
 function cardValues(contact: v.InferOutput<typeof contactSchema>, name: string): string[] {
-  const values: string[] = [];
-
-  for (const [property, , type, value] of contact.vcardArray?.[1] ?? []) {
-    if (property === name && type === 'text' && typeof value === 'string') {
-      values.push(value);
-    }
-  }
-
-  return values;
+  return (contact.vcardArray?.[1] ?? []).flatMap(([property, , type, value]) => {
+    if (property === name && type === 'text' && typeof value === 'string') return [value];
+    return [];
+  });
 }
