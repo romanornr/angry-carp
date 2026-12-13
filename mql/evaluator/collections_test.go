@@ -1,12 +1,10 @@
 package evaluator_test
 
 import (
-	"context"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/romanornr/angry-carp/mql/evaluator"
@@ -46,27 +44,9 @@ func TestNestedQueryPredicates(t *testing.T) {
 				"body.links":                          present(tc.links, "body"),
 			})
 
-			var wg sync.WaitGroup
-			for range 5 {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
-
-					got := result.Outcome()
-					if got.Kind() != tc.want {
-						t.Errorf("got %#v, want %s", got, tc.want)
-						return
-					}
-
-					if match, ok := got.(evaluator.Matched); ok {
-						if len(match.Witnesses) != 1 || !reflect.DeepEqual(match.Witnesses[0].EvidenceIDs, []string{"yes"}) {
-							t.Errorf("witnesses: %#v", match.Witnesses)
-						}
-					}
-				}()
-			}
-			wg.Wait()
+			concurrently(5, func() {
+				checkLink(t, p, message, tc.want, "yes")
+			})
 		})
 	}
 }
@@ -80,43 +60,31 @@ func TestCollectionNullAndRequirements(t *testing.T) {
 		{map[string]any{"state": "absent", "evidence_ids": []string{"body"}}, "match"},
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, "incomplete"},
 	} {
-		result, _ := compile(t, `length(body.links) == 0`).Evaluate(context.Background(), evidence(t, map[string]any{"body.links": tc.state}), evaluator.MessageCostLimit)
-
-		got := result.Outcome()
-		if got.Kind() != tc.want {
-			t.Fatalf("got %#v, want %s", got, tc.want)
-		}
+		message := evidence(t, map[string]any{"body.links": tc.state})
+		checkKind(t, compile(t, "length(body.links) == 0"), message, tc.want)
 	}
 
 	p := compile(t, `true or any(body.links, any(keys(.href_url.query_params_decoded), strings.icontains(., recipients.to[0].email.email)))`)
 	if !reflect.DeepEqual(p.Requirements().Fields, []string{"body.links", "body.links[].href_url.query_params_decoded", "recipients.to[0].email.email"}) {
 		t.Fatalf("requirements: %#v", p.Requirements())
 	}
-	result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
-
-	got := result.Outcome()
-	if got.Kind() != "incomplete" {
-		t.Fatalf("dead branch lost prerequisites: %#v", got)
-	}
+	checkKind(t, p, evaluator.Evidence{}, "incomplete")
 }
 
 func TestQueryMapAbsenceAndKeyCount(t *testing.T) {
+	query := present([]any{map[string]any{"key": "x", "values": []string{"one", "two"}}, map[string]any{"key": "y", "values": []string{"three"}}}, "link")
+
 	for _, tc := range []struct {
 		query        any
 		source, want string
 	}{
-		{present([]any{map[string]any{"key": "x", "values": []string{"one", "two"}}, map[string]any{"key": "y", "values": []string{"three"}}}, "link"), `length(keys(.href_url.query_params_decoded)) == 2`, "match"},
-		{present([]any{map[string]any{"key": "x", "values": []string{"one", "two"}}, map[string]any{"key": "y", "values": []string{"three"}}}, "link"), `length(flatten(values(.href_url.query_params_decoded))) == 3`, "match"},
+		{query, `length(keys(.href_url.query_params_decoded)) == 2`, "match"},
+		{query, `length(flatten(values(.href_url.query_params_decoded))) == 3`, "match"},
 		{map[string]any{"state": "absent", "evidence_ids": []string{"link"}}, `length(keys(.href_url.query_params_decoded)) == 0`, "match"},
 		{map[string]any{"state": "unavailable", "reason": "parse_failed"}, `length(keys(.href_url.query_params_decoded)) == 0`, "incomplete"},
 	} {
 		message := evidence(t, map[string]any{"body.links": present([]any{map[string]any{"evidence_id": "link", "fields": map[string]any{"href_url.query_params_decoded": tc.query}}}, "body")})
-		result, _ := compile(t, `any(body.links, `+tc.source+`)`).Evaluate(context.Background(), message, evaluator.MessageCostLimit)
-
-		got := result.Outcome()
-		if got.Kind() != tc.want {
-			t.Fatalf("%s: got %#v, want %s", tc.source, got, tc.want)
-		}
+		checkKind(t, compile(t, "any(body.links, "+tc.source+")"), message, tc.want)
 	}
 }
 
@@ -127,16 +95,11 @@ func TestNestedCollectionCostLimit(t *testing.T) {
 	}
 	message := evidence(t, map[string]any{"body.links": present(entries, "body")})
 	p := compile(t, `any(body.links, any(flatten(values(.href_url.query_params_decoded)), strings.icontains(., '`+strings.Repeat("missing-", 75)+`')))`)
-	result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
-
-	got := result.Outcome()
-	if got.Kind() != "evaluation_error" {
-		t.Fatalf("nested work escaped budget: %#v", got)
-	}
+	checkKind(t, p, message, "evaluation_error")
 }
 
 func TestRejectUnsupportedCollectionExpressions(t *testing.T) {
-	for _, source := range []string{
+	checkUnsupported(t, []string{
 		`recipients.to[1].email.domain.valid`,
 		`recipients.to[0].email.email <= 'x'`,
 		`recipients.to[0].email.email <= null`,
@@ -148,10 +111,5 @@ func TestRejectUnsupportedCollectionExpressions(t *testing.T) {
 		`any(body.links, any(body.links, true))`,
 		`any(body.links, flatten(keys(.href_url.query_params_decoded)))`,
 		`9223372036854775808 <= 2`,
-	} {
-		p, err := compileSource(source)
-		if p != nil || err == nil || err.Code == "compiler_error" {
-			t.Fatalf("%s: program=%v diagnostic=%v", source, p, err)
-		}
-	}
+	})
 }

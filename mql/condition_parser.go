@@ -63,6 +63,7 @@ func ParseCondition(source string) (root Expression, failure *Diagnostic) {
 		b.fail(0, "unsupported_syntax", "source must be valid UTF-8")
 	}
 
+	b.offsets = make([]int, 0, len(source)+1)
 	for offset := range source {
 		b.offsets = append(b.offsets, offset)
 	}
@@ -160,22 +161,17 @@ func (l *nestingListener) ExitEveryRule(ctx antlr.ParserRuleContext) {
 }
 
 func (b *syntaxBuilder) disjunction(ctx syntax.IDisjunctionContext) Expression {
-	parts := ctx.AllConjunction()
-
-	result := b.conjunction(parts[0])
-	for _, part := range parts[1:] {
-		result = Binary{Node{result.Position()}, "or", result, b.conjunction(part)}
-	}
-
-	return result
+	return foldBinary(ctx.AllConjunction(), "or", b.conjunction)
 }
 
 func (b *syntaxBuilder) conjunction(ctx syntax.IConjunctionContext) Expression {
-	parts := ctx.AllNegation()
+	return foldBinary(ctx.AllNegation(), "and", b.negation)
+}
 
-	result := b.negation(parts[0])
+func foldBinary[T any](parts []T, op string, build func(T) Expression) Expression {
+	result := build(parts[0])
 	for _, part := range parts[1:] {
-		result = Binary{Node{result.Position()}, "and", result, b.negation(part)}
+		result = Binary{Node{result.Position()}, op, result, build(part)}
 	}
 
 	return result
@@ -188,34 +184,26 @@ func (b *syntaxBuilder) negation(ctx syntax.INegationContext) Expression {
 	comparison := ctx.Comparison()
 
 	left := b.primary(comparison.Primary(0))
-	if comparison.IS() != nil {
-		op := "is null"
-		if comparison.NOT() != nil {
-			op = "is not null"
-		}
+	// Only the operator is a direct terminal of comparison.
+	// Joining its tokens preserves multiword operators across whitespace and comments.
+	var words []string
 
-		return Unary{Node{left.Position()}, op, left}
+	for _, child := range comparison.GetChildren() {
+		if token, ok := child.(antlr.TerminalNode); ok {
+			words = append(words, token.GetText())
+		}
 	}
 
+	if len(words) == 0 {
+		return left
+	}
+
+	op := strings.Join(words, " ")
 	if right := comparison.Primary(1); right != nil {
-		op := "=="
-
-		switch {
-		case comparison.LESS_EQUAL() != nil:
-			op = "<="
-		case comparison.NOT_EQUAL() != nil:
-			op = "!="
-		case comparison.IN() != nil:
-			op = "in"
-			if comparison.NOT() != nil {
-				op = "not in"
-			}
-		}
-
 		return Binary{Node{left.Position()}, op, left, b.primary(right)}
 	}
 
-	return left
+	return Unary{Node{left.Position()}, op, left}
 }
 
 func (b *syntaxBuilder) primary(ctx syntax.IPrimaryContext) Expression {

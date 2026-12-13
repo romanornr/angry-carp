@@ -34,6 +34,92 @@ func compile(t *testing.T, source string) *evaluator.Program {
 	return p
 }
 
+func fixtureProgram(t *testing.T, folder, file string) *evaluator.Program {
+	t.Helper()
+
+	data, err := os.ReadFile("../testdata/" + folder + "/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rule, diagnostic := mql.ParseRule(data, "1f95e6d8e2f3153707b451812502741acbb4fe9b", file)
+	if diagnostic != nil {
+		t.Fatal(diagnostic)
+	}
+
+	program, diagnostic := evaluator.Compile(rule)
+	if diagnostic != nil {
+		t.Fatal(diagnostic)
+	}
+
+	return program
+}
+
+func checkKind(t *testing.T, p *evaluator.Program, message evaluator.Evidence, want string) evaluator.Outcome {
+	t.Helper()
+
+	result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
+
+	got := result.Outcome()
+	if got.Kind() != want {
+		t.Errorf("%s: got %#v, want %s", p.Rule().Source, got, want)
+	}
+
+	return got
+}
+
+func checkLink(t *testing.T, p *evaluator.Program, message evaluator.Evidence, want, id string) {
+	t.Helper()
+
+	got := checkKind(t, p, message, want)
+	if want != "match" {
+		return
+	}
+
+	match, ok := got.(evaluator.Matched)
+
+	witnesses := []evaluator.Witness{{SourceOffset: strings.Index(p.Rule().Source, "any("), EvidenceIDs: []string{id}}}
+	if !ok || !match.WitnessesComplete || !reflect.DeepEqual(match.Witnesses, witnesses) {
+		t.Errorf("%s: got %#v, want witnesses %#v", p.Rule().Source, got, witnesses)
+	}
+}
+
+type expressionCase struct{ source, want string }
+
+func checkExpressions(t *testing.T, cases []expressionCase) {
+	t.Helper()
+
+	for _, tc := range cases {
+		t.Run(tc.source, func(t *testing.T) {
+			checkKind(t, compile(t, tc.source), evaluator.Evidence{}, tc.want)
+		})
+	}
+}
+
+func checkUnsupported(t *testing.T, sources []string) {
+	t.Helper()
+
+	for _, source := range sources {
+		p, diagnostic := compileSource(source)
+		if p != nil || diagnostic == nil || diagnostic.Code != "unsupported_rule" {
+			t.Fatalf("%q: program=%v diagnostic=%v", source, p, diagnostic)
+		}
+	}
+}
+
+func concurrently(count int, check func()) {
+	var wg sync.WaitGroup
+
+	for range count {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			check()
+		}()
+	}
+	wg.Wait()
+}
+
 func present(value any, id string) map[string]any {
 	return map[string]any{"state": "present", "value": value, "evidence_ids": []string{id}}
 }
@@ -63,7 +149,7 @@ func link(id, host, path, url string) map[string]any {
 }
 
 func TestDocumentedNullSemantics(t *testing.T) {
-	cases := []struct{ source, want string }{
+	checkExpressions(t, []expressionCase{
 		{"true and true", "match"}, {"true and false", "no_match"}, {"true and null", "null"},
 		{"false and true", "no_match"}, {"false and false", "no_match"}, {"false and null", "no_match"},
 		{"null and true", "null"}, {"null and false", "no_match"}, {"null and null", "null"},
@@ -76,19 +162,11 @@ func TestDocumentedNullSemantics(t *testing.T) {
 		{"'ripple.com' not in ('ripple.com', 'ripplejobs.co.uk')", "no_match"},
 		{"null not in ('ripple.com', 'ripplejobs.co.uk')", "null"},
 		{"false or true and false", "no_match"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.source, func(t *testing.T) {
-			result, _ := compile(t, tc.source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
-			if result.Outcome().Kind() != tc.want {
-				t.Fatalf("got %#v; want %s", result, tc.want)
-			}
-		})
-	}
+	})
 }
 
 func TestLiteralPatternSemantics(t *testing.T) {
-	cases := []struct{ source, want string }{
+	checkExpressions(t, []expressionCase{
 		{`strings.ends_with('personCC:', 'cc:', 'CC:')`, "match"},
 		{`strings.ends_with('personCc:', 'cc:', 'CC:')`, "no_match"},
 		{`strings.contains('abc', null, 'b')`, "match"},
@@ -103,15 +181,7 @@ func TestLiteralPatternSemantics(t *testing.T) {
 		{`strings.contains('it''s // not a comment', 'it''s')`, "match"},
 		{`strings.contains("a\"b", '"')`, "match"},
 		{"strings.contains // a comment\n('abc', 'b')", "match"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.source, func(t *testing.T) {
-			result, _ := compile(t, tc.source).Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
-			if result.Outcome().Kind() != tc.want {
-				t.Fatalf("got %#v; want %s", result.Outcome(), tc.want)
-			}
-		})
-	}
+	})
 }
 
 func TestCompleteUpstreamRules(t *testing.T) {
@@ -129,31 +199,15 @@ func TestCompleteUpstreamRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.file, func(t *testing.T) {
-			data, err := os.ReadFile("../testdata/upstream/" + tc.file)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			rule, diagnostic := mql.ParseRule(data, "1f95e6d8e2f3153707b451812502741acbb4fe9b", tc.file)
-			if diagnostic != nil {
-				t.Fatal(diagnostic)
-			}
-
-			p, diagnostic := evaluator.Compile(rule)
-			if diagnostic != nil {
-				t.Fatal(diagnostic)
-			}
+			p := fixtureProgram(t, "upstream", tc.file)
 			fields := map[string]any{"type.inbound": present(true, "acquisition"), "sender.display_name": present(tc.name, "from"),
 				"sender.email.domain.root_domain": present(tc.root, "from"), "body.links": present(tc.links, "body")}
-			result, _ := p.Evaluate(context.Background(), evidence(t, fields), evaluator.MessageCostLimit)
 
-			matched, ok := result.Outcome().(evaluator.Matched)
-			if !ok {
-				t.Fatalf("positive: %#v", result.Outcome())
-			}
-
-			if len(tc.links) > 0 && !reflect.DeepEqual(matched.Witnesses, []evaluator.Witness{{SourceOffset: strings.Index(p.Rule().Source, "any("), EvidenceIDs: []string{"link1"}}}) {
-				t.Fatalf("witnesses: %#v", matched.Witnesses)
+			message := evidence(t, fields)
+			if len(tc.links) > 0 {
+				checkLink(t, p, message, "match", "link1")
+			} else {
+				checkKind(t, p, message, "match")
 			}
 
 			if tc.negativeRoot != "" {
@@ -164,10 +218,7 @@ func TestCompleteUpstreamRules(t *testing.T) {
 				fields["body.links"] = present([]any{link("benign", "example.org", "/invoice.html", "https://example.org/invoice.html")}, "body")
 			}
 
-			negative, _ := p.Evaluate(context.Background(), evidence(t, fields), evaluator.MessageCostLimit)
-			if negative.Outcome().Kind() != "no_match" {
-				t.Fatalf("negative/exclusion: %#v", negative.Outcome())
-			}
+			checkKind(t, p, evidence(t, fields), "no_match")
 		})
 	}
 }
@@ -187,21 +238,13 @@ func TestAbsentUnavailableAndLinkWitnesses(t *testing.T) {
 		{map[string]any{"body.links": present([]any{map[string]any{"evidence_id": "link0", "fields": map[string]any{"href_url.path": map[string]any{"state": "absent"}}}}, "body")}, "no_match"},
 	}
 	for _, tc := range cases {
-		result, _ := p.Evaluate(context.Background(), evidence(t, tc.fields), evaluator.MessageCostLimit)
-		if result.Outcome().Kind() != tc.want {
-			t.Fatalf("got %#v; want %s", result.Outcome(), tc.want)
-		}
+		checkKind(t, p, evidence(t, tc.fields), tc.want)
 	}
 	message := evidence(t, map[string]any{"body.links": present([]any{
 		link("benign", "example.org", "/news", "https://example.org/news"),
 		link("matched", "example.org", "/invoice", "https://example.org/invoice"),
 	}, "body")})
-	result, _ := p.Evaluate(context.Background(), message, evaluator.MessageCostLimit)
-
-	matched, ok := result.Outcome().(evaluator.Matched)
-	if !ok || !reflect.DeepEqual(matched.Witnesses, []evaluator.Witness{{SourceOffset: 0, EvidenceIDs: []string{"matched"}}}) {
-		t.Fatalf("got %#v", result.Outcome())
-	}
+	checkLink(t, p, message, "match", "matched")
 
 	missingDirection, _ := compile(t, "type.inbound").Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
 	if !reflect.DeepEqual(missingDirection.Outcome(), evaluator.Incomplete{Missing: []evaluator.MissingField{{Field: "type.inbound", Reason: "not_supplied"}}}) {
@@ -210,7 +253,7 @@ func TestAbsentUnavailableAndLinkWitnesses(t *testing.T) {
 }
 
 func TestUnsupportedRulesAndPositions(t *testing.T) {
-	cases := []string{
+	checkUnsupported(t, []string{
 		"strings.contains(('a' == null), 'x')", "('a' == null) == 'x'",
 		"strings.contains(null, 'x') in ('a', 'b')", "true or strings.contains(('a' == null), 'x')",
 		"true or unknown.field == 'x'",
@@ -218,17 +261,26 @@ func TestUnsupportedRulesAndPositions(t *testing.T) {
 		"any(body.links, any(body.links, true))", "strings.contains(sender.display_name, sender.email.domain.domain)",
 		"strings.contains(true, 'x')", "regex.imatch('x', '[')", "'x' and true", "strings.contains('x')",
 		"null == body.links", "true and ('a', 'b')",
-	}
-	for _, source := range cases {
-		p, err := compileSource(source)
-		if p != nil || err == nil || err.Code != "unsupported_rule" {
-			t.Fatalf("%q: program=%v diagnostic=%v", source, p, err)
-		}
-	}
+	})
 
 	_, diagnostic := compileSource("true\nand unknown.field")
 	if diagnostic == nil || diagnostic.Line != 2 || diagnostic.Column != 5 || diagnostic.Offset != 9 {
 		t.Fatalf("%#v", diagnostic)
+	}
+}
+
+func TestCallDiagnosticsCheckArityBeforeArguments(t *testing.T) {
+	for _, tc := range []struct{ source, want string }{
+		{"any(unknown.field)", "any requires an array and predicate"},
+		{"length(unknown.field, true)", "collection function requires one argument"},
+		{"strings.scan_base64(unknown.field, true)", "scan_base64 supports only its default options"},
+		{"strings.contains(unknown.field)", "function requires a source and 1 to 32 patterns"},
+		{"unknown.fn(unknown.field)", "unsupported function: unknown.fn"},
+	} {
+		p, diagnostic := compileSource(tc.source)
+		if p != nil || diagnostic == nil || diagnostic.Code != "unsupported_rule" || diagnostic.Offset != 0 || diagnostic.Message != tc.want {
+			t.Errorf("%s: got %#v, want %s at the call", tc.source, diagnostic, tc.want)
+		}
 	}
 }
 
@@ -257,9 +309,7 @@ func TestEvidenceBoundaryRejectsContradictions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if result, _ := compile(t, "type.inbound").Evaluate(context.Background(), message, evaluator.MessageCostLimit); result.Outcome().Kind() != "no_match" {
-		t.Fatalf("%#v", result.Outcome())
-	}
+	checkKind(t, compile(t, "type.inbound"), message, "no_match")
 }
 
 func TestCancellationBudgetAndReuse(t *testing.T) {
@@ -277,18 +327,9 @@ func TestCancellationBudgetAndReuse(t *testing.T) {
 		t.Fatalf("budget: %#v", result.Outcome())
 	}
 
-	var wg sync.WaitGroup
-	for i := 0; i < 20; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-
-			if r, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit); r.Outcome().Kind() != "match" {
-				t.Errorf("reuse: %#v", r.Outcome())
-			}
-		}()
-	}
-	wg.Wait()
+	concurrently(20, func() {
+		checkKind(t, p, evaluator.Evidence{}, "match")
+	})
 }
 
 func TestUninitializedResultCannotBeSerialized(t *testing.T) {
@@ -305,18 +346,14 @@ func TestNestedBooleanComparisonsDoNotExpandTheGeneratedProgram(t *testing.T) {
 
 	program := compile(t, source)
 	for _, tc := range []struct {
-		value any
+		field any
 		want  string
-	}{{true, "match"}, {false, "no_match"}} {
-		result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": present(tc.value, "direction")}), evaluator.MessageCostLimit)
-		if result.Outcome().Kind() != tc.want {
-			t.Fatalf("got %#v, want %s", result.Outcome(), tc.want)
-		}
-	}
-
-	result, _ := program.Evaluate(context.Background(), evidence(t, map[string]any{"type.inbound": map[string]any{"state": "absent", "evidence_ids": []string{"direction"}}}), evaluator.MessageCostLimit)
-	if result.Outcome().Kind() != "null" {
-		t.Fatalf("lost null through nested comparison: %#v", result.Outcome())
+	}{
+		{present(true, "direction"), "match"},
+		{present(false, "direction"), "no_match"},
+		{map[string]any{"state": "absent", "evidence_ids": []string{"direction"}}, "null"},
+	} {
+		checkKind(t, program, evidence(t, map[string]any{"type.inbound": tc.field}), tc.want)
 	}
 }
 
@@ -399,10 +436,7 @@ func TestPatternFunctionsReproduceSublime(t *testing.T) {
 				t.Fatal(diagnostic)
 			}
 
-			result, _ := p.Evaluate(context.Background(), evaluator.Evidence{}, evaluator.MessageCostLimit)
-			if got := result.Outcome().Kind(); got != outcomes[tc.Result] {
-				t.Fatalf("got %s, Sublime returned %v", got, tc.Result)
-			}
+			checkKind(t, p, evaluator.Evidence{}, outcomes[tc.Result])
 		})
 	}
 }

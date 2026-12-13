@@ -4,42 +4,36 @@ import { reduceUrlForDisclosure, type RecipientIdentity, type ReducedUrl, type U
 
 const recipients: readonly RecipientIdentity[] = [{ address: 'jane.doe@example.com', displayName: 'Jane Doe' }];
 
-for (const segment of [
+function expectPathCut(input: string, identities: readonly RecipientIdentity[], cause: 'identifier' | 'random', segmentIndex = 0, url = 'https://phish.example/') {
+  assert.deepEqual(reduceUrlForDisclosure(input, identities), { kind: 'disclosable', url, cuts: [{ kind: 'path_cut', cause, segmentIndex }] }, input);
+}
+
+const identifying = [
   'jane.doe@example.com', 'JANE.DOE@EXAMPLE.COM', 'jane.doe%40example.com',
   'jane.doe%2540example.com', '%256a%2561%256e%2565%252e%2564%256f%2565%2540example.com',
   'jane.doe', 'prefix-jane.doe-suffix', 'jane-doe', 'JaneDoe', 'jane_doe', 'jane+doe', 'jane%20doe',
   'jane%2520doe', 'bad%escape-%6a%61%6e%65.doe', '%ff%6a%61%6e%65.doe',
-]) {
-  test(`cuts the first identifying path segment: ${segment}`, () => {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/login/${segment}/next`, recipients), {
-      kind: 'disclosable', url: 'https://phish.example/login/',
-      cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 1 }],
-    });
-  });
-}
-
-for (const segment of [
+];
+const random = [
   'amFuZS5kb2VAZXhhbXBsZS5jb20=', // Standard base64 of jane.doe@example.com.
   'amFuZS5kb2VAZXhhbXBsZS5jb20', // URL-safe base64 without padding.
   '6a616e652e646f65406578616d706c652e636f6d',
   'xICcxSqs', '%78%49%43%63%78%53%71%73',
   'abcdefab-abcd-abcd-abcd-abcdefabcdef', 'abcdefabcdefabcd', 'ABCDEFABCDEFABCD',
   '123456', 'invoice-123456-paid', 'abcdefg1', 'aBcDefgh', 'abcde_1=', 'ab-cd+1~',
-]) {
-  test(`cuts the first random-looking path segment: ${segment}`, () => {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/login/${segment}/next`, recipients), {
-      kind: 'disclosable', url: 'https://phish.example/login/',
-      cuts: [{ kind: 'path_cut', cause: 'random', segmentIndex: 1 }],
+];
+
+for (const [cause, samples] of [['identifier', identifying], ['random', random]] as const) {
+  for (const segment of samples) {
+    test(`cuts the first ${cause === 'identifier' ? 'identifying' : 'random-looking'} path segment: ${segment}`, () => {
+      expectPathCut(`https://phish.example/login/${segment}/next`, recipients, cause, 1, 'https://phish.example/login/');
     });
-  });
+  }
 }
 
 test('recognizes both base64 alphabets when the encodings differ', () => {
   for (const segment of ['Pz8/QGV4YW1wbGUuY29t', 'Pz8_QGV4YW1wbGUuY29t', 'Pj4+QGV4YW1wbGUuY29t', 'Pj4-QGV4YW1wbGUuY29t']) {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${encodeURIComponent(segment)}/next`, []), {
-      kind: 'disclosable', url: 'https://phish.example/',
-      cuts: [{ kind: 'path_cut', cause: 'random', segmentIndex: 0 }],
-    });
+    expectPathCut(`https://phish.example/${encodeURIComponent(segment)}/next`, [], 'random');
   }
 });
 
@@ -122,9 +116,7 @@ test('returns the root when the first segment is cut and retains only original p
     ['https://phish.example/safe%2Fjane.doe/next', 'https://phish.example/', 0],
     ['https://phish.example/%6cogin/jane.doe/xICcxSqs', 'https://phish.example/%6cogin/', 1],
   ] satisfies [string, string, number][]) {
-    assert.deepEqual(reduceUrlForDisclosure(input, recipients), {
-      kind: 'disclosable', url, cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex }],
-    });
+    expectPathCut(input, recipients, 'identifier', segmentIndex, url);
   }
 });
 
@@ -135,38 +127,26 @@ test('matches full names with mixed separators and treats recipient text literal
     ['%C3%A9lodie-martin', { address: 'user@example.com', displayName: 'Élodie Martin' }],
     ['SECOND', { address: 'SECOND@example.com' }],
   ] satisfies [string, RecipientIdentity][]) {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${segment}`, [...recipients, recipient]), {
-      kind: 'disclosable', url: 'https://phish.example/',
-      cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-    });
+    expectPathCut(`https://phish.example/${segment}`, [...recipients, recipient], 'identifier');
   }
 });
 
 test('matches UTF-8 identities whose bytes appear at different percent-encoding depths', () => {
   for (const segment of ['%C3%25A9lodie', '%25C3%A9lodie', '%25C3%2525A9lodie', '%C3%25A9lodie%2540example.com']) {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${segment}/next`, [{ address: 'élodie@example.com' }]), {
-      kind: 'disclosable', url: 'https://phish.example/',
-      cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-    });
+    expectPathCut(`https://phish.example/${segment}/next`, [{ address: 'élodie@example.com' }], 'identifier');
   }
 
   for (let firstDepth = 0; firstDepth < 4; firstDepth++) {
     for (let secondDepth = 0; secondDepth < 4; secondDepth++) {
       const segment = `%${'25'.repeat(firstDepth)}C3%${'25'.repeat(secondDepth)}A9lodie`;
-      assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${segment}`, [{ address: 'élodie@example.com' }]), {
-        kind: 'disclosable', url: 'https://phish.example/',
-        cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-      });
+      expectPathCut(`https://phish.example/${segment}`, [{ address: 'élodie@example.com' }], 'identifier');
     }
   }
 });
 
 test('decodes to stability even beyond the Safe Browsing implementation pass limit', () => {
   const input = `https://phish.example/%${'25'.repeat(1024)}6aane.doe/next`;
-  assert.deepEqual(reduceUrlForDisclosure(input, recipients), {
-    kind: 'disclosable', url: 'https://phish.example/',
-    cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-  });
+  expectPathCut(input, recipients, 'identifier');
 });
 
 test('ignores short identifiers and a first name alone, retaining below-threshold tokens', () => {
@@ -177,9 +157,7 @@ test('ignores short identifiers and a first name alone, retaining below-threshol
     });
   }
 
-  assert.deepEqual(reduceUrlForDisclosure('https://phish.example/abc', [{ address: 'abc@example.com' }]), {
-    kind: 'disclosable', url: 'https://phish.example/', cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-  });
+  expectPathCut('https://phish.example/abc', [{ address: 'abc@example.com' }], 'identifier');
 });
 
 test('matches usernames as whole words and ignores role mailboxes', () => {
@@ -193,10 +171,7 @@ test('matches usernames as whole words and ignores role mailboxes', () => {
   }
 
   for (const segment of ['jane', 'jane2024', 'hi-jane', 'JANE']) {
-    assert.deepEqual(reduceUrlForDisclosure(`https://phish.example/${segment}/next`, [{ address: 'jane@corp.example' }]), {
-      kind: 'disclosable', url: 'https://phish.example/',
-      cuts: [{ kind: 'path_cut', cause: 'identifier', segmentIndex: 0 }],
-    });
+    expectPathCut(`https://phish.example/${segment}/next`, [{ address: 'jane@corp.example' }], 'identifier');
   }
 });
 

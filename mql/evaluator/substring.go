@@ -12,17 +12,8 @@ import (
 // lowerDynamicIContains ignores case for evidence patterns, same way as for literal patterns.
 // Any match is true. Otherwise a null pattern makes result null, as Sublime returned on 2026-10-03.
 // https://docs.sublime.security/docs/strings-module#contains--icontains
-func (c *compiler) lowerDynamicIContains(n mql.Call, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
+func (c *compiler) lowerDynamicIContains(n mql.Call, source lowered, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
 	b := expressionBuilder{c, n.Position()}
-
-	source, err := c.lower(n.Args[0], iterator, depth+1)
-	if err != nil {
-		return lowered{}, err
-	}
-
-	if source.kind != stringValue && source.kind != nullValue {
-		return lowered{}, c.fail(n.Args[0], "function source must be a string")
-	}
 	allPresent, found := b.literal(types.True), b.literal(types.False)
 
 	for _, arg := range n.Args[1:] {
@@ -52,7 +43,7 @@ func (c *compiler) lowerDynamicIContains(n mql.Call, iterator *iteration, depth 
 	}
 
 	if source.kind == nullValue {
-		return lowered{kind: booleanValue, expr: b.literal(types.Int(2))}, nil
+		return lowered{kind: booleanValue, expr: b.integer(2)}, nil
 	}
 
 	c.patterns++

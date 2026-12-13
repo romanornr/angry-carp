@@ -67,8 +67,7 @@ export function parseAuthenticationResults(value: string): AuthenticationResults
     while (!reader.done()) {
       if (results.length >= MAX_ENTRIES) reader.fail('entry_limit');
       reader.expect(';');
-      reader.space();
-      const method = reader.take(/^[A-Za-z0-9][A-Za-z0-9-]*/).toLowerCase();
+      const method = reader.keyword();
       reader.space();
 
       if (method === 'none') {
@@ -80,13 +79,11 @@ export function parseAuthenticationResults(value: string): AuthenticationResults
 
       if (reader.at('/')) {
         reader.expect('/');
-        reader.space();
         version = reader.take(/^[0-9]+/);
         reader.space();
       }
       reader.expect('=');
-      reader.space();
-      const result = reader.take(/^[A-Za-z0-9][A-Za-z0-9-]*/).toLowerCase();
+      const result = reader.keyword();
       let reason: string | null = null;
       const properties: ReportedResult['properties'] = [];
 
@@ -94,27 +91,23 @@ export function parseAuthenticationResults(value: string): AuthenticationResults
         if (!reader.space()) reader.fail();
         if (reader.done() || reader.at(';')) break;
         if (properties.length >= MAX_ENTRIES) reader.fail('entry_limit');
-        const name = reader.take(/^[A-Za-z0-9][A-Za-z0-9-]*/).toLowerCase();
+        const name = reader.keyword();
         reader.space();
 
         if (name === 'reason' && reader.at('=')) {
           if (reason !== null || properties.length) reader.fail();
           reader.expect('=');
-          reader.space();
           reason = reader.value(false);
         } else {
           reader.expect('.');
-          reader.space();
-          const property = reader.take(/^[A-Za-z0-9][A-Za-z0-9-]*/).toLowerCase();
+          const property = reader.keyword();
           reader.space();
           reader.expect('=');
-          reader.space();
           properties.push({ type: name, name: property, rawValue: reader.value(true) });
         }
       }
 
-      let interpretation: ReportedResult['interpretation'] = 'supported';
-      if (version !== null && version !== '1') interpretation = 'unsupported_version';
+      const interpretation = version !== null && version !== '1' ? 'unsupported_version' : 'supported';
       results.push({ method, version, interpretation, result, reason, properties });
     }
 
@@ -179,6 +172,10 @@ class HeaderReader {
   expect(text: string): void {
     if (!this.at(text)) this.fail();
     this.offset += text.length;
+    this.space();
+  }
+  keyword(): string {
+    return this.take(/^[A-Za-z0-9][A-Za-z0-9-]*/).toLowerCase();
   }
   take(pattern: RegExp): string {
     const match = pattern.exec(this.input.slice(this.offset));
@@ -197,12 +194,10 @@ class HeaderReader {
       let depth = 1;
 
       while (depth) {
-        if (this.done()) this.fail();
-        const char = this.input[this.offset++];
-        if (char === '\\') this.escaped();
+        const char = this.readChar();
+        if (char === '\\') this.readChar();
         else if (char === '(') depth++;
         else if (char === ')') depth--;
-        else if (/[\x00-\x08\x0a-\x1f\x7f]/.test(char)) this.fail();
         if (depth > MAX_COMMENT_DEPTH) this.fail('nesting_limit');
       }
     }
@@ -218,13 +213,8 @@ class HeaderReader {
       decoded = '';
 
       while (!this.at('"')) {
-        if (this.done()) this.fail();
-        const char = this.input[this.offset++];
-        if (char === '\\') decoded += this.escaped();
-        else {
-          if (/[\x00-\x08\x0a-\x1f\x7f]/.test(char)) this.fail();
-          decoded += char;
-        }
+        const char = this.readChar();
+        decoded += char === '\\' ? this.readChar() : char;
       }
 
       this.offset++;
@@ -242,14 +232,13 @@ class HeaderReader {
 
     if (this.at('@')) {
       this.expect('@');
-      this.space();
       this.take(/^[^\x00-\x20\x7f()<> ,;:\\"/[\]?=@]+/u);
     }
     else this.offset = end;
 
     return this.input.slice(start, this.offset);
   }
-  private escaped(): string {
+  private readChar(): string {
     if (this.done()) this.fail();
     const char = this.input[this.offset++];
     if (/[\x00-\x08\x0a-\x1f\x7f]/.test(char)) this.fail();

@@ -1,22 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { MAX_HTML_BYTES } from '@angry-carp/core/email-links';
-
-const run = promisify(execFile);
+import { run, entry, tempDirectory } from './fixtures/cli.ts';
 
 test('offline command writes private evidence once; acquisition rejects excessive or non-UTF-8 input', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'angry-carp-links-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDirectory(t);
   const input = join(directory, 'body.html');
   const output = join(directory, 'links.json');
   await writeFile(input, '<img src="https://image.example/private-path">');
-  const args = [fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'extract-links', input, output];
+  const args = [entry, 'extract-links', input, output];
   const result = await run(process.execPath, args);
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, 'Wrote private link evidence and its model summary. No network requests made.\n');

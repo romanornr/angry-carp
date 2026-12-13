@@ -1,31 +1,18 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
-const entry = fileURLToPath(new URL('../dist/main.js', import.meta.url));
-const denyNetwork = 'data:text/javascript,' + encodeURIComponent(`
-  import assert from 'node:assert/strict';
-  let attempts = 0;
-  globalThis.fetch = () => { attempts++; throw new Error('Network forbidden.'); };
-  process.on('exit', () => assert.equal(attempts, 0));
-`);
+import { run, entry, tempDirectory, analysisPreload, denyNetwork } from './fixtures/cli.ts';
 
 test('JSON entry discloses selected evidence and offline assessment reuses the saved packet', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-entry-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempDirectory(t);
   const input = join(folder, 'original.eml');
   const packetPath = join(folder, 'packet.json');
   const full = join(folder, 'full.json');
   const selection = join(folder, 'selection.json');
   await writeFile(input, 'From: private-name <private-user@sender.example.com>\r\nContent-Type: text/html\r\n\r\n' +
     '<img src="https://image.example.org/private-image"><a href="https://action.example.com/private-query">private-body</a>');
-  const args = ['--import', new URL('./fixtures/analysis-preload.ts', import.meta.url).href, entry,
+  const args = ['--import', analysisPreload, entry,
     'analyze', input, '--format', 'json', '--output', packetPath, '--json', full];
   const result = await run(process.execPath, args, { cwd: folder, timeout: 10_000 });
   const packet = JSON.parse(result.stdout);
@@ -53,26 +40,13 @@ test('JSON entry discloses selected evidence and offline assessment reuses the s
   await writeFile(packetPath, result.stdout);
   await writeFile(selection, JSON.stringify({ concern: 'high', confidence: 'high', hypothesis: 'impersonation',
     evidence: [{ id: 'invented', role: 'supports' }] }));
-  await assert.rejects(render(), (error: unknown) => {
-    assert.ok(error instanceof Error && 'stdout' in error && 'code' in error);
-    assert.equal(error.code, 1);
-    assert.equal(error.stdout, '');
-
-    return true;
-  });
-  await assert.rejects(run(process.execPath, ['--import', denyNetwork, ...args.slice(2)]), (error: unknown) => {
-    assert.ok(error instanceof Error && 'stdout' in error && 'code' in error);
-    assert.equal(error.code, 2);
-    assert.equal(error.stdout, '');
-
-    return true;
-  });
+  await assert.rejects(render(), { constructor: Error, code: 1, stdout: '' });
+  await assert.rejects(run(process.execPath, ['--import', denyNetwork, ...args.slice(2)]), { constructor: Error, code: 2, stdout: '' });
   assert.equal(await readFile(packetPath, 'utf8'), result.stdout);
 });
 
 test('no-concerns and input failures stay distinct, with guidance available outside the checkout', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-clean-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempDirectory(t);
   const input = join(folder, 'original.eml');
   const invoke = (...args: string[]) => run(process.execPath, ['--import', denyNetwork, entry, ...args], { cwd: folder });
   await writeFile(input, 'Subject: Test\r\n\r\nHello');
@@ -127,21 +101,15 @@ test('no-concerns and input failures stay distinct, with guidance available outs
   assert.equal(guide.stdout, await readFile(new URL(import.meta.resolve('@angry-carp/core/assessment-instructions')), 'utf8'));
   assert.doesNotMatch((await invoke('instructions', 'reporting')).stdout, /\]\((?:\.\.\/|docs\/|[a-z-]+\.md)/);
   await assert.rejects(invoke('instructions', '../package.json'));
-  await assert.rejects(invoke('analyze', input, '--format', 'yaml'), (error: unknown) => {
-    assert.ok(error instanceof Error && 'code' in error);
-    assert.equal(error.code, 2);
-
-    return true;
-  });
+  await assert.rejects(invoke('analyze', input, '--format', 'yaml'), { constructor: Error, code: 2 });
 });
 
 test('repeatable operator references expose typo concerns through the CLI', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-references-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempDirectory(t);
   const input = join(folder, 'original.eml');
   await writeFile(input, 'From: Sender <sender@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhttps://coinbsae.com/ https://päypal.com/');
   const invoke = (...references: string[]) => run(process.execPath,
-    ['--import', new URL('./fixtures/analysis-preload.ts', import.meta.url).href, entry, 'analyze', input, '--format', 'json', ...references], { cwd: folder });
+    ['--import', analysisPreload, entry, 'analyze', input, '--format', 'json', ...references], { cwd: folder });
   const baseline = JSON.parse((await invoke()).stdout);
   assert.equal(baseline.analysis.routing.reason, 'incomplete_checks');
   assert.deepEqual(baseline.analysis.findings, []);

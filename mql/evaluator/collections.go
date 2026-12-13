@@ -3,6 +3,7 @@ package evaluator
 import (
 	"fmt"
 
+	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
@@ -14,16 +15,7 @@ import (
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/macro.go#L578-L583
 // Only top-level any over body.links reports matching links, collected by second pass like CEL's map macro.
 // https://github.com/cel-expr/cel-go/blob/f2039bc647bca407d882d90436fc8b91bab1ae62/parser/macro.go#L517-L525
-func (c *compiler) lowerAny(n mql.Call, outer *iteration, depth int) (lowered, *mql.Diagnostic) {
-	if len(n.Args) != 2 {
-		return lowered{}, c.fail(n, "any requires an array and predicate")
-	}
-
-	array, err := c.lower(n.Args[0], outer, depth+1)
-	if err != nil {
-		return lowered{}, err
-	}
-
+func (c *compiler) lowerAny(n mql.Call, array lowered, outer *iteration, depth int) (lowered, *mql.Diagnostic) {
 	if array.kind != linksValue && array.kind != stringsValue {
 		return lowered{}, c.fail(n, "any requires supported links or strings")
 	}
@@ -63,19 +55,25 @@ func (b expressionBuilder) collect(input ast.Expr, name string, values ast.Expr)
 		b.call(operators.Add, b.ident(accumulator), values), b.ident(accumulator))
 }
 
-// lowerCollection supports collection operations that keep their element type.
+// lowerCollection handles functions with one input that return a collection or its size.
 // Empty query maps become empty arrays, so length is 0 and any is false.
 // Arbitrary JSON, and arrays that mix element types, remain unsupported.
-func (c *compiler) lowerCollection(n mql.Call, iterator *iteration, depth int) (lowered, *mql.Diagnostic) {
-	if len(n.Args) != 1 {
-		return lowered{}, c.fail(n, "collection function requires one argument")
-	}
-
-	input, err := c.lower(n.Args[0], iterator, depth+1)
-	if err != nil {
-		return lowered{}, err
-	}
+func (c *compiler) lowerCollection(n mql.Call, input lowered) (lowered, *mql.Diagnostic) {
 	b := expressionBuilder{c, n.Position()}
+
+	if n.Name == "strings.scan_base64" {
+		if input.kind == nullValue {
+			return lowered{kind: stringsValue, expr: b.list(), present: b.literal(types.True)}, nil
+		}
+
+		if input.kind != stringValue {
+			return lowered{}, c.fail(n, "scan_base64 requires a string")
+		}
+		c.patternCosts["mql_scan_base64_string"] = 8
+		c.options = append(c.options, cel.Function("mql_scan_base64", cel.Overload("mql_scan_base64_string", []*cel.Type{cel.StringType}, cel.ListType(cel.StringType), cel.UnaryBinding(scanBase64))))
+
+		return lowered{kind: stringsValue, expr: b.choose(input.present, b.call("mql_scan_base64", input.expr), b.list()), present: b.literal(types.True)}, nil
+	}
 
 	name := fmt.Sprintf("entry_%d", b.id())
 
@@ -103,7 +101,7 @@ func (c *compiler) lowerCollection(n mql.Call, iterator *iteration, depth int) (
 			return lowered{}, c.fail(n, "length requires a supported collection")
 		}
 
-		return lowered{kind: integerValue, expr: b.call(operators.Conditional, input.present, b.call("size", input.expr), b.literal(types.Int(0))), present: b.literal(types.True)}, nil
+		return lowered{kind: integerValue, expr: b.choose(input.present, b.call("size", input.expr), b.integer(0)), present: b.literal(types.True)}, nil
 	default:
 		return lowered{}, c.fail(n, "unsupported collection function")
 	}

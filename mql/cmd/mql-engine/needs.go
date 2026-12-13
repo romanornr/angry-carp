@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/romanornr/angry-carp/mql"
@@ -60,7 +59,7 @@ func scanNeeds(source string) (needs, error) {
 	end, joined := 0, -1
 	for i, token := range tokens {
 		gap := uncommented(string(runes[end:token.GetStart()]))
-		for _, text := range strings.FieldsFunc(gap, unicode.IsSpace) {
+		for _, text := range strings.Fields(gap) {
 			unreadable[text] = true
 			if text == "~" && previous != nil && previous.GetTokenType() == syntax.MQLLexerIN {
 				constructs["case_insensitive_in"] = true
@@ -105,7 +104,7 @@ func scanNeeds(source string) (needs, error) {
 		previous = token
 	}
 
-	for _, text := range strings.FieldsFunc(uncommented(string(runes[min(end, len(runes)):])), unicode.IsSpace) {
+	for _, text := range strings.Fields(uncommented(string(runes[min(end, len(runes)):]))) {
 		unreadable[text] = true
 	}
 
@@ -126,9 +125,7 @@ func capabilityOf(name string) string {
 func uncommented(gap string) string {
 	lines := strings.Split(gap, "\n")
 	for i, line := range lines {
-		if before, _, found := strings.Cut(line, "//"); found {
-			lines[i] = before
-		}
+		lines[i], _, _ = strings.Cut(line, "//")
 	}
 
 	return strings.Join(lines, "\n")
@@ -155,10 +152,7 @@ func scanYAMLNeeds(data []byte) (needs, error) {
 type set map[string]bool
 
 func (s set) sorted() []string {
-	values := make([]string, 0, len(s))
-	for value := range s {
-		values = append(values, value)
-	}
+	values := slices.AppendSeq(make([]string, 0, len(s)), maps.Keys(s))
 	slices.Sort(values)
 
 	return values
@@ -225,8 +219,6 @@ func gaps(needs needs) []gap {
 	for _, capability := range needs.Capabilities {
 		gaps[gap{gapCapability, capability}] = true
 	}
-	sorted := slices.Collect(maps.Keys(gaps))
-	slices.SortFunc(sorted, func(a, b gap) int { return strings.Compare(a.String(), b.String()) })
 
-	return sorted
+	return slices.SortedFunc(maps.Keys(gaps), func(a, b gap) int { return strings.Compare(a.String(), b.String()) })
 }

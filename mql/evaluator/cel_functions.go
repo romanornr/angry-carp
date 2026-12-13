@@ -107,15 +107,11 @@ func (b expressionBuilder) not(value ast.Expr) ast.Expr {
 }
 
 func (b expressionBuilder) equal(left, right ast.Expr) ast.Expr {
-	row := func(values ...int64) ast.Expr {
-		items := make([]ast.Expr, len(values))
-		for i, value := range values {
-			items[i] = b.integer(value)
-		}
-
-		return b.list(items...)
-	}
-	table := b.list(row(1, 0, 2), row(0, 1, 2), row(2, 2, 2))
+	table := b.list(
+		b.list(b.integer(1), b.integer(0), b.integer(2)),
+		b.list(b.integer(0), b.integer(1), b.integer(2)),
+		b.list(b.integer(2), b.integer(2), b.integer(2)),
+	)
 
 	return b.call(operators.Index, b.call(operators.Index, table, left), right)
 }

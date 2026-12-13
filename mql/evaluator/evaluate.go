@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,9 +134,7 @@ func (r Result) MarshalJSON() ([]byte, error) {
 func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudget int64) (Result, int64) {
 	result := Result{RuleID: p.rule.ID, Revision: p.rule.Revision}
 
-	if remainingBudget < 0 {
-		remainingBudget = -1
-	}
+	remainingBudget = max(remainingBudget, -1)
 	finish := func(outcome Outcome) (Result, int64) {
 		result.outcome = outcome
 		return result, remainingBudget
@@ -173,13 +171,14 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 		// Failed work is charged too, before result or error is used, as in Kubernetes admission.
 		// Unknown cost closes allowance, since unknown work cannot be free.
 		// https://github.com/kubernetes/kubernetes/blob/f78e722310e50bcaca9276be22276d9e91d91308/staging/src/k8s.io/apiserver/pkg/admission/plugin/cel/activation.go#L179-L211
-		if details == nil || details.ActualCost() == nil {
+		actual := details.ActualCost()
+		if actual == nil {
 			remainingBudget = -1
 			return nil, errCostUnavailable
 		}
 
-		cost := *details.ActualCost()
-		if cost > math.MaxInt64 || int64(cost) > remainingBudget {
+		cost := *actual
+		if cost > uint64(remainingBudget) {
 			remainingBudget = -1
 			return nil, errMessageBudgetExceeded
 		}
@@ -194,11 +193,7 @@ func (p *Program) Evaluate(ctx context.Context, message Evidence, remainingBudge
 			return nil, err
 		}
 
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-
-		return value, nil
+		return value, ctx.Err()
 	}
 	var decisionCost, explanationCost uint64
 
@@ -259,56 +254,46 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 	fields := make(map[string]string)
 	truths := make(map[string]int64)
 
-	for path, kind := range rootFields {
-		if kind == booleanValue {
-			truths[path] = 2
-		}
-	}
-	links := linksDatum{}
-	linksPresent := false
+	linksField, _ := message.fields["body.links"].(present)
+	links, linksPresent := linksField.value.(linksDatum)
 	inputs := []EvidenceReference{}
 	missing := []MissingField{}
 
-	if cell, ok := message.fields["body.links"].(present); ok {
-		if value, ok := cell.value.(linksDatum); ok {
-			links = value
-			linksPresent = true
-		}
-	}
-
-	check := func(path string, cell inputField) {
+	check := func(path string, cell inputField) datum {
 		switch value := cell.(type) {
 		case nil:
 			missing = append(missing, MissingField{path, "not_supplied"})
 		case unavailable:
 			missing = append(missing, MissingField{path, value.reason})
 		case present:
-			inputs = append(inputs, EvidenceReference{path, append([]string{}, value.evidence...)})
+			inputs = append(inputs, EvidenceReference{path, slices.Clone(value.evidence)})
+			return value.value
 		case absent:
-			inputs = append(inputs, EvidenceReference{path, append([]string{}, value.evidence...)})
+			inputs = append(inputs, EvidenceReference{path, slices.Clone(value.evidence)})
 		}
+
+		return nil
 	}
 	for _, path := range p.needed.Fields {
-		if strings.HasPrefix(path, "body.links[].") {
-			key := strings.TrimPrefix(path, "body.links[].")
+		if key, relative := strings.CutPrefix(path, "body.links[]."); relative {
 			for _, link := range links {
 				check(path+"@"+link.id, link.fields[key])
 			}
 
 			continue
 		}
-		cell := message.fields[path]
-		check(path, cell)
 
-		if value, ok := cell.(present); ok {
-			switch v := value.value.(type) {
-			case textDatum:
-				fields[path] = string(v)
-			case boolDatum:
-				truths[path] = 0
-				if v {
-					truths[path] = 1
-				}
+		switch value := check(path, message.fields[path]).(type) {
+		case textDatum:
+			fields[path] = string(value)
+		case boolDatum:
+			truths[path] = 0
+			if value {
+				truths[path] = 1
+			}
+		case nil:
+			if rootFields[path] == booleanValue {
+				truths[path] = 2
 			}
 		}
 	}
@@ -320,14 +305,13 @@ func (p *Program) prepare(message Evidence) (map[string]any, []EvidenceReference
 
 		queries[link.id] = map[string][]string{}
 		for key, cell := range link.fields {
-			if value, ok := cell.(present); ok {
-				switch v := value.value.(type) {
-				case textDatum:
-					values[key] = string(v)
-				case queryDatum:
-					values["@query"] = "present"
-					queries[link.id] = map[string][]string(v)
-				}
+			value, _ := cell.(present)
+			switch v := value.value.(type) {
+			case textDatum:
+				values[key] = string(v)
+			case queryDatum:
+				values["@query"] = "present"
+				queries[link.id] = map[string][]string(v)
 			}
 		}
 		linkValues = append(linkValues, values)

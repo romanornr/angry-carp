@@ -1,26 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { gitBlobHash, pinnedSublimeRules } from '@angry-carp/core/node/rule-pack';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
+import { run, entry, tempDirectory } from './fixtures/cli.ts';
 
 test('CLI executes local rules, saves private details, discloses counts, and preserves completed analysis on engine failure', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-cli-rules-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempDirectory(t);
   const executable = join(folder, 'engine');
   await run('go', ['build', '-o', executable, './cmd/mql-engine'], { cwd: fileURLToPath(new URL('../../mql', import.meta.url)),
     timeout: 120_000, env: { ...process.env, GOCACHE: join(tmpdir(), 'angry-carp-go-cache'), GOTELEMETRY: 'off' } });
   const input = join(folder, 'sample.eml');
   const privateOutput = join(folder, 'private.json');
   await writeFile(input, 'From: Person <sender@example.com>\r\n\r\nhttps://example.com/redirect/redirect/?private-token=1');
-  const args = [fileURLToPath(new URL('../dist/main.js', import.meta.url)), 'analyze', input, '--offline'];
+  const args = [entry, 'analyze', input, '--offline'];
   const ruleArgs = ['--mql-rules', fileURLToPath(new URL('../../mql/testdata/upstream', import.meta.url)), '--mql-revision', 'local'];
   const unavailableCache = join(folder, 'unavailable-cache');
   await writeFile(unavailableCache, 'not a directory');
@@ -57,15 +53,9 @@ test('CLI executes local rules, saves private details, discloses counts, and pre
   const emptyCache = join(folder, 'empty-cache');
 
   for (const extras of [[], ['--mql-rules', ruleArgs[1]], ['--mql-revision', 'local']]) {
-    await assert.rejects(run(process.execPath, [...args, '--mql-engine', executable, ...extras], { env: { ...process.env, ANGRY_CARP_CACHE_DIR: emptyCache } }), (error: unknown) => {
-      assert.ok(error instanceof Error && 'code' in error && 'stdout' in error && 'stderr' in error);
-      assert.equal(error.code, 2);
-      assert.equal(error.stdout, '');
-      if (extras.length === 0) assert.match(String(error.stderr), /Sublime rules unavailable \(offline\)/);
-      else assert.match(String(error.stderr), /Supply --mql-rules and --mql-revision together for local rules/);
-
-      return true;
-    });
+    const stderr = extras.length === 0 ? /Sublime rules unavailable \(offline\)/ : /Supply --mql-rules and --mql-revision together for local rules/;
+    await assert.rejects(run(process.execPath, [...args, '--mql-engine', executable, ...extras],
+      { env: { ...process.env, ANGRY_CARP_CACHE_DIR: emptyCache } }), { constructor: Error, code: 2, stdout: '', stderr });
   }
 
   let requests = 0;
@@ -77,20 +67,10 @@ test('CLI executes local rules, saves private details, discloses counts, and pre
   const preload = join(folder, 'count-network.mjs');
   await writeFile(preload, `const original = globalThis.fetch; globalThis.fetch = () => original('http://127.0.0.1:${address.port}/');`);
 
-  await assert.rejects(run(process.execPath, ['--import', preload, ...args.filter(arg => arg !== '--offline'), '--mql-engine', executable, '--output', privateOutput], { env: { ...process.env, ANGRY_CARP_CACHE_DIR: emptyCache } }), (error: unknown) => {
-    assert.ok(error instanceof Error && 'code' in error && 'stderr' in error);
-    assert.equal(error.code, 2);
-    assert.match(String(error.stderr), /Output already exists/);
-
-    return true;
+  await assert.rejects(run(process.execPath, ['--import', preload, ...args.filter(arg => arg !== '--offline'), '--mql-engine', executable, '--output', privateOutput], { env: { ...process.env, ANGRY_CARP_CACHE_DIR: emptyCache } }), {
+    constructor: Error, code: 2, stderr: /Output already exists/,
   });
   assert.equal(requests, 0);
 
-  await assert.rejects(run(process.execPath, [...args, '--direction', 'inbound']), (error: unknown) => {
-    assert.ok(error instanceof Error && 'code' in error && 'stdout' in error);
-    assert.equal(error.code, 2);
-    assert.equal(error.stdout, '');
-
-    return true;
-  });
+  await assert.rejects(run(process.execPath, [...args, '--direction', 'inbound']), { constructor: Error, code: 2, stdout: '' });
 });

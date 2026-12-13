@@ -1,33 +1,21 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { run, entry, tempDirectory, denyNetwork } from './fixtures/cli.ts';
 
-const run = promisify(execFile);
-const command = fileURLToPath(new URL('../dist/main.js', import.meta.url));
-const denyNetwork = 'data:text/javascript,' + encodeURIComponent(`
-  import assert from 'node:assert/strict';
-  let attempts = 0;
-  globalThis.fetch = async () => { attempts++; throw new Error('Network forbidden.'); };
-  process.on('exit', () => assert.equal(attempts, 0));
-`);
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 test('host-assisted CLI prepares, holds failures, checks bindings and never fetches or sends', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'angry-carp-report-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempDirectory(t);
   const analysis = join(folder, 'analysis.json');
   const request = join(folder, 'request.json');
   const preparation = join(folder, 'preparation.json');
   const research = join(folder, 'research.json');
   const draft = join(folder, 'draft.json');
   const review = join(folder, 'review.json');
-  const cli = (...args: string[]) => run(process.execPath, ['--import', denyNetwork, command, 'report', ...args], { timeout: 10_000 });
+  const cli = (...args: string[]) => run(process.execPath, ['--import', denyNetwork, entry, 'report', ...args], { timeout: 10_000 });
   await writeFile(analysis, JSON.stringify({ kind: 'analyzed', observations: { hosts: [] }, message: 'private-original' }));
   await writeFile(request, JSON.stringify({ target: { provider: 'example', serviceRole: 'hosting' },
     destination: { kind: 'form', url: 'https://provider.example/abuse' },
@@ -52,13 +40,7 @@ test('host-assisted CLI prepares, holds failures, checks bindings and never fetc
     checks: { allegation: supported, providerRelationship: supported, reportingChannel: { ...supported, kind: 'failed' } } };
   await writeFile(research, JSON.stringify(record));
   const args = ['check', preparation, research, draft, '--analysis', analysis];
-  await assert.rejects(cli(...args), (error: unknown) => {
-    assert.ok(error instanceof Error && 'code' in error && 'stdout' in error);
-    assert.equal(error.code, 3);
-    assert.equal(error.stdout, 'Report held: reportingChannel:failed.\n');
-
-    return true;
-  });
+  await assert.rejects(cli(...args), { constructor: Error, code: 3, stdout: 'Report held: reportingChannel:failed.\n' });
   record.checks.reportingChannel.kind = 'supported';
   await writeFile(research, JSON.stringify(record));
   const checked = await cli(...args, '--output', review);
@@ -71,10 +53,5 @@ test('host-assisted CLI prepares, holds failures, checks bindings and never fetc
   assert.equal(receipt.draftSha256, sha256(await readFile(draft)));
   assert.equal(receipt.provenance, 'host_supplied');
   await writeFile(draft, (await readFile(draft, 'utf8')) + ' ');
-  await assert.rejects(cli(...args), (error: unknown) => {
-    assert.ok(error instanceof Error && 'stdout' in error);
-    assert.equal(error.stdout, 'Report held: draft_changed.\n');
-
-    return true;
-  });
+  await assert.rejects(cli(...args), { constructor: Error, stdout: 'Report held: draft_changed.\n' });
 });

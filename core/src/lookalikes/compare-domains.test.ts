@@ -3,10 +3,24 @@ import { test } from 'node:test';
 import * as v from 'valibot';
 import { compareDomains, domainComparisonSchema, inspectDomain, domainNameSchema } from './compare-domains.ts';
 
+function compared(referenceDomain: string, observedDomain: string) {
+  const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
+  assert.equal(result.kind, 'compared', `${referenceDomain} / ${observedDomain}`);
+
+  return result;
+}
+
+function differentDomains(referenceDomain: string, observedDomain: string) {
+  const result = compared(referenceDomain, observedDomain);
+  assert.equal(result.relationship, 'different_domain', `${referenceDomain} / ${observedDomain}`);
+
+  return result;
+}
+
 test('inspects Unicode and punycode labels independently of comparison references', () => {
   for (const input of ['pаypäl.com', 'xn--pypl-noa571c.com']) {
     const result = inspectDomain(v.parse(domainNameSchema, input));
-    if (result.kind !== 'parsed') assert.fail('Expected a parsed domain');
+    assert.equal(result.kind, 'parsed');
     assert.equal(result.ascii, 'xn--pypl-noa571c.com');
     assert.deepEqual(result.labels, [
       { text: 'pаypäl', scripts: ['Cyrillic', 'Latin'], scriptMixing: 'mixed_script' },
@@ -35,8 +49,7 @@ test('records embedded reference domains at dot and hyphen boundaries', () => {
     ['my-brand.com', 'my.brand-com.attacker.net', 'my.brand-com', 0],
     ['paypal.github.io', 'paypal-github-io.attacker.net', 'paypal-github-io', 0],
   ] satisfies [string, string, string, number][]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
-    if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different domains');
+    const result = differentDomains(referenceDomain, observedDomain);
     assert.deepEqual(result.resemblance, [{ kind: 'registrable_domain_embedded', text, utf16Index }]);
   }
 });
@@ -46,8 +59,7 @@ test('embedding requires the whole reference domain and preserves genuine relati
     'paypal.my.salesforce.com', 'paypal.atlassian.net', 'notpaypal.com.attacker.net',
     'paypal.company.attacker.net', 'paypal--com.attacker.net', 'com.paypal.attacker.net',
     'paypal.com', 'mail.paypal.com']) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'paypal.com', observedDomain }));
-    if (result.kind !== 'compared') assert.fail('Expected a comparison');
+    const result = compared('paypal.com', observedDomain);
     if (result.relationship === 'different_domain') assert.deepEqual(result.resemblance, [], observedDomain);
     else assert.equal('resemblance' in result, false);
   }
@@ -55,8 +67,7 @@ test('embedding requires the whole reference domain and preserves genuine relati
 
 test('same-registration siblings and parents skip resemblance', () => {
   for (const observedDomain of ['www.paypal.com', 'paypal.com']) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'images.paypal.com', observedDomain }));
-    if (result.kind !== 'compared') assert.fail('Expected comparison');
+    const result = compared('images.paypal.com', observedDomain);
     assert.equal(result.relationship, 'same_registrable_domain');
     assert.equal('resemblance' in result, false);
   }
@@ -69,8 +80,7 @@ test('identifies reference labels with extra text without assigning a verdict', 
     ['paypal.com', 'my-paypal-support.com', 'my-', '-support'],
     ['hp.com', 'php.com', 'p', ''],
   ]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
-    if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different domains');
+    const result = differentDomains(referenceDomain, observedDomain);
     assert.deepEqual(result.resemblance.filter((match) => match.kind === 'label_contained' && match.form === 'literal'),
       [{ kind: 'label_contained', form: 'literal', prefix, suffix }]);
   }
@@ -83,8 +93,7 @@ test('recognizes Unicode, whole-script and ASCII lookalikes using the real mappi
     ['microsoft.com', 'rnicrosoft.com', 'rnicrosoft', ['Latin']],
     ['paypal.com', 'paypa1.com', 'paypa1', ['Common', 'Latin']],
   ] satisfies [string, string, string, string[]][]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
-    if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different domains');
+    const result = differentDomains(referenceDomain, observedDomain);
     assert.deepEqual(result.resemblance, [{ kind: 'confusable_label' }]);
     assert.partialDeepStrictEqual(result.observed.labels[0], { text: label, scripts });
     assert.equal(result.confusablesUnicodeVersion, '17.0.0');
@@ -92,10 +101,7 @@ test('recognizes Unicode, whole-script and ASCII lookalikes using the real mappi
 });
 
 test('distinguishes literal and confusable containment in a combined lookalike', () => {
-  const result = compareDomains(v.parse(domainComparisonSchema, {
-    referenceDomain: 'bifrostwallet.com', observedDomain: 'b\u0456frostwalletapps.download',
-  }));
-  if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different domains');
+  const result = differentDomains('bifrostwallet.com', 'b\u0456frostwalletapps.download');
   assert.deepEqual(result.resemblance, [{ kind: 'label_contained', form: 'skeleton', prefix: '', suffix: 'apps' }]);
 });
 
@@ -104,8 +110,7 @@ test('distinguishes IDNA mapping from ordinary domain representations', () => {
     ['xn--pypal-4ve.com', false], ['PayPal.COM.', false],
     ['münchen.de', false], ['ｐａｙｐａｌ.com', true],
   ] satisfies [string, boolean][]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'paypal.com', observedDomain }));
-    if (result.kind !== 'compared') assert.fail('Expected IDNA comparison');
+    const result = compared('paypal.com', observedDomain);
     assert.equal(result.observed.changedByIdna, changedByIdna);
     assert.equal(result.observed.escapedInput, observedDomain);
   }
@@ -121,19 +126,13 @@ test('uses public and private suffix boundaries without confusing embedded offic
     ['paypal.com', 'notpaypal.com', 'notpaypal.com', 'notpaypal', 'different_domain'],
     ['paypal.com', 'PayPal.COM.', 'paypal.com', 'paypal', 'same_domain'],
   ]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
-    if (result.kind !== 'compared') assert.fail('Expected a domain comparison');
-    assert.deepEqual({ domain: result.observed.registrableDomain, label: result.observed.label, relationship: result.relationship }, {
-      domain, label, relationship,
-    });
+    const result = compared(referenceDomain, observedDomain);
+    assert.partialDeepStrictEqual(result, { observed: { registrableDomain: domain, label }, relationship });
   }
 });
 
 test('preserves invisible character evidence before IDNA removes or rejects it', () => {
-  const result = compareDomains(v.parse(domainComparisonSchema, {
-    referenceDomain: 'paypal.com', observedDomain: 'pay\u200bpal.com',
-  }));
-  if (result.kind !== 'compared') assert.fail('Expected IDNA-normalized comparison');
+  const result = compared('paypal.com', 'pay\u200bpal.com');
   assert.deepEqual({
     escapedInput: result.observed.escapedInput,
     formatCharacters: result.observed.formatCharacters,
@@ -162,8 +161,7 @@ test('retains legitimate multilingual names and unknown scripts without a mixed-
     ['example.com', 'ひらカナー.jp', 'ひらカナー', ['Common', 'Hiragana', 'Katakana']],
     ['example.com', '\u{1e4d0}.com', '\u{1e4d0}', ['Unknown']],
   ] satisfies [string, string, string, string[]][]) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain }));
-    if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected different domains');
+    const result = differentDomains(referenceDomain, observedDomain);
     assert.deepEqual(result.resemblance, []);
     assert.partialDeepStrictEqual(result.observed.labels[0], { text: label, scripts });
   }
@@ -225,9 +223,7 @@ test('distinguishes character swaps and Latin/Greek/Cyrillic diacritics from bro
     ['münchen.de', 'munster.de', []],
     ['παραδειγμα.com', 'παράδειγμα.com', [{ kind: 'folded_label' }]],
   ] satisfies [string, string, unknown[] | null][]) {
-    const input = v.parse(domainComparisonSchema, { referenceDomain, observedDomain });
-    const result = compareDomains(input);
-    if (result.kind !== 'compared') assert.fail('Expected compared domains');
+    const result = compared(referenceDomain, observedDomain);
 
     if (expected === null) {
       assert.equal('resemblance' in result, false);
@@ -240,22 +236,16 @@ test('distinguishes character swaps and Latin/Greek/Cyrillic diacritics from bro
 
 test('parent hosts are related to their reference subdomains at dot boundaries', () => {
   for (const referenceDomain of ['chat.google.com', 'deep.chat.google.com', 'CHAT.GOOGLE.COM.']) {
-    const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain, observedDomain: 'google.com' }));
-    if (result.kind !== 'compared') assert.fail('Expected comparison');
+    const result = compared(referenceDomain, 'google.com');
     assert.equal(result.relationship, 'same_registrable_domain');
     assert.equal('resemblance' in result, false);
   }
 
-  const unrelated = compareDomains(v.parse(domainComparisonSchema, {
-    referenceDomain: 'notgoogle.com', observedDomain: 'google.com',
-  }));
-  if (unrelated.kind !== 'compared') assert.fail('Expected comparison');
-  assert.equal(unrelated.relationship, 'different_domain');
+  differentDomains('notgoogle.com', 'google.com');
 });
 
 test('private-suffix tenants remain distinct comparisons', () => {
-  const result = compareDomains(v.parse(domainComparisonSchema, { referenceDomain: 'a.pages.dev', observedDomain: 'b.pages.dev' }));
-  if (result.kind !== 'compared' || result.relationship !== 'different_domain') assert.fail('Expected distinct tenants');
+  const result = differentDomains('a.pages.dev', 'b.pages.dev');
   assert.equal(result.reference.registrableDomain, 'a.pages.dev');
   assert.equal(result.observed.registrableDomain, 'b.pages.dev');
   assert.deepEqual(result.resemblance, []);

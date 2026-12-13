@@ -33,6 +33,8 @@
 		"format:check": "oxfmt --check \"tools/jev/src/*.test.ts\"",
 		"check:dupes": "jscpd --config .jscpd.json",
 		"check:dupes:new": "npm run check:dupes -- --baseline-from-ref origin/main --fail-on-new-clones",
+		"check:dupes:renamed": "npm run check:dupes -- --mode weak --ignore-identifiers --kind renamed",
+		"check:complexity": "npm run check:dupes -- --complexity",
 		"lint:structure": "konsistent validate && konsistent check --error-on-warnings"
 	},
 	"devDependencies": {
